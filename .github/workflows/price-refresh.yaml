@@ -1,5 +1,7 @@
 name: Catalog price refresh
 on:
+  schedule:
+    - cron: '17 6 * * *'
   workflow_dispatch:
     inputs:
       run_id:
@@ -26,7 +28,12 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx prisma generate
-      - run: npm run prices:refresh -- --run-id "$PRICE_RUN_ID"
+      - run: |
+          if [ -n "$PRICE_RUN_ID" ]; then
+            npm run prices:refresh -- --run-id "$PRICE_RUN_ID"
+          else
+            npm run prices:refresh
+          fi
         env:
           PRICE_RUN_ID: ${{ inputs.run_id }}
           NODE_ENV: production
