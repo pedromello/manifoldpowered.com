@@ -7,6 +7,7 @@ import {
 } from "react";
 import GiftCardOperationsPage from "pages/backoffice/gift-cards";
 import useSWR from "swr";
+import type { GiftCardAdminOrder } from "models/gift_card_operations";
 
 jest.mock("react", () => ({
   ...jest.requireActual("react"),
@@ -27,13 +28,7 @@ const originalFetch = global.fetch;
 const mutate = jest.fn();
 let state: unknown[], cursor: number;
 let summary: {
-  recent_orders?: {
-    id: string;
-    fulfillment_status: string;
-    last_error: string | null;
-    next_tracking_at: string | null;
-    can_submit: boolean;
-  }[];
+  recent_orders?: GiftCardAdminOrder[];
   products: Array<{
     id: string;
     code: string;
@@ -152,20 +147,43 @@ test.each([
 
 test("the per-order action submits only the eligible order", async () => {
   const eligible = "7a330000-0000-4000-8000-000000000001";
+  const order: GiftCardAdminOrder = {
+    id: eligible,
+    product_name: "Synthetic gift card",
+    amount_minor: 1000,
+    currency: "BRL",
+    created_at: "2026-12-01T12:00:00.000Z",
+    fulfillment_status: "QUEUED",
+    payment_status: "PAID",
+    payment_provider: "appmax",
+    payment_reference: "synthetic-payment",
+    payment_environment: "production",
+    paid_at: "2026-12-01T12:02:00.000Z",
+    issuance_started_at: null,
+    submitted_at: null,
+    fulfilled_at: null,
+    provider_confirmed: false,
+    provider_reference: null,
+    manual_delivery: null,
+    can_take_over: true,
+    provider_error: null,
+    provider_http_status: null,
+    last_error: null,
+    last_tracking_at: null,
+    next_tracking_at: null,
+    can_submit: true,
+    can_track: false,
+    can_check_payment: false,
+  };
   summary.recent_orders = [
+    order,
     {
-      id: eligible,
-      fulfillment_status: "QUEUED",
-      last_error: null,
-      next_tracking_at: null,
-      can_submit: true,
-    },
-    {
+      ...order,
       id: "7a330000-0000-4000-8000-000000000002",
-      fulfillment_status: "QUEUED",
-      last_error: null,
-      next_tracking_at: null,
+      paid_at: null,
+      payment_status: "PENDING",
       can_submit: false,
+      can_check_payment: true,
     },
   ];
   jest.mocked(global.fetch).mockResolvedValue({

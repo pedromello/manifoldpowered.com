@@ -13,6 +13,7 @@ import { assertGiftCardSandbox } from "infra/gift_card_provider";
 import type { Prisma } from "generated/prisma/client";
 
 const SIX_HOURS = 6 * 60 * 60 * 1000;
+export const manualGiftDeliveryPrefix = "manual:";
 const PROVIDER_ERROR_CATEGORIES = new Set([
   "AUTHENTICATION_FAILED",
   "VALIDATION_FAILED",
@@ -75,6 +76,28 @@ export async function enqueueGiftFulfillment(
     update: {},
   });
 }
+
+export async function completeEmailGiftPurchase(
+  tx: Prisma.TransactionClient,
+  purchaseId: string,
+  gift: { id: string; user_id: string },
+  deliveredAt: Date,
+) {
+  const item = {
+    user_id: gift.user_id,
+    item_id: gift.id,
+    item_type: "GIFT_CARD" as const,
+  };
+  await tx.libraryItem.upsert({
+    where: { user_id_item_id_item_type: item },
+    create: item,
+    update: {},
+  });
+  await tx.purchaseOrder.update({
+    where: { id: purchaseId },
+    data: { delivery_status: "READY", fulfilled_at: deliveredAt },
+  });
+}
 export function createEmailGiftDelivery({
   getProvider = emailGiftProvider,
 }: { getProvider?: () => EmailGiftProvider } = {}) {
@@ -102,6 +125,7 @@ export function createEmailGiftDelivery({
         JOIN gift_card_orders g ON g.id=j.order_id
         JOIN purchase_orders p ON p.gift_card_order_id=g.id
         WHERE g.delivery_channel='EMAIL'
+          AND (g.delivery_claim_token IS NULL OR g.delivery_claim_token NOT LIKE ${`${manualGiftDeliveryPrefix}%`})
           AND (${options.order_id ?? null}::text IS NULL OR j.order_id=${options.order_id ?? null})
           AND (j.claim_until IS NULL OR j.claim_until<clock_timestamp())
           AND ((${phase}='submit' AND g.submitted_at IS NULL) OR (${phase}='track' AND g.submitted_at IS NOT NULL))
@@ -328,25 +352,12 @@ export function createEmailGiftDelivery({
         },
       });
       if (delivered && financiallyEligible) {
-        await tx.libraryItem.upsert({
-          where: {
-            user_id_item_id_item_type: {
-              user_id: claim.gift.user_id,
-              item_id: claim.gift.id,
-              item_type: "GIFT_CARD",
-            },
-          },
-          create: {
-            user_id: claim.gift.user_id,
-            item_id: claim.gift.id,
-            item_type: "GIFT_CARD",
-          },
-          update: {},
-        });
-        await tx.purchaseOrder.update({
-          where: { id: purchase.id },
-          data: { delivery_status: "READY", fulfilled_at: new Date() },
-        });
+        await completeEmailGiftPurchase(
+          tx,
+          purchase.id,
+          claim.gift,
+          new Date(),
+        );
       } else if (cancelled || !financiallyEligible) {
         await tx.purchaseOrder.updateMany({
           where: { gift_card_order_id: claim.gift.id },
@@ -364,7 +375,9 @@ export function createEmailGiftDelivery({
             claim_token: null,
             claim_until: null,
             run_after: next,
-            last_error: errorCode,
+            last_error: failure?.category
+              ? `${failure.category}:${failure.http_status ?? "unknown"}`
+              : errorCode,
           },
         });
     });

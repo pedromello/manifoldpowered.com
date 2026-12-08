@@ -26,10 +26,7 @@ export default createRouter<NextApiRequest, NextApiResponse>()
       throw new ValidationError({ message: "Unknown operation." });
     res.setHeader("Cache-Control", "no-store");
     const targetOrder = operationOrderIdSchema.safeParse(req.body?.order_id);
-    const targeted =
-      targetOrder.success &&
-      (action.data === "track-deliveries" ||
-        action.data === "submit-paid-orders");
+    const targeted = targetOrder.success && action.data !== "sync-catalog";
     const target = targeted
       ? { target_type: "gift_card_order", target_id: targetOrder.data }
       : { target_type: "system", target_id: "gift_cards" };

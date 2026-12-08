@@ -2,9 +2,11 @@ import type { NextApiRequest, NextApiResponse } from "next";
 import adminHandler from "pages/api/v1/backoffice/gift-cards/[action]";
 import summaryHandler from "pages/api/v1/backoffice/gift-cards";
 import productHandler from "pages/api/v1/backoffice/gift-cards/products";
+import manualHandler from "pages/api/v1/backoffice/gift-cards/manual";
 import cronHandler from "pages/api/v1/cron/gift-cards/[action]";
 import operations from "models/gift_card_operations";
 import auditLog from "models/audit_log";
+import { manageManualGiftOrder } from "models/gift_card_manual";
 import { ConflictError } from "infra/errors";
 
 jest.mock("models/gift_card_operations", () => ({
@@ -21,6 +23,9 @@ jest.mock("models/gift_card_operations", () => ({
 jest.mock("models/audit_log", () => ({
   __esModule: true,
   default: { record: jest.fn() },
+}));
+jest.mock("models/gift_card_manual", () => ({
+  manageManualGiftOrder: jest.fn(),
 }));
 jest.mock("infra/database", () => ({ prisma: {} }));
 jest.mock("infra/controller", () => {
@@ -293,6 +298,26 @@ test("summary rejects a buyer even when its page is hidden client-side", async (
   expect(operations.summary).not.toHaveBeenCalled();
 });
 
+test("manual fulfillment requires administrative access and explicit delivery confirmation", async () => {
+  const body = { action: "confirm-delivery", order_id: targetOrderId };
+  const buyer = await call(manualHandler, {
+    user: "buyer",
+    body: { ...body, confirmed: true },
+  });
+  expect(buyer.status).toHaveBeenCalledWith(403);
+  const missingConfirmation = await call(manualHandler, { body });
+  expect(missingConfirmation.status).toHaveBeenCalledWith(400);
+  expect(manageManualGiftOrder).not.toHaveBeenCalled();
+  const confirmed = { ...body, confirmed: true };
+  jest
+    .mocked(manageManualGiftOrder)
+    .mockResolvedValue({ order_id: targetOrderId });
+  const accepted = await call(manualHandler, { body: confirmed });
+  expect(accepted.status).toHaveBeenCalledWith(200);
+  expect(manageManualGiftOrder).toHaveBeenCalledWith(confirmed, "admin");
+  expect(accepted.setHeader).toHaveBeenCalledWith("Cache-Control", "no-store");
+});
+
 describe("gift card backoffice with Appmax production payments in Preview", () => {
   beforeEach(() => {
     Object.assign(process.env, {
@@ -307,6 +332,7 @@ describe("gift card backoffice with Appmax production payments in Preview", () =
     jest.mocked(operations.summary).mockResolvedValue({
       products: [],
       recent_orders: [],
+      has_more_orders: false,
       last_sync_at: null,
       last_error: null,
       payment_jobs: 0,

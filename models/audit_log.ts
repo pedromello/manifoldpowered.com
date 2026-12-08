@@ -10,8 +10,11 @@ interface RecordAdminActionDto {
   metadata?: Prisma.InputJsonValue;
 }
 
-async function record(logDto: RecordAdminActionDto) {
-  return await prisma.adminActionLog.create({
+async function record(
+  logDto: RecordAdminActionDto,
+  client: Pick<Prisma.TransactionClient, "adminActionLog"> = prisma,
+) {
+  return await client.adminActionLog.create({
     data: {
       admin_user_id: logDto.admin_user_id,
       action: logDto.action,

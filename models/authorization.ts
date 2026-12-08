@@ -33,6 +33,7 @@ import {
   updatePlanSchema,
 } from "contracts/desktop/v1";
 import type { StorefrontStore, StorePublicationView } from "models/store";
+import type { GiftCardOperationsSummary } from "models/gift_card_operations";
 import { resolveDraftPresentation } from "models/store_presentation";
 import {
   outletEditorialResponseSchema,
@@ -1536,30 +1537,7 @@ function filterOutput(user: Partial<User>, feature: string, resource: unknown) {
   }
 
   if (feature === "read:gift_card:any") {
-    const summary = resource as {
-      recent_orders?: {
-        id: string;
-        fulfillment_status: string;
-        last_error: string | null;
-        next_tracking_at: string | null;
-        can_submit: boolean;
-      }[];
-      products: {
-        id: string;
-        code: string;
-        name: string;
-        amount_minor: number;
-        currency: string;
-        enabled: boolean;
-        available: boolean;
-      }[];
-      last_sync_at: string | null;
-      last_error: string | null;
-      payment_jobs: number;
-      submission_jobs: number;
-      tracking_jobs: number;
-      review_orders: number;
-    };
+    const summary = resource as GiftCardOperationsSummary;
     return {
       products: summary.products.map((product) => ({
         id: product.id,
@@ -1576,12 +1554,34 @@ function filterOutput(user: Partial<User>, feature: string, resource: unknown) {
       submission_jobs: summary.submission_jobs,
       tracking_jobs: summary.tracking_jobs,
       review_orders: summary.review_orders,
+      has_more_orders: summary.has_more_orders ?? false,
       recent_orders: (summary.recent_orders ?? []).map((order) => ({
         id: order.id,
+        product_name: order.product_name,
+        amount_minor: order.amount_minor,
+        currency: order.currency,
+        created_at: order.created_at,
+        payment_status: order.payment_status,
+        payment_provider: order.payment_provider,
+        payment_reference: order.payment_reference,
+        payment_environment: order.payment_environment,
+        paid_at: order.paid_at,
         fulfillment_status: order.fulfillment_status,
         last_error: order.last_error,
+        provider_error: order.provider_error,
+        provider_http_status: order.provider_http_status,
+        issuance_started_at: order.issuance_started_at,
+        submitted_at: order.submitted_at,
+        provider_confirmed: order.provider_confirmed,
+        provider_reference: order.provider_reference,
+        manual_delivery: order.manual_delivery,
+        can_take_over: order.can_take_over,
+        fulfilled_at: order.fulfilled_at,
+        last_tracking_at: order.last_tracking_at,
         next_tracking_at: order.next_tracking_at,
+        can_check_payment: order.can_check_payment,
         can_submit: order.can_submit,
+        can_track: order.can_track,
       })),
     };
   }

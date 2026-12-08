@@ -40,7 +40,7 @@ export async function runGiftCardOperation(
   body: unknown,
   { cron = false } = {},
 ) {
-  if (action === "submit-paid-orders") {
+  if (action === "submit-paid-orders" || action === "reconcile-payments") {
     const parsed = z
       .object({ order_id: operationOrderIdSchema.optional() })
       .strict()
@@ -51,7 +51,9 @@ export async function runGiftCardOperation(
       });
     if (parsed.data.order_id && cron)
       throw new ForbiddenError({ message: "This request is not permitted." });
-    return operations.submitPaidOrders(parsed.data.order_id);
+    return action === "reconcile-payments"
+      ? operations.reconcilePayments(parsed.data.order_id)
+      : operations.submitPaidOrders(parsed.data.order_id);
   }
   if (action === "track-deliveries") {
     const parsed = z
@@ -78,6 +80,5 @@ export async function runGiftCardOperation(
     throw new ValidationError({
       message: "This operation accepts an empty body.",
     });
-  if (action === "sync-catalog") return operations.syncCatalog();
-  return operations.reconcilePayments();
+  return operations.syncCatalog();
 }

@@ -25,7 +25,10 @@ import {
   emailGiftPurchasesConfigured,
   recipientDocumentRequired,
 } from "infra/gift_card_api";
-import { enqueueGiftFulfillment } from "models/gift_card_email_delivery";
+import {
+  enqueueGiftFulfillment,
+  manualGiftDeliveryPrefix,
+} from "models/gift_card_email_delivery";
 import { requireVerifiedAccountEmail } from "models/user_email_verification";
 import { decryptGiftRecipient } from "infra/gift_card_recipient";
 import type {
@@ -862,6 +865,7 @@ export function createPurchaseOrderService({
         if (
           snapshot.state === "PAID" &&
           gift.delivery_channel === "EMAIL" &&
+          !gift.delivery_claim_token?.startsWith(manualGiftDeliveryPrefix) &&
           next.delivery_status !== "REVIEW" &&
           gift.fulfillment_status !== "DELIVERED" &&
           gift.fulfillment_status !== "CANCELLED"
@@ -934,6 +938,7 @@ export function createPurchaseOrderService({
     });
     if (gift.delivery_channel === "EMAIL") {
       if (
+        !gift.delivery_claim_token?.startsWith(manualGiftDeliveryPrefix) &&
         !["DELIVERED", "CANCELLED", "REVIEW"].includes(gift.fulfillment_status)
       )
         await enqueueGiftFulfillment(gift.id);
