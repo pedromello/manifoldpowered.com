@@ -3,6 +3,7 @@ import type { GetServerSidePropsContext } from "next";
 import { Fragment, useState, type ReactNode } from "react";
 import useSWR from "swr";
 import {
+  Check,
   ChevronDown,
   ChevronRight,
   Circle,
@@ -12,6 +13,7 @@ import {
   Loader2,
   RefreshCw,
   Search,
+  TriangleAlert,
 } from "lucide-react";
 import { BackofficeLayout } from "components/backoffice/BackofficeLayout";
 import { ManualGiftOrderPanel } from "components/backoffice/ManualGiftOrderPanel";
@@ -76,13 +78,23 @@ const statusTones = {
     icon: CircleCheck,
     text: "text-emerald-300",
     line: "bg-emerald-500/60",
+    marker: Check,
+    markerClass: "bg-emerald-300 text-emerald-950",
   },
   attention: {
     icon: CircleAlert,
     text: "text-amber-200",
     line: "bg-amber-300/55",
+    marker: TriangleAlert,
+    markerClass: "bg-amber-200 text-amber-950",
   },
-  pending: { icon: Clock3, text: "text-slate-300", line: "bg-slate-500/55" },
+  pending: {
+    icon: Clock3,
+    text: "text-slate-300",
+    line: "bg-slate-500/55",
+    marker: Circle,
+    markerClass: "bg-[#232530] text-slate-300",
+  },
 } as const;
 
 function paymentTone(status: string): OrderTone {
@@ -137,8 +149,11 @@ function GiftCardOrderProgress({
   }[] = [
     { label: "Order opened", date: order.created_at, tone: "complete" },
     {
-      label: "Payment",
-      detail: paymentLabels[order.payment_status] ?? "Payment under review",
+      label: order.payment_status === "PAID" ? "Payment confirmed" : "Payment",
+      detail:
+        order.payment_status === "PAID"
+          ? undefined
+          : (paymentLabels[order.payment_status] ?? "Payment under review"),
       date: order.paid_at,
       tone: paymentTone(order.payment_status),
     },
@@ -203,8 +218,7 @@ function GiftCardOrderProgress({
         aria-label={t("Order progress")}
       >
         {stages.map(({ label, detail, date, dateLabel, tone }, index) => {
-          const { icon: Icon, text } = statusTones[tone];
-          const LineIcon = tone === "pending" ? Circle : Icon;
+          const { marker: Marker, markerClass, text } = statusTones[tone];
           const next = stages[index + 1];
           const line = next ? statusTones[next.tone].line : "";
           return (
@@ -215,13 +229,18 @@ function GiftCardOrderProgress({
               {next && (
                 <span
                   aria-hidden="true"
-                  className={`absolute left-[15px] top-4 h-[calc(100%+1rem)] w-0.5 @min-[42rem]:left-1/2 @min-[42rem]:h-0.5 @min-[42rem]:w-full ${line}`}
+                  className={`absolute left-[15px] top-[15px] h-[calc(100%+1rem)] w-0.5 @min-[42rem]:left-1/2 @min-[42rem]:h-0.5 @min-[42rem]:w-full ${line}`}
                 />
               )}
-              <span
-                className={`relative z-10 grid size-8 place-items-center rounded-full bg-[#232530] ${text}`}
-              >
-                <LineIcon aria-hidden="true" className="size-6" />
+              <span className="relative z-10 grid size-8 place-items-center">
+                <span
+                  className={`grid size-7 place-items-center rounded-full ${markerClass}`}
+                >
+                  <Marker
+                    aria-hidden="true"
+                    className={tone === "pending" ? "size-7" : "size-[18px]"}
+                  />
+                </span>
               </span>
               <div>
                 <p className="font-semibold leading-5">{t(label)}</p>
@@ -253,7 +272,7 @@ function GiftCardOrderProgress({
               {visibleFacts.map(([label, value]) => (
                 <div
                   key={label}
-                  className="grid grid-cols-[minmax(7rem,1fr)_minmax(0,1.5fr)] gap-2"
+                  className="grid grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] gap-2"
                 >
                   <dt className="text-slate-300">{t(label)}</dt>
                   <dd className="font-medium break-words text-slate-100">
@@ -470,9 +489,9 @@ export default function GiftCardOperationsPage({
         )}
         <section className="space-y-3">
           <h2 className="text-xl font-black">{t("Gift card orders")}</h2>
-          <div className="flex flex-wrap items-end justify-between gap-3">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
             <form
-              className="flex min-w-0 flex-1 flex-wrap items-end gap-2"
+              className="flex min-w-0 flex-1 items-end gap-2 sm:max-w-xl"
               onSubmit={(event) => {
                 event.preventDefault();
                 const value = searchInput.trim();
@@ -481,7 +500,7 @@ export default function GiftCardOperationsPage({
                 setPage(1);
               }}
             >
-              <label className="min-w-0 flex-1 basis-44 text-sm font-medium">
+              <label className="min-w-0 flex-1 text-sm font-medium">
                 <span className="mb-1 block">
                   {t("Search gift card orders")}
                 </span>
@@ -507,8 +526,8 @@ export default function GiftCardOperationsPage({
                 {t("Search")}
               </button>
             </form>
-            <label className="text-sm font-medium">
-              <span className="mb-1 block">{t("Show orders")}</span>
+            <label className="flex items-center justify-between gap-2 text-sm font-medium sm:block">
+              <span className="sm:mb-1 sm:block">{t("Show orders")}</span>
               <select
                 className="rounded-lg border border-slate-500/60 bg-[#20212b] px-3 py-2 focus-visible:outline-2 focus-visible:outline-violet-300"
                 value={status}
@@ -625,7 +644,7 @@ export default function GiftCardOperationsPage({
                               key={id}
                               type="button"
                               disabled={Boolean(busy)}
-                              className={`rounded-lg border px-3 py-2 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-300 disabled:opacity-40 ${index === 0 ? "border-violet-400 bg-violet-700 text-white hover:bg-violet-600" : "border-slate-400/60 text-slate-100 hover:bg-white/10"}`}
+                              className={`rounded-lg border px-3 py-2 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-300 disabled:opacity-40 ${index === 0 ? "border-violet-400/70 bg-[#7854b5] text-white hover:bg-[#865fc6]" : "border-slate-400/60 text-slate-100 hover:bg-white/10"}`}
                               aria-label={`${t(label)} ${order.id}`}
                               onClick={() =>
                                 void run(
