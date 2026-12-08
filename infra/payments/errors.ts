@@ -46,3 +46,12 @@ export class PaymentLinkRejectedError extends PaymentTransportError {
         : "validation_without_fields";
   }
 }
+
+export class PaymentLinkUrlError extends PaymentTransportError {
+  constructor(
+    readonly reference: string,
+    readonly candidateUrl?: string,
+  ) {
+    super(undefined, undefined, "payment_link_url");
+  }
+}

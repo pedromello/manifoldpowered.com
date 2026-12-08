@@ -39,8 +39,10 @@ import pricing from "models/pricing";
 import commercialTerms from "models/commercial_terms";
 import { fulfillPaidPurchase, resolveAffiliateLeniently } from "models/library";
 import giftCardDelivery from "models/gift_card_delivery";
+import { appmaxCheckoutUrl } from "infra/payments/appmax";
 import {
   PaymentLinkRejectedError,
+  PaymentLinkUrlError,
   PaymentTransportError,
 } from "infra/payments/errors";
 
@@ -656,6 +658,9 @@ export function createPurchaseOrderService({
         console.warn("[payments] Appmax link unavailable", {
           stage: error.stage,
           upstreamStatus: error.httpStatus,
+          ...(error instanceof PaymentLinkUrlError && error.candidateUrl
+            ? { checkoutHostname: new URL(error.candidateUrl).hostname }
+            : {}),
           ...(error instanceof PaymentLinkRejectedError &&
           error.validationCategory
             ? {
@@ -691,7 +696,14 @@ export function createPurchaseOrderService({
       // Never replay a financial POST after a lost or ambiguous response.
       await prisma.purchasePaymentAttempt.update({
         where: { id: attempt.id },
-        data: { last_error: "PAYMENT_UNCERTAIN", uncertain: true },
+        data: {
+          last_error: "PAYMENT_UNCERTAIN",
+          uncertain: true,
+          ...(error instanceof PaymentLinkUrlError && {
+            remote_order_id: error.reference,
+            checkout_url: error.candidateUrl ?? null,
+          }),
+        },
       });
       await enqueuePurchase(id);
     }
@@ -1157,7 +1169,9 @@ export function createPurchaseOrderService({
               active.includes(order.payment_status) &&
               !attempt.uncertain &&
               (attempt.method !== "link" || order.delivery_status !== "REVIEW")
-                ? attempt.checkout_url
+                ? attempt.method === "link" && attempt.checkout_url
+                  ? (appmaxCheckoutUrl(attempt.checkout_url) ?? null)
+                  : attempt.checkout_url
                 : null,
             pix:
               attempt.method === "pix" &&

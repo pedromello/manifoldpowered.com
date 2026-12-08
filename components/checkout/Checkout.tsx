@@ -1082,7 +1082,7 @@ export function Checkout({ orderId }: { orderId: string }) {
                 <p className="checkout-muted mt-3 text-sm leading-6">
                   {t(
                     attempt?.method === "link"
-                      ? "After paying, return here to check your payment status."
+                      ? "We are checking your payment. Check this order before trying again."
                       : "Your product will be available after payment confirmation.",
                   )}
                 </p>

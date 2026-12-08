@@ -126,7 +126,7 @@ describe("production payment links in a Vercel Preview", () => {
   });
 
   test("uses production merchant authentication and reconciles the link in production", async () => {
-    const url = "https://pay.appmax.com.br/pl/example";
+    const url = "https://pay.finaliza.shop/pl/example";
     const { provider, request } = providerWith(
       Response.json({ data: { id: 123, checkout_url: url } }),
       linkOrders("aprovado"),
@@ -154,6 +154,8 @@ describe("production payment links in a Vercel Preview", () => {
       );
       await expect(provider.pay(context)).rejects.toMatchObject({
         stage: "payment_link_url",
+        reference: "link:123",
+        candidateUrl: url,
       });
     },
   );

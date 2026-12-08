@@ -7,7 +7,11 @@ import {
   appmaxMerchantCredentials,
   paymentEnvironment,
 } from "./config";
-import { PaymentLinkRejectedError, PaymentTransportError } from "./errors";
+import {
+  PaymentLinkRejectedError,
+  PaymentLinkUrlError,
+  PaymentTransportError,
+} from "./errors";
 export { PaymentTransportError } from "./errors";
 import type {
   PaymentContext,
@@ -266,30 +270,31 @@ function validatedLinkQuote(
   return { installments: 1, total_minor: amount, interest_minor: 0 };
 }
 
-function appmaxCheckoutUrl(
-  value: string,
-  environment: ReturnType<typeof paymentEnvironment>,
-) {
-  try {
-    const url = new URL(value);
-    const sandboxHost = url.hostname.endsWith(".sandboxappmax.com.br");
-    const productionHost =
-      !sandboxHost &&
-      (url.hostname.endsWith(".appmax.com.br") ||
-        url.origin === process.env.APPMAX_CHECKOUT_ORIGIN);
-    if (
-      url.protocol === "https:" &&
-      !url.username &&
-      !url.password &&
-      !url.port &&
-      !url.hash &&
-      (environment === "production" ? productionHost : sandboxHost)
-    )
-      return url.href;
-  } catch {
-    // The provider URL is not safe to return to the browser.
-  }
-  throw new PaymentTransportError(undefined, undefined, "payment_link_url");
+function parseCheckoutUrl(value: string) {
+  const url = URL.parse(value);
+  if (
+    !url ||
+    url.protocol !== "https:" ||
+    url.username ||
+    url.password ||
+    url.port ||
+    url.hash
+  )
+    return;
+  return url;
+}
+
+export function appmaxCheckoutUrl(value: string) {
+  const url = parseCheckoutUrl(value);
+  if (!url) return;
+  const sandboxHost = url.hostname.endsWith(".sandboxappmax.com.br");
+  const productionHost =
+    !sandboxHost &&
+    (url.hostname.endsWith(".appmax.com.br") ||
+      url.origin === "https://pay.finaliza.shop" ||
+      url.origin === process.env.APPMAX_CHECKOUT_ORIGIN);
+  if (paymentEnvironment() === "production" ? productionHost : sandboxHost)
+    return url.href;
 }
 
 function pendingLink(
@@ -478,7 +483,6 @@ export function createAppmaxPaymentProvider({
   }
 
   async function createLink(input: PaymentContext) {
-    const environment = paymentEnvironment();
     validatedLinkQuote(input.amount_minor, input.installments);
     let payload: unknown;
     try {
@@ -515,11 +519,14 @@ export function createAppmaxPaymentProvider({
         "payment_link_shape",
       );
     const { id, checkout_url } = parsed.data.data;
-    return pendingLink(
-      input,
-      `link:${id}`,
-      appmaxCheckoutUrl(checkout_url, environment),
-    );
+    const reference = `link:${id}`;
+    const checkoutUrl = appmaxCheckoutUrl(checkout_url);
+    if (!checkoutUrl)
+      throw new PaymentLinkUrlError(
+        reference,
+        parseCheckoutUrl(checkout_url)?.href,
+      );
+    return pendingLink(input, reference, checkoutUrl);
   }
 
   async function readLink(
