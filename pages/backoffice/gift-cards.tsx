@@ -321,6 +321,12 @@ function GiftCardOrderProgress({
 }
 const actions = [
   {
+    action: "check-provider",
+    label: "Test provider connection",
+    description:
+      "Verify API login and catalog access without changing orders or the catalog.",
+  },
+  {
     action: "sync-catalog",
     label: "Sync catalog",
     description: "Import the current gift card catalog.",
@@ -452,7 +458,7 @@ export default function GiftCardOperationsPage({
             {t("Remaining")}: {report.remaining}
           </p>
         )}
-        {report?.last_error && <p className="mt-2">{report.last_error}</p>}
+        {report?.last_error && <p className="mt-2">{t(report.last_error)}</p>}
       </div>
     );
   }
@@ -630,6 +636,12 @@ export default function GiftCardOperationsPage({
                             action: "track-deliveries",
                             label: "Check delivery",
                             force: manualTracking,
+                          },
+                          {
+                            id: "check-provider",
+                            enabled: order.can_track,
+                            action: "check-provider",
+                            label: "Diagnose delivery lookup",
                           },
                         ];
                         const available = operations.filter(

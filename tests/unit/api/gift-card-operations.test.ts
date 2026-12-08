@@ -17,6 +17,7 @@ jest.mock("models/gift_card_operations", () => ({
     reconcilePayments: jest.fn(),
     submitPaidOrders: jest.fn(),
     trackDeliveries: jest.fn(),
+    checkProviderConnection: jest.fn(),
     setProductEnabled: jest.fn(),
   },
 }));
@@ -181,6 +182,76 @@ test("payment reconciliation executes the payment runner", async () => {
 
 const submitAction = "submit-paid-orders";
 const targetOrderId = "7a330000-0000-4000-8000-000000000001";
+const checkProviderAction = "check-provider";
+
+test.each([
+  {
+    orderId: targetOrderId,
+    targetType: "gift_card_order",
+    targetId: targetOrderId,
+  },
+  { orderId: undefined, targetType: "system", targetId: "gift_cards" },
+])(
+  "checks the provider and audits only the projected report for $targetType",
+  async ({ orderId, targetType, targetId }) => {
+    (operations.checkProviderConnection as jest.Mock).mockResolvedValue({
+      ...report,
+      raw: "private-fixture",
+    });
+    const response = await call(adminHandler, {
+      action: checkProviderAction,
+      body: orderId ? { order_id: orderId } : {},
+    });
+    expect(response.status).toHaveBeenCalledWith(200);
+    expect(response.json).toHaveBeenCalledWith(report);
+    expect(response.setHeader).toHaveBeenCalledWith(
+      "Cache-Control",
+      "no-store",
+    );
+    expect(operations.checkProviderConnection).toHaveBeenCalledTimes(1);
+    expect(operations.checkProviderConnection).toHaveBeenCalledWith(orderId);
+    expect(auditLog.record).toHaveBeenCalledWith({
+      admin_user_id: "admin",
+      action: "gift_card:check-provider",
+      target_type: targetType,
+      target_id: targetId,
+      metadata: report,
+    });
+  },
+);
+
+test.each([
+  { user: "anonymous", body: {}, status: 401 },
+  { user: "buyer", body: { order_id: targetOrderId }, status: 403 },
+  { user: "admin", body: { order_id: "invalid" }, status: 400 },
+  {
+    user: "admin",
+    body: { order_id: targetOrderId, force: true },
+    status: 400,
+  },
+])(
+  "rejects unauthorized or invalid provider checks (%j)",
+  async ({ user, body, status }) => {
+    const response = await call(adminHandler, {
+      action: checkProviderAction,
+      user,
+      body,
+    });
+    expect(response.status).toHaveBeenCalledWith(status);
+    expect(operations.checkProviderConnection).not.toHaveBeenCalled();
+  },
+);
+
+test("cron does not run the administrative provider check", async () => {
+  process.env.CRON_SECRET = "synthetic-cron-secret-at-least-32-characters";
+  const response = await call(cronHandler, {
+    action: checkProviderAction,
+    method: "GET",
+    authorization: `Bearer ${process.env.CRON_SECRET}`,
+  });
+  expect(response.status).toHaveBeenCalledWith(400);
+  expect(operations.checkProviderConnection).not.toHaveBeenCalled();
+});
 
 test("a scoped submission sends the requested ID and projects an order-scoped audit", async () => {
   jest.mocked(operations.submitPaidOrders).mockResolvedValue({

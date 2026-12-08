@@ -7,7 +7,7 @@ import auditLog from "models/audit_log";
 import { assertGiftCardSandbox } from "infra/gift_card_provider";
 import { ValidationError } from "infra/errors";
 import {
-  operationActionSchema,
+  adminOperationActionSchema,
   operationOrderIdSchema,
   requireSameOriginJson,
   runGiftCardOperation,
@@ -21,7 +21,7 @@ export default createRouter<NextApiRequest, NextApiResponse>()
   .post(controller.canRequest("update:gift_card:any"), async (req, res) => {
     assertGiftCardSandbox();
     requireSameOriginJson(req);
-    const action = operationActionSchema.safeParse(req.query.action);
+    const action = adminOperationActionSchema.safeParse(req.query.action);
     if (!action.success)
       throw new ValidationError({ message: "Unknown operation." });
     res.setHeader("Cache-Control", "no-store");

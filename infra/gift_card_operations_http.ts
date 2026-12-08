@@ -11,6 +11,9 @@ export const operationActionSchema = z.enum([
   "track-deliveries",
 ]);
 export type OperationAction = z.infer<typeof operationActionSchema>;
+export const adminOperationActionSchema = operationActionSchema.or(
+  z.literal("check-provider"),
+);
 export const operationOrderIdSchema = z.uuid();
 
 export function requireSameOriginJson(req: NextApiRequest) {
@@ -36,11 +39,15 @@ export function requireSameOriginJson(req: NextApiRequest) {
 }
 
 export async function runGiftCardOperation(
-  action: OperationAction,
+  action: z.infer<typeof adminOperationActionSchema>,
   body: unknown,
   { cron = false } = {},
 ) {
-  if (action === "submit-paid-orders" || action === "reconcile-payments") {
+  if (
+    action === "check-provider" ||
+    action === "submit-paid-orders" ||
+    action === "reconcile-payments"
+  ) {
     const parsed = z
       .object({ order_id: operationOrderIdSchema.optional() })
       .strict()
@@ -49,8 +56,10 @@ export async function runGiftCardOperation(
       throw new ValidationError({
         message: "Please check the operation details.",
       });
-    if (parsed.data.order_id && cron)
+    if (cron && (parsed.data.order_id || action === "check-provider"))
       throw new ForbiddenError({ message: "This request is not permitted." });
+    if (action === "check-provider")
+      return operations.checkProviderConnection(parsed.data.order_id);
     return action === "reconcile-payments"
       ? operations.reconcilePayments(parsed.data.order_id)
       : operations.submitPaidOrders(parsed.data.order_id);

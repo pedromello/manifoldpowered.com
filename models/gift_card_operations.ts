@@ -1,4 +1,9 @@
 import { prisma } from "infra/database";
+import {
+  createEmailGiftCatalogProvider,
+  createEmailGiftProvider,
+  GiftCardApiError,
+} from "infra/gift_card_api";
 import { assertGiftCardSandbox } from "infra/gift_card_provider";
 import { ConflictError, NotFoundError } from "infra/errors";
 import { requirePaymentEnvironment } from "infra/payments/config";
@@ -307,6 +312,63 @@ async function syncCatalog(): Promise<OperationReport> {
     last_error: null,
   };
 }
+async function checkProviderConnection(
+  orderId?: string,
+): Promise<OperationReport> {
+  assertGiftCardSandbox();
+  if (orderId) {
+    const order = await prisma.giftCardOrder.findFirst({
+      where: {
+        id: orderId,
+        delivery_channel: "EMAIL",
+        provider_environment: "sandbox",
+        submitted_at: { not: null },
+      },
+      select: { id: true },
+    });
+    if (!order)
+      throw new NotFoundError({
+        message: "Tracking is unavailable for this order.",
+      });
+  }
+
+  // Use a fresh client so the check tests login even when the worker already
+  // has a cached bearer. Only read operations run after authentication.
+  let errorCode: string | null = null;
+  try {
+    if (orderId) {
+      const result = await createEmailGiftProvider().track(orderId);
+      if (result.status === "unknown") errorCode = "TRACKING_UNKNOWN";
+    } else {
+      await createEmailGiftCatalogProvider().products();
+    }
+  } catch (error) {
+    if (!(error instanceof GiftCardApiError)) throw error;
+    if (error.category === "AUTHENTICATION_FAILED") {
+      errorCode =
+        error.operation === "authentication"
+          ? "PROVIDER_LOGIN_REJECTED"
+          : orderId
+            ? "PROVIDER_TRACKING_REJECTED"
+            : "PROVIDER_CATALOG_REJECTED";
+    } else if (error.category === "TRACKING_NOT_FOUND") {
+      errorCode = "TRACKING_NOT_FOUND";
+    } else if (error.category === "INVALID_CONTRACT") {
+      errorCode = "INVALID_CONTRACT";
+    } else if (error.category === "RATE_LIMITED") {
+      errorCode = "RATE_LIMITED";
+    } else {
+      errorCode = "PROVIDER_UNAVAILABLE";
+    }
+  }
+  return {
+    processed: 1,
+    succeeded: errorCode ? 0 : 1,
+    failed: errorCode ? 1 : 0,
+    remaining: 0,
+    last_error: errorCode,
+  };
+}
 async function reconcilePayments(orderId?: string) {
   assertGiftCardSandbox();
   if (orderId) {
@@ -387,6 +449,7 @@ async function setProductEnabled(code: string, enabled: boolean) {
 const giftCardOperations = {
   summary,
   syncCatalog,
+  checkProviderConnection,
   reconcilePayments,
   submitPaidOrders,
   trackDeliveries,

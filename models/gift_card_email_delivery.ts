@@ -47,6 +47,7 @@ function safeProviderFailure(error: unknown) {
       : null;
   return {
     category,
+    operation: known ? error.operation : null,
     http_status:
       known &&
       Number.isInteger(error.http_status) &&
@@ -305,6 +306,7 @@ export function createEmailGiftDelivery({
             failure?.category ??
             (failure ? "UNEXPECTED_ERROR" : "UNEXPECTED_RESPONSE"),
           http_status: failure?.http_status ?? null,
+          ...(failure?.operation && { provider_operation: failure.operation }),
           invalid_fields: failure?.invalid_fields ?? [],
         }),
       );

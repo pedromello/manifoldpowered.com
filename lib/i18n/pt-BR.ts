@@ -171,6 +171,12 @@ export const ptBR: Record<string, string> = {
   "Last delivery check": "Última consulta da entrega",
   "Check payment": "Verificar pagamento",
   "Check delivery": "Consultar entrega",
+  "Test provider connection": "Testar conexão com o fornecedor",
+  "Verify API login and catalog access without changing orders or the catalog.":
+    "Verifique o login na API e o acesso ao catálogo sem alterar pedidos ou produtos.",
+  "Diagnose delivery lookup": "Diagnosticar consulta",
+  "Tracking is unavailable for this order.":
+    "A consulta de entrega está indisponível para este pedido.",
   "Check submission": "Verificar envio",
   "Payment checking is unavailable for this order.":
     "A verificação de pagamento está indisponível para este pedido.",
@@ -179,6 +185,12 @@ export const ptBR: Record<string, string> = {
   TRACKING_UNAVAILABLE: "Falha ao consultar a entrega",
   TRACKING_UNKNOWN: "Status da entrega ainda desconhecido",
   AUTHENTICATION_FAILED: "Acesso à API do fornecedor recusado",
+  PROVIDER_LOGIN_REJECTED:
+    "Falha no login da API. Confira o usuário, a senha e o ambiente de integração.",
+  PROVIDER_CATALOG_REJECTED:
+    "O login funcionou, mas o catálogo recusou o acesso. Confira o token de integração e sua permissão para o catálogo.",
+  PROVIDER_TRACKING_REJECTED:
+    "O login funcionou, mas a consulta da entrega recusou o acesso. Confira o token de integração e sua permissão para consultar pedidos.",
   PROVIDER_UNAVAILABLE: "API do fornecedor indisponível",
   VALIDATION_FAILED: "Fornecedor recusou os dados da solicitação",
   TRACKING_NOT_FOUND: "Fornecedor não localizou o pedido",
