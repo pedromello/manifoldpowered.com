@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type {
   ManualGiftOrderDetails,
   ManualGiftOrderRequest,
@@ -7,14 +7,16 @@ import type { GiftCardAdminOrder } from "models/gift_card_operations";
 import { useI18n } from "lib/i18n";
 
 const buttonClass =
-  "rounded-lg border border-white/20 px-3 py-2 text-sm font-semibold hover:bg-white/10 disabled:opacity-40";
+  "rounded-lg border border-slate-400/60 px-3 py-2 text-sm font-semibold text-slate-100 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-300 disabled:opacity-40";
 
 export function ManualGiftOrderPanel({
   order,
   onUpdate,
+  children,
 }: {
   order: GiftCardAdminOrder;
   onUpdate: () => Promise<unknown>;
+  children?: ReactNode;
 }) {
   const { t, translateError } = useI18n();
   const [details, setDetails] = useState<ManualGiftOrderDetails | null>(null);
@@ -61,27 +63,35 @@ export function ManualGiftOrderPanel({
     }
   }
 
+  const canTakeOver = order.can_take_over && !reserved;
+
   return (
     <section
-      className="space-y-4 border-t border-white/10 p-4"
+      className="space-y-3"
       aria-label={t("Manual gift card delivery")}
       aria-busy={busy}
     >
-      <h3 className="font-semibold">{t("Manual gift card delivery")}</h3>
-      {order.can_take_over && !reserved && (
-        <div className="space-y-2">
-          <p className="text-sm text-white/70">
-            {t("Taking over pauses automatic delivery for this order.")}
-          </p>
+      <div className="flex flex-wrap items-start gap-2">
+        {children}
+        {canTakeOver && (
           <button
             type="button"
             disabled={busy}
             className={buttonClass}
+            aria-describedby={`gift-card-take-over-${id}`}
             onClick={() => void request({ action: "take-over", order_id: id })}
           >
             {t("Take over delivery")}
           </button>
-        </div>
+        )}
+      </div>
+      {canTakeOver && (
+        <p id={`gift-card-take-over-${id}`} className="text-sm text-slate-300">
+          {t("Taking over pauses automatic delivery for this order.")}
+        </p>
+      )}
+      {(reserved || submitted) && (
+        <h3 className="font-semibold">{t("Manual gift card delivery")}</h3>
       )}
       {reserved && (
         <>
@@ -105,7 +115,7 @@ export function ManualGiftOrderPanel({
                     : []),
                 ].map(([label, value]) => (
                   <div key={label}>
-                    <dt className="text-white/55">{t(label)}</dt>
+                    <dt className="text-slate-300">{t(label)}</dt>
                     <dd className="break-all select-all">{value}</dd>
                   </div>
                 ))}

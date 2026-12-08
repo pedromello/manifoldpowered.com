@@ -102,6 +102,7 @@ export const ptBR: Record<string, string> = {
   "Delivery updates appear here automatically. You do not need to pay again.":
     "As atualizações da entrega aparecem aqui automaticamente. Você não precisa pagar novamente.",
   "Next delivery check": "Próxima consulta da entrega",
+  "Order amount": "Valor",
   "Gift card orders": "Pedidos de gift cards",
   "Search gift card orders": "Buscar pedidos de gift cards",
   "Order ID, product or amount": "ID do pedido, produto ou valor",

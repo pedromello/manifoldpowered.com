@@ -1,8 +1,18 @@
 import Head from "next/head";
 import type { GetServerSidePropsContext } from "next";
-import { Fragment, useState } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import useSWR from "swr";
-import { Loader2, RefreshCw } from "lucide-react";
+import {
+  ChevronDown,
+  ChevronRight,
+  Circle,
+  CircleAlert,
+  CircleCheck,
+  Clock3,
+  Loader2,
+  RefreshCw,
+  Search,
+} from "lucide-react";
 import { BackofficeLayout } from "components/backoffice/BackofficeLayout";
 import { ManualGiftOrderPanel } from "components/backoffice/ManualGiftOrderPanel";
 import { useI18n } from "lib/i18n";
@@ -59,16 +69,78 @@ function deliveryStatus(order: GiftCardAdminOrder) {
     : "Waiting for payment confirmation";
 }
 
-function GiftCardOrderProgress({ order }: { order: GiftCardAdminOrder }) {
+type OrderTone = "complete" | "attention" | "pending";
+
+const statusTones = {
+  complete: {
+    icon: CircleCheck,
+    text: "text-emerald-300",
+    line: "bg-emerald-500/60",
+  },
+  attention: {
+    icon: CircleAlert,
+    text: "text-amber-200",
+    line: "bg-amber-300/55",
+  },
+  pending: { icon: Clock3, text: "text-slate-300", line: "bg-slate-500/55" },
+} as const;
+
+function paymentTone(status: string): OrderTone {
+  if (status === "PAID") return "complete";
+  return ["FAILED", "CANCELLED", "REFUNDED", "DISPUTED"].includes(status)
+    ? "attention"
+    : "pending";
+}
+
+function deliveryTone(order: GiftCardAdminOrder): OrderTone {
+  if (order.fulfillment_status === "DELIVERED") return "complete";
+  if (
+    order.last_error ||
+    ["REVIEW", "CANCELLED"].includes(order.fulfillment_status)
+  )
+    return "attention";
+  return "pending";
+}
+
+function OrderStatus({
+  tone,
+  children,
+}: {
+  tone: OrderTone;
+  children: ReactNode;
+}) {
+  const { icon: Icon, text } = statusTones[tone];
+  return (
+    <span className={`inline-flex items-start gap-2 font-medium ${text}`}>
+      <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+      <span>{children}</span>
+    </span>
+  );
+}
+
+function GiftCardOrderProgress({
+  order,
+  children,
+}: {
+  order: GiftCardAdminOrder;
+  children: ReactNode;
+}) {
   const { t, locale } = useI18n();
   const delivered = order.fulfillment_status === "DELIVERED";
-  const stages = [
-    { label: "Order opened", date: order.created_at, complete: true },
+  const delivery = deliveryTone(order);
+  const stages: {
+    label: string;
+    date?: string | null;
+    detail?: string;
+    dateLabel?: string;
+    tone: OrderTone;
+  }[] = [
+    { label: "Order opened", date: order.created_at, tone: "complete" },
     {
       label: "Payment",
       detail: paymentLabels[order.payment_status] ?? "Payment under review",
       date: order.paid_at,
-      complete: order.payment_status === "PAID",
+      tone: paymentTone(order.payment_status),
     },
     {
       label: "Gift card provider submission",
@@ -77,7 +149,11 @@ function GiftCardOrderProgress({ order }: { order: GiftCardAdminOrder }) {
         : deliveryStatus(order),
       date: order.issuance_started_at ?? order.submitted_at,
       dateLabel: "First submission attempt",
-      complete: order.provider_confirmed,
+      tone: order.provider_confirmed
+        ? "complete"
+        : delivery === "attention"
+          ? "attention"
+          : "pending",
     },
     {
       label: "Email delivery",
@@ -88,78 +164,138 @@ function GiftCardOrderProgress({ order }: { order: GiftCardAdminOrder }) {
           ? deliveryStatus(order)
           : "Waiting for provider confirmation",
       date: order.fulfilled_at,
-      complete: delivered,
+      tone: delivered
+        ? "complete"
+        : ["REVIEW", "CANCELLED"].includes(order.fulfillment_status)
+          ? "attention"
+          : "pending",
     },
   ];
+  const facts: [string, string | null][] = [
+    [
+      "Payment provider",
+      order.payment_provider === "appmax"
+        ? "Appmax"
+        : order.payment_provider === "stripe"
+          ? "Stripe"
+          : order.payment_provider,
+    ],
+    [
+      "Payment environment",
+      order.payment_environment &&
+        t(
+          order.payment_environment === "production" ? "Production" : "Sandbox",
+        ),
+    ],
+    ["Payment reference", order.payment_reference],
+    ["Gift card provider reference", order.provider_reference],
+    [
+      "Last delivery check",
+      order.last_tracking_at &&
+        new Date(order.last_tracking_at).toLocaleString(locale),
+    ],
+  ];
+  const visibleFacts = facts.filter(([, value]) => value);
   return (
-    <div className="space-y-3 bg-white/[0.02] p-4">
+    <div className="space-y-5 bg-[#232530] px-4 py-5 text-slate-100 sm:px-6 lg:py-6">
       <ol
-        className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4"
+        className="grid gap-4 @min-[42rem]:grid-cols-4 @min-[42rem]:gap-0"
         aria-label={t("Order progress")}
       >
-        {stages.map(({ label, detail, date, dateLabel, complete }) => (
-          <li
-            key={label}
-            className={`rounded-lg border p-3 ${complete ? "border-emerald-400/35" : "border-white/10"}`}
-          >
-            <p
-              className={`font-semibold ${complete ? "text-emerald-200" : "text-white/90"}`}
+        {stages.map(({ label, detail, date, dateLabel, tone }, index) => {
+          const { icon: Icon, text } = statusTones[tone];
+          const LineIcon = tone === "pending" ? Circle : Icon;
+          const next = stages[index + 1];
+          const line = next ? statusTones[next.tone].line : "";
+          return (
+            <li
+              key={label}
+              className="relative grid grid-cols-[2rem_1fr] items-start gap-3 @min-[42rem]:flex @min-[42rem]:flex-col @min-[42rem]:items-center @min-[42rem]:gap-2 @min-[42rem]:px-3 @min-[42rem]:text-center"
             >
-              {t(label)}
-            </p>
-            {detail && <p className="mt-1 text-white/70">{t(detail)}</p>}
-            {date && (
-              <time
-                className="mt-1 block text-xs text-white/60"
-                dateTime={date}
+              {next && (
+                <span
+                  aria-hidden="true"
+                  className={`absolute left-[15px] top-4 h-[calc(100%+1rem)] w-0.5 @min-[42rem]:left-1/2 @min-[42rem]:h-0.5 @min-[42rem]:w-full ${line}`}
+                />
+              )}
+              <span
+                className={`relative z-10 grid size-8 place-items-center rounded-full bg-[#232530] ${text}`}
               >
-                {dateLabel && `${t(dateLabel)}: `}
-                {new Date(date).toLocaleString(locale)}
-              </time>
-            )}
-          </li>
-        ))}
+                <LineIcon aria-hidden="true" className="size-6" />
+              </span>
+              <div>
+                <p className="font-semibold leading-5">{t(label)}</p>
+                {detail && (
+                  <p
+                    className={`mt-1 text-sm leading-5 ${tone === "attention" ? text : "text-slate-300"}`}
+                  >
+                    {t(detail)}
+                  </p>
+                )}
+                {date && (
+                  <time
+                    className="mt-1 block text-xs leading-5 text-slate-300 tabular-nums"
+                    dateTime={date}
+                  >
+                    {dateLabel && <span className="block">{t(dateLabel)}</span>}
+                    {new Date(date).toLocaleString(locale)}
+                  </time>
+                )}
+              </div>
+            </li>
+          );
+        })}
       </ol>
-      {order.payment_environment && (
-        <p className="text-xs text-white/65">
-          {t("Payment environment")}:{" "}
-          {t(
-            order.payment_environment === "production"
-              ? "Production"
-              : "Sandbox",
+      {(visibleFacts.length > 0 || order.last_error || children) && (
+        <div className="grid gap-4 border-t border-slate-500/40 pt-4 @min-[42rem]:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] @min-[42rem]:gap-6">
+          {visibleFacts.length > 0 && (
+            <dl className="space-y-2 text-sm">
+              {visibleFacts.map(([label, value]) => (
+                <div
+                  key={label}
+                  className="grid grid-cols-[minmax(7rem,1fr)_minmax(0,1.5fr)] gap-2"
+                >
+                  <dt className="text-slate-300">{t(label)}</dt>
+                  <dd className="font-medium break-words text-slate-100">
+                    {value}
+                  </dd>
+                </div>
+              ))}
+            </dl>
           )}
-        </p>
-      )}
-      {order.payment_provider && (
-        <p className="text-xs text-white/65">
-          {t("Payment provider")}:{" "}
-          {order.payment_provider === "appmax"
-            ? "Appmax"
-            : order.payment_provider === "stripe"
-              ? "Stripe"
-              : order.payment_provider}
-          {order.payment_reference &&
-            ` · ${t("Payment reference")}: ${order.payment_reference}`}
-        </p>
-      )}
-      {order.provider_reference && (
-        <p className="text-xs text-white/65">
-          {t("Gift card provider reference")}: {order.provider_reference}
-        </p>
-      )}
-      {order.last_tracking_at && (
-        <p className="text-xs text-white/65">
-          {t("Last delivery check")}:{" "}
-          {new Date(order.last_tracking_at).toLocaleString(locale)}
-        </p>
-      )}
-      {order.last_error && (
-        <p className="text-sm text-amber-200">
-          {t("Last error")}: {t(order.last_error)}
-          {order.provider_error && ` · ${t(order.provider_error)}`}
-          {order.provider_http_status &&
-            ` (HTTP ${order.provider_http_status})`}
-        </p>
+          {(order.last_error || children) && (
+            <div
+              className={`space-y-3 ${visibleFacts.length ? "@min-[42rem]:border-l @min-[42rem]:border-slate-500/40 @min-[42rem]:pl-6" : "@min-[42rem]:col-span-2"}`}
+            >
+              {order.last_error && (
+                <div className="flex items-start gap-2.5 text-sm">
+                  <CircleAlert
+                    aria-hidden="true"
+                    className="mt-0.5 size-5 shrink-0 text-amber-200"
+                  />
+                  <div>
+                    <p className="font-semibold text-amber-100">
+                      <span className="sr-only">{t("Last error")} </span>
+                      {t(order.last_error)}
+                    </p>
+                    {(order.provider_error || order.provider_http_status) && (
+                      <p className="mt-0.5 text-slate-300">
+                        {order.provider_error && t(order.provider_error)}
+                        {order.provider_http_status && (
+                          <>
+                            {order.provider_error ? " " : ""}(HTTP{" "}
+                            {order.provider_http_status})
+                          </>
+                        )}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              )}
+              {children}
+            </div>
+          )}
+        </div>
       )}
     </div>
   );
@@ -345,22 +481,28 @@ export default function GiftCardOperationsPage({
                 setPage(1);
               }}
             >
-              <label className="min-w-56 flex-1 text-sm font-medium">
+              <label className="min-w-0 flex-1 basis-44 text-sm font-medium">
                 <span className="mb-1 block">
                   {t("Search gift card orders")}
                 </span>
-                <input
-                  type="search"
-                  maxLength={100}
-                  value={searchInput}
-                  onChange={(event) => setSearchInput(event.target.value)}
-                  placeholder={t("Order ID, product or amount")}
-                  className="w-full rounded-lg border border-white/20 bg-black/20 px-3 py-2"
-                />
+                <span className="relative block">
+                  <Search
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-y-0 left-3 my-auto size-4 text-slate-300"
+                  />
+                  <input
+                    type="search"
+                    maxLength={100}
+                    value={searchInput}
+                    onChange={(event) => setSearchInput(event.target.value)}
+                    placeholder={t("Order ID, product or amount")}
+                    className="w-full rounded-lg border border-slate-500/60 bg-[#20212b] py-2 pr-3 pl-9 placeholder:text-slate-300 focus-visible:outline-2 focus-visible:outline-violet-300"
+                  />
+                </span>
               </label>
               <button
                 type="submit"
-                className="rounded-lg border border-white/20 px-4 py-2 font-semibold"
+                className="rounded-lg border border-slate-500/60 bg-[#20212b] px-4 py-2 text-sm font-semibold hover:bg-[#292a36] focus-visible:outline-2 focus-visible:outline-violet-300"
               >
                 {t("Search")}
               </button>
@@ -368,7 +510,7 @@ export default function GiftCardOperationsPage({
             <label className="text-sm font-medium">
               <span className="mb-1 block">{t("Show orders")}</span>
               <select
-                className="rounded-lg border border-white/20 bg-[#1a1620] px-3 py-2"
+                className="rounded-lg border border-slate-500/60 bg-[#20212b] px-3 py-2 focus-visible:outline-2 focus-visible:outline-violet-300"
                 value={status}
                 onChange={(event) => {
                   setStatus(event.target.value);
@@ -387,175 +529,232 @@ export default function GiftCardOperationsPage({
                   {t("No gift card orders found.")}
                 </p>
               ) : (
-                <div className="overflow-x-auto rounded-xl border border-white/10">
+                <div className="@container overflow-hidden rounded-xl border border-slate-500/35 bg-[#191a23]">
                   <table className="w-full text-left text-sm">
-                    <thead className="bg-white/5">
+                    <thead className="bg-[#20212b] text-slate-100">
                       <tr>
-                        <th scope="col" className="p-3">
+                        <th scope="col" className="px-2 sm:pl-3">
+                          <span className="sr-only">{t("Order progress")}</span>
+                        </th>
+                        <th scope="col" className="px-2 py-3 sm:px-3">
                           {t("Order")}
                         </th>
-                        <th scope="col" className="p-3">
+                        <th
+                          scope="col"
+                          className="hidden px-3 py-3 text-right @min-[42rem]:table-cell"
+                        >
+                          {t("Order amount")}
+                        </th>
+                        <th
+                          scope="col"
+                          className="hidden px-3 py-3 @min-[42rem]:table-cell"
+                        >
                           {t("Payment")}
                         </th>
-                        <th scope="col" className="p-3">
+                        <th scope="col" className="px-2 py-3 sm:px-3">
                           {t("Gift card delivery")}
                         </th>
-                        <th scope="col" className="p-3">
+                        <th
+                          scope="col"
+                          className="hidden px-3 py-3 @min-[42rem]:table-cell"
+                        >
                           {t("Next delivery check")}
-                        </th>
-                        <th scope="col" className="p-3">
-                          {t("Operations")}
                         </th>
                       </tr>
                     </thead>
                     <tbody>
                       {data.recent_orders.map((order) => {
                         const expanded = expandedOrder === order.id;
-                        const submitKey = `submit-${order.id}`;
-                        const trackingKey = `track-${order.id}`;
-                        const paymentKey = `payment-${order.id}`;
-                        const submitLabel = order.issuance_started_at
-                          ? "Check submission"
-                          : "Send order";
+                        const toggle = () =>
+                          setExpandedOrder(expanded ? "" : order.id);
                         const controls = `gift-card-progress-${order.id}`;
-                        const actionClass =
-                          "whitespace-nowrap rounded-lg border border-white/20 px-2 py-1.5 font-semibold hover:bg-white/10 disabled:opacity-40";
+                        const amount = formatMoney(
+                          (order.amount_minor / 100).toFixed(2),
+                          order.currency,
+                        );
+                        const payment = (
+                          <OrderStatus tone={paymentTone(order.payment_status)}>
+                            {t(
+                              paymentLabels[order.payment_status] ??
+                                "Payment under review",
+                            )}
+                          </OrderStatus>
+                        );
+                        const nextCheck = order.next_tracking_at ? (
+                          <time dateTime={order.next_tracking_at}>
+                            {new Date(order.next_tracking_at).toLocaleString(
+                              locale,
+                            )}
+                          </time>
+                        ) : (
+                          "—"
+                        );
+                        const Chevron = expanded ? ChevronDown : ChevronRight;
+                        const operations = [
+                          {
+                            id: "payment",
+                            enabled: order.can_check_payment,
+                            action: "reconcile-payments",
+                            label: "Check payment",
+                          },
+                          {
+                            id: "submit",
+                            enabled: order.can_submit,
+                            action: "submit-paid-orders",
+                            label: order.issuance_started_at
+                              ? "Check submission"
+                              : "Send order",
+                          },
+                          {
+                            id: "track",
+                            enabled: order.can_track,
+                            action: "track-deliveries",
+                            label: "Check delivery",
+                            force: manualTracking,
+                          },
+                        ];
+                        const available = operations.filter(
+                          ({ enabled }) => enabled,
+                        );
+                        const feedbackKey = operations
+                          .map(({ id }) => `${id}-${order.id}`)
+                          .find((key) => key === feedback?.key);
+                        const buttons = available.map(
+                          ({ id, action, label, force }, index) => (
+                            <button
+                              key={id}
+                              type="button"
+                              disabled={Boolean(busy)}
+                              className={`rounded-lg border px-3 py-2 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-300 disabled:opacity-40 ${index === 0 ? "border-violet-400 bg-violet-700 text-white hover:bg-violet-600" : "border-slate-400/60 text-slate-100 hover:bg-white/10"}`}
+                              aria-label={`${t(label)} ${order.id}`}
+                              onClick={() =>
+                                void run(
+                                  action,
+                                  {
+                                    order_id: order.id,
+                                    ...(force && { force: true }),
+                                  },
+                                  label,
+                                  `${id}-${order.id}`,
+                                )
+                              }
+                            >
+                              {t(label)}
+                            </button>
+                          ),
+                        );
+                        const hasManualDelivery =
+                          order.can_take_over || order.manual_delivery;
+                        const hasActions =
+                          hasManualDelivery ||
+                          buttons.length > 0 ||
+                          feedbackKey;
                         return (
                           <Fragment key={order.id}>
-                            <tr className="border-t border-white/10 align-top">
-                              <th scope="row" className="p-3 font-normal">
-                                <p className="font-semibold">
+                            <tr
+                              className={`cursor-pointer border-t align-top transition-colors ${expanded ? "border-violet-400/40 bg-[#323041]" : "border-slate-500/30 hover:bg-[#282834] focus-within:bg-[#282834]"}`}
+                              onClick={(event) => {
+                                const selection =
+                                  event.currentTarget.ownerDocument.getSelection();
+                                if (
+                                  selection?.type === "Range" &&
+                                  event.currentTarget.contains(
+                                    selection.anchorNode,
+                                  )
+                                )
+                                  return;
+                                toggle();
+                              }}
+                            >
+                              <td className="py-3 pl-1 sm:pl-3">
+                                <button
+                                  type="button"
+                                  aria-expanded={expanded}
+                                  aria-controls={
+                                    expanded ? controls : undefined
+                                  }
+                                  aria-label={`${t(expanded ? "Hide progress" : "View progress")} · ${order.product_name} · ${order.id}`}
+                                  className="grid size-8 place-items-center rounded-md text-violet-200 hover:bg-violet-400/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-300"
+                                  onClick={(event) => {
+                                    event.stopPropagation();
+                                    toggle();
+                                  }}
+                                >
+                                  <Chevron
+                                    aria-hidden="true"
+                                    className="size-5"
+                                  />
+                                </button>
+                              </td>
+                              <th
+                                scope="row"
+                                className="min-w-0 px-2 py-3 font-normal sm:px-3"
+                              >
+                                <p className="font-semibold break-words text-slate-50">
                                   {order.product_name}
                                 </p>
-                                <p className="mt-1 text-white/70">
-                                  {formatMoney(
-                                    (order.amount_minor / 100).toFixed(2),
-                                    order.currency,
-                                  )}
-                                </p>
-                                <p className="mt-1 whitespace-nowrap font-mono text-xs text-white/60">
+                                <p className="mt-1 font-mono text-xs break-all text-slate-300">
                                   {order.id}
                                 </p>
+                                <div className="mt-2 space-y-1 @min-[42rem]:hidden">
+                                  <p className="font-semibold tabular-nums">
+                                    {amount}
+                                  </p>
+                                  {payment}
+                                </div>
                               </th>
-                              <td className="p-3">
-                                {t(
-                                  paymentLabels[order.payment_status] ??
-                                    "Payment under review",
-                                )}
+                              <td className="hidden px-3 py-3 text-right font-semibold whitespace-nowrap tabular-nums @min-[42rem]:table-cell">
+                                {amount}
                               </td>
-                              <td className="p-3">
-                                <p>{t(deliveryStatus(order))}</p>
+                              <td className="hidden px-3 py-3 @min-[42rem]:table-cell">
+                                {payment}
+                              </td>
+                              <td className="px-2 py-3 sm:px-3">
+                                <OrderStatus tone={deliveryTone(order)}>
+                                  {t(deliveryStatus(order))}
+                                </OrderStatus>
                                 {order.last_error && (
-                                  <p className="mt-1 text-xs text-amber-200">
+                                  <p className="mt-1 pl-6 text-xs text-amber-200">
                                     {t(order.last_error)}
                                   </p>
                                 )}
-                              </td>
-                              <td className="whitespace-nowrap p-3">
-                                {order.next_tracking_at
-                                  ? new Date(
-                                      order.next_tracking_at,
-                                    ).toLocaleString(locale)
-                                  : "—"}
-                              </td>
-                              <td className="min-w-40 space-y-2 p-3">
-                                <div className="flex flex-wrap gap-2">
-                                  <button
-                                    type="button"
-                                    aria-expanded={expanded}
-                                    aria-controls={
-                                      expanded ? controls : undefined
-                                    }
-                                    className={actionClass}
-                                    onClick={() =>
-                                      setExpandedOrder(expanded ? "" : order.id)
-                                    }
-                                  >
-                                    {t(
-                                      expanded
-                                        ? "Hide progress"
-                                        : "View progress",
-                                    )}
-                                  </button>
-                                  {order.can_check_payment && (
-                                    <button
-                                      type="button"
-                                      disabled={!!busy}
-                                      className={actionClass}
-                                      aria-label={`${t("Check payment")} ${order.id}`}
-                                      onClick={() =>
-                                        void run(
-                                          "reconcile-payments",
-                                          { order_id: order.id },
-                                          "Check payment",
-                                          paymentKey,
-                                        )
-                                      }
-                                    >
-                                      {t("Check payment")}
-                                    </button>
-                                  )}
-                                  {order.can_submit && (
-                                    <button
-                                      type="button"
-                                      disabled={!!busy}
-                                      className={actionClass}
-                                      aria-label={`${t(submitLabel)} ${order.id}`}
-                                      onClick={() =>
-                                        void run(
-                                          "submit-paid-orders",
-                                          { order_id: order.id },
-                                          submitLabel,
-                                          submitKey,
-                                        )
-                                      }
-                                    >
-                                      {t(submitLabel)}
-                                    </button>
-                                  )}
-                                  {order.can_track && (
-                                    <button
-                                      type="button"
-                                      disabled={!!busy}
-                                      className={actionClass}
-                                      aria-label={`${t("Check delivery")} ${order.id}`}
-                                      onClick={() =>
-                                        void run(
-                                          "track-deliveries",
-                                          {
-                                            order_id: order.id,
-                                            ...(manualTracking && {
-                                              force: true,
-                                            }),
-                                          },
-                                          "Check delivery",
-                                          trackingKey,
-                                        )
-                                      }
-                                    >
-                                      {t("Check delivery")}
-                                    </button>
-                                  )}
+                                <div className="mt-2 text-xs text-slate-300 @min-[42rem]:hidden">
+                                  <p>{t("Next delivery check")}</p>
+                                  <p className="tabular-nums">{nextCheck}</p>
                                 </div>
-                                {feedbackFor(paymentKey)}
-                                {feedbackFor(submitKey)}
-                                {feedbackFor(trackingKey)}
+                              </td>
+                              <td className="hidden px-3 py-3 text-slate-200 tabular-nums @min-[42rem]:table-cell">
+                                {nextCheck}
                               </td>
                             </tr>
                             {expanded && (
                               <tr
                                 id={controls}
-                                className="border-t border-white/10"
+                                className="border-t border-violet-400/30"
                               >
-                                <td colSpan={5}>
-                                  <GiftCardOrderProgress order={order} />
-                                  {(order.can_take_over ||
-                                    order.manual_delivery) && (
-                                    <ManualGiftOrderPanel
-                                      order={order}
-                                      onUpdate={() => mutate()}
-                                    />
-                                  )}
+                                <td colSpan={6}>
+                                  <GiftCardOrderProgress order={order}>
+                                    {hasActions ? (
+                                      <>
+                                        {hasManualDelivery ? (
+                                          <ManualGiftOrderPanel
+                                            order={order}
+                                            onUpdate={() => mutate()}
+                                          >
+                                            {buttons}
+                                          </ManualGiftOrderPanel>
+                                        ) : (
+                                          buttons.length > 0 && (
+                                            <div className="flex flex-wrap items-start gap-2">
+                                              {buttons}
+                                            </div>
+                                          )
+                                        )}
+                                        {feedbackKey &&
+                                          feedbackFor(feedbackKey)}
+                                      </>
+                                    ) : null}
+                                  </GiftCardOrderProgress>
                                 </td>
                               </tr>
                             )}

@@ -196,9 +196,42 @@ test("the per-order action submits only the eligible order", async () => {
       last_error: null,
     }),
   } as Response);
-  const buttons = elements(render()).filter(
-    (element) => element.type === "button" && text(element) === "Send order",
-  );
+  const summaryRow = (node: ReactNode) =>
+    elements(node).find(
+      (element) => element.type === "tr" && text(element).includes(eligible),
+    )!;
+  const disclosure = (node: ReactNode) =>
+    elements(summaryRow(node)).find(
+      (element) => element.props["aria-expanded"] !== undefined,
+    )!;
+  const sendButtons = (node: ReactNode) =>
+    elements(node).filter(
+      (element) => element.type === "button" && text(element) === "Send order",
+    );
+  const closed = render();
+  expect(disclosure(closed).props["aria-expanded"]).toBe(false);
+  expect(sendButtons(closed)).toHaveLength(0);
+
+  const clickRow = (node: ReactNode) =>
+    (summaryRow(node).props.onClick as (event: unknown) => void)({
+      currentTarget: { ownerDocument: { getSelection: () => null } },
+    });
+  clickRow(closed);
+  const open = render();
+  expect(disclosure(open).props["aria-expanded"]).toBe(true);
+
+  const stopPropagation = jest.fn();
+  (disclosure(open).props.onClick as (event: unknown) => void)({
+    stopPropagation,
+  });
+  expect(stopPropagation).toHaveBeenCalledTimes(1);
+  const collapsed = render();
+  expect(disclosure(collapsed).props["aria-expanded"]).toBe(false);
+  expect(sendButtons(collapsed)).toHaveLength(0);
+  expect(global.fetch).not.toHaveBeenCalled();
+
+  clickRow(collapsed);
+  const buttons = sendButtons(render());
   expect(buttons).toHaveLength(1);
   expect(buttons[0].props["aria-label"]).toBe(`Send order ${eligible}`);
   (buttons[0].props.onClick as () => void)();
