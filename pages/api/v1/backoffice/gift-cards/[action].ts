@@ -4,7 +4,7 @@ import { createRouter } from "next-connect";
 import controller from "infra/controller";
 import authorization from "models/authorization";
 import auditLog from "models/audit_log";
-import { assertSandbox } from "infra/runtime";
+import { assertGiftCardSandbox } from "infra/gift_card_provider";
 import { ValidationError } from "infra/errors";
 import {
   operationActionSchema,
@@ -19,7 +19,7 @@ export default createRouter<NextApiRequest, NextApiResponse>()
   .use(controller.injectAnonymousOrUser)
   .use(controller.requireAuthentication)
   .post(controller.canRequest("update:gift_card:any"), async (req, res) => {
-    assertSandbox();
+    assertGiftCardSandbox();
     requireSameOriginJson(req);
     const action = operationActionSchema.safeParse(req.query.action);
     if (!action.success)

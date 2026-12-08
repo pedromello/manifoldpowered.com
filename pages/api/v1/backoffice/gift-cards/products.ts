@@ -4,7 +4,7 @@ import { z } from "zod";
 import controller from "infra/controller";
 import auditLog from "models/audit_log";
 import operations from "models/gift_card_operations";
-import { assertSandbox } from "infra/runtime";
+import { assertGiftCardSandbox } from "infra/gift_card_provider";
 import { ValidationError } from "infra/errors";
 import { requireSameOriginJson } from "infra/gift_card_operations_http";
 
@@ -12,7 +12,7 @@ export default createRouter<NextApiRequest, NextApiResponse>()
   .use(controller.injectAnonymousOrUser)
   .use(controller.requireAuthentication)
   .post(controller.canRequest("update:gift_card:any"), async (req, res) => {
-    assertSandbox();
+    assertGiftCardSandbox();
     requireSameOriginJson(req);
     const body = z
       .object({ code: z.string().min(1).max(100), enabled: z.boolean() })

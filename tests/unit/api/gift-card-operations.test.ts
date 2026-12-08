@@ -293,6 +293,58 @@ test("summary rejects a buyer even when its page is hidden client-side", async (
   expect(operations.summary).not.toHaveBeenCalled();
 });
 
+describe("gift card backoffice with Appmax production payments in Preview", () => {
+  beforeEach(() => {
+    Object.assign(process.env, {
+      APP_ENV: "hml",
+      VERCEL_ENV: "preview",
+      PURCHASES_ENABLED: "true",
+      PAYMENT_PROVIDER: "appmax",
+      PAYMENT_ENVIRONMENT: "production",
+      GIFT_CARD_PROVIDER: "api",
+      GIFT_CARD_PROVIDER_ENVIRONMENT: "sandbox",
+    });
+    jest.mocked(operations.summary).mockResolvedValue({
+      products: [],
+      recent_orders: [],
+      last_sync_at: null,
+      last_error: null,
+      payment_jobs: 0,
+      submission_jobs: 0,
+      tracking_jobs: 0,
+      review_orders: 0,
+    });
+  });
+
+  test("loads the summary and allows administrative operations against the supplier sandbox", async () => {
+    const summary = await call(summaryHandler, { method: "GET" });
+    expect(summary.status).toHaveBeenCalledWith(200);
+    const publication = await call(productHandler, {
+      body: { code: "synthetic-product", enabled: true },
+    });
+    expect(publication.status).toHaveBeenCalledWith(200);
+    const tracking = await call(adminHandler, {
+      action: "track-deliveries",
+      body: { order_id: targetOrderId, force: true },
+    });
+    expect(tracking.status).toHaveBeenCalledWith(200);
+    expect(operations.trackDeliveries).toHaveBeenCalledWith({
+      order_id: targetOrderId,
+      force: true,
+    });
+  });
+
+  test("blocks the backoffice when the gift card provider is configured for production", async () => {
+    process.env.GIFT_CARD_PROVIDER_ENVIRONMENT = "production";
+    const summary = await call(summaryHandler, { method: "GET" });
+    expect(summary.status).toHaveBeenCalledWith(503);
+    expect(operations.summary).not.toHaveBeenCalled();
+    const action = await call(adminHandler);
+    expect(action.status).toHaveBeenCalledWith(503);
+    expect(operations.syncCatalog).not.toHaveBeenCalled();
+  });
+});
+
 test("cron fails closed without a configured matching secret", async () => {
   delete process.env.CRON_SECRET;
   expect(

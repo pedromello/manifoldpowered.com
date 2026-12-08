@@ -50,7 +50,7 @@ export function assertSandbox() {
 
 export function manualTrackingEnabled() {
   return (
-    sandboxEnabled() &&
+    giftCardSandboxEnabled() &&
     (["development", "test"].includes(process.env.NODE_ENV) ||
       process.env.APP_ENV === "hml")
   );

@@ -3,13 +3,13 @@ import { createRouter } from "next-connect";
 import controller from "infra/controller";
 import authorization from "models/authorization";
 import operations from "models/gift_card_operations";
-import { assertSandbox } from "infra/runtime";
+import { assertGiftCardSandbox } from "infra/gift_card_provider";
 
 export default createRouter<NextApiRequest, NextApiResponse>()
   .use(controller.injectAnonymousOrUser)
   .use(controller.requireAuthentication)
   .get(controller.canRequest("read:gift_card:any"), async (req, res) => {
-    assertSandbox();
+    assertGiftCardSandbox();
     res.setHeader("Cache-Control", "no-store");
     return res
       .status(200)
