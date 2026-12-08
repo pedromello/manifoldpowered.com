@@ -51,12 +51,47 @@ against official sandbox URLs; credentials are never sent to arbitrary hosts.
 
 The worker loads Next.js environment files, including local overrides. Restart
 the server or worker after changing credentials or provider configuration.
-Production payments are deliberately blocked in this delivery.
 
 To exercise Stripe instead, set `PAYMENT_PROVIDER=stripe` and retain the existing
 ignored Stripe test key and signing secret. Its adapter supports hosted card
 checkout in one installment. Existing in-site Appmax payment attempts can still
 be reconciled.
+
+## Test production Appmax links in a Vercel Preview
+
+Scope these variables to the Preview for the payment branch. Keep Vercel's
+system environment variables available to the deployment.
+
+```dotenv
+APP_ENV=hml
+PURCHASES_ENABLED=true
+PAYMENT_PROVIDER=appmax
+PAYMENT_ENVIRONMENT=production
+APPMAX_AUTH_URL=https://auth.appmax.com.br/oauth2/token
+APPMAX_API_URL=https://api.appmax.com.br
+APPMAX_MERCHANT_CLIENT_ID=<production merchant client ID>
+APPMAX_MERCHANT_CLIENT_SECRET=<production merchant secret>
+```
+
+The endpoints can be omitted if there are no inherited sandbox overrides. The
+Appstore credentials are used during installation and the resulting merchant
+credentials are used by checkout. Start a new Manifold order in this Preview.
+Appmax production links support real payments. For a checkout on a custom domain,
+set `APPMAX_CHECKOUT_ORIGIN` to the exact HTTPS origin confirmed in Appmax. For
+gift-card checkout, use the existing sandbox supplier configuration with
+`GIFT_CARD_PROVIDER=api` and `GIFT_CARD_PROVIDER_ENVIRONMENT=sandbox`.
+
+To install the app in this Preview first, use the production app pair in
+`APPMAX_APPSTORE_CLIENT_ID` and `APPMAX_APPSTORE_CLIENT_SECRET`. Set
+`APPMAX_APPSTORE_NUMERIC_ID` and `APPMAX_APPSTORE_APP_ID` to the app's ID and UUID,
+and use the existing homologation database, HTTPS validation URL, and
+`APPMAX_APPSTORE_INSTALL_OPERATOR_TOKEN`. Generate the merchant pair from the
+installation before configuring it for payment. Redeploy after setting the
+merchant pair or changing environments.
+
+For automatic reconciliation, configure the production Appmax webhook for this
+Preview with a dedicated `APPMAX_WEBHOOK_TOKEN` (panel) or
+`APPMAX_APPSTORE_WEBHOOK_TOKEN` (Appstore) using the paths below.
 
 ## Webhooks and worker
 

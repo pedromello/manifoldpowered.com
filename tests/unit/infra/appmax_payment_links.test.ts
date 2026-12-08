@@ -111,6 +111,64 @@ test("a canceled child checkout leaves the original link pending", async () => {
   expect(request.mock.calls[1][1]?.method).toBe("GET");
 });
 
+describe("production payment links in a Vercel Preview", () => {
+  beforeEach(() => {
+    Object.assign(process.env, {
+      APP_ENV: "hml",
+      PURCHASES_ENABLED: "true",
+      PAYMENT_PROVIDER: "appmax",
+      PAYMENT_ENVIRONMENT: "production",
+      VERCEL_ENV: "preview",
+    });
+    delete process.env.APPMAX_AUTH_URL;
+    delete process.env.APPMAX_API_URL;
+    delete process.env.APPMAX_CHECKOUT_ORIGIN;
+  });
+
+  test("uses production merchant authentication and reconciles the link in production", async () => {
+    const url = "https://pay.appmax.com.br/pl/example";
+    const { provider, request } = providerWith(
+      Response.json({ data: { id: 123, checkout_url: url } }),
+      linkOrders("aprovado"),
+      paidOrder(),
+    );
+    await expect(provider.pay(context)).resolves.toMatchObject({
+      checkout_url: url,
+    });
+    await expect(provider.retrieve(reference)).resolves.toMatchObject({
+      state: "PAID",
+    });
+    expect(request.mock.calls.map(([target]) => target)).toEqual([
+      "https://auth.appmax.com.br/oauth2/token",
+      "https://api.appmax.com.br/v1/payment-link",
+      "https://api.appmax.com.br/v1/payment-link/123/orders",
+      "https://api.appmax.com.br/v1/orders/456",
+    ]);
+  });
+
+  test.each([checkoutUrl, "https://checkout.example.org/pl/example"])(
+    "rejects an unconfigured production link origin %s",
+    async (url) => {
+      const { provider } = providerWith(
+        Response.json({ data: { id: 123, checkout_url: url } }),
+      );
+      await expect(provider.pay(context)).rejects.toMatchObject({
+        stage: "payment_link_url",
+      });
+    },
+  );
+
+  test("blocks live requests in a Vercel Production deployment or with a sandbox URL override", async () => {
+    const { provider, request } = providerWith();
+    process.env.VERCEL_ENV = "production";
+    await expect(provider.pay(context)).rejects.toThrow();
+    process.env.VERCEL_ENV = "preview";
+    process.env.APPMAX_API_URL = "https://api.sandboxappmax.com.br";
+    await expect(provider.pay(context)).rejects.toThrow();
+    expect(request).not.toHaveBeenCalled();
+  });
+});
+
 test.each([
   ["creditcard", "card"],
   ["pix", "pix"],

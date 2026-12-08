@@ -2,7 +2,11 @@ import { isIP } from "node:net";
 import { Prisma } from "generated/prisma/client";
 import { z } from "zod";
 import { ServiceError, ValidationError } from "infra/errors";
-import { appmaxEndpoints, appmaxMerchantCredentials } from "./config";
+import {
+  appmaxEndpoints,
+  appmaxMerchantCredentials,
+  paymentEnvironment,
+} from "./config";
 import { PaymentLinkRejectedError, PaymentTransportError } from "./errors";
 export { PaymentTransportError } from "./errors";
 import type {
@@ -262,16 +266,24 @@ function validatedLinkQuote(
   return { installments: 1, total_minor: amount, interest_minor: 0 };
 }
 
-function sandboxCheckoutUrl(value: string) {
+function appmaxCheckoutUrl(
+  value: string,
+  environment: ReturnType<typeof paymentEnvironment>,
+) {
   try {
     const url = new URL(value);
+    const sandboxHost = url.hostname.endsWith(".sandboxappmax.com.br");
+    const productionHost =
+      !sandboxHost &&
+      (url.hostname.endsWith(".appmax.com.br") ||
+        url.origin === process.env.APPMAX_CHECKOUT_ORIGIN);
     if (
       url.protocol === "https:" &&
       !url.username &&
       !url.password &&
       !url.port &&
       !url.hash &&
-      url.hostname.endsWith(".sandboxappmax.com.br")
+      (environment === "production" ? productionHost : sandboxHost)
     )
       return url.href;
   } catch {
@@ -313,7 +325,7 @@ export function createAppmaxPaymentProvider({
   >();
   async function http(url: string, init: RequestInit, safeRetry = false) {
     for (let attempt = 0; ; attempt++) {
-      // One account, sandbox only. Serialize pacing; jobs provide durable retry.
+      // Serialize requests for the configured merchant. Jobs provide durable retry.
       const turn = serial.then(async () => {
         const delay = Math.max(0, lastRequest + 220 - Date.now());
         if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
@@ -325,6 +337,7 @@ export function createAppmaxPaymentProvider({
       try {
         response = await request(url, {
           ...init,
+          redirect: "error",
           signal: AbortSignal.timeout(10000),
         });
       } catch {
@@ -425,6 +438,18 @@ export function createAppmaxPaymentProvider({
     body?: unknown,
     safeRetry = body === undefined,
   ) {
+    const { api: origin, environment } = appmaxEndpoints();
+    if (
+      environment === "production" &&
+      (body === undefined
+        ? !/^\/v1\/(?:payment-link\/[1-9]\d*\/orders(?:\?page=\d+)?|orders\/[1-9]\d*)$/.test(
+            path,
+          )
+        : path !== "/v1/payment-link")
+    )
+      throw new ServiceError({
+        message: "This payment option is unavailable.",
+      });
     let auth: string;
     try {
       auth = await token();
@@ -438,7 +463,7 @@ export function createAppmaxPaymentProvider({
       throw error;
     }
     return http(
-      appmaxEndpoints().api + path,
+      origin + path,
       {
         method: body === undefined ? "GET" : "POST",
         headers: {
@@ -453,6 +478,7 @@ export function createAppmaxPaymentProvider({
   }
 
   async function createLink(input: PaymentContext) {
+    const environment = paymentEnvironment();
     validatedLinkQuote(input.amount_minor, input.installments);
     let payload: unknown;
     try {
@@ -489,7 +515,11 @@ export function createAppmaxPaymentProvider({
         "payment_link_shape",
       );
     const { id, checkout_url } = parsed.data.data;
-    return pendingLink(input, `link:${id}`, sandboxCheckoutUrl(checkout_url));
+    return pendingLink(
+      input,
+      `link:${id}`,
+      appmaxCheckoutUrl(checkout_url, environment),
+    );
   }
 
   async function readLink(

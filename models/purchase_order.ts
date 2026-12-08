@@ -7,8 +7,8 @@ import {
   ValidationError,
 } from "infra/errors";
 import {
-  assertPaymentSandbox,
   paymentProvider,
+  requirePaymentEnvironment,
   selectedPaymentProvider,
 } from "infra/payments";
 import type {
@@ -79,7 +79,7 @@ export async function lockPurchase(
   >`SELECT id FROM purchase_orders WHERE id=${id} AND (${userId ?? null}::text IS NULL OR user_id=${userId ?? null}) FOR UPDATE`;
   if (!rows.length) throw new NotFoundError({ message: "Order not found." });
   const order = await tx.purchaseOrder.findUniqueOrThrow({ where: { id } });
-  if (order.payment_environment !== "sandbox")
+  if (order.payment_environment !== requirePaymentEnvironment())
     throw new ServiceError({ message: "Purchases are unavailable." });
   return order;
 }
@@ -148,9 +148,9 @@ export function createPurchaseOrderService({
   giftDelivery?: Pick<typeof giftCardDelivery, "fulfill">;
 } = {}) {
   async function findOwn(userId: string, id: string) {
-    assertPaymentSandbox();
+    const environment = requirePaymentEnvironment();
     const order = await prisma.purchaseOrder.findFirst({
-      where: { id, user_id: userId, payment_environment: "sandbox" },
+      where: { id, user_id: userId, payment_environment: environment },
     });
     if (!order) throw new NotFoundError({ message: "Order not found." });
     return order;
@@ -173,7 +173,7 @@ export function createPurchaseOrderService({
       store_slug?: string;
     },
   ) {
-    assertPaymentSandbox();
+    const environment = requirePaymentEnvironment();
     if (input.item_type === "GIFT_CARD") {
       const previous = await prisma.purchaseOrder.findUnique({
         where: {
@@ -186,10 +186,11 @@ export function createPurchaseOrderService({
       if (previous) {
         if (
           previous.item_type !== input.item_type ||
-          previous.item_id !== input.item_id
+          previous.item_id !== input.item_id ||
+          previous.payment_environment !== environment
         )
           throw new ConflictError({
-            message: "This purchase request belongs to another product.",
+            message: "Start a new checkout for this purchase.",
           });
         return previous;
       }
@@ -259,10 +260,11 @@ export function createPurchaseOrderService({
       if (previous) {
         if (
           previous.item_type !== input.item_type ||
-          previous.item_id !== input.item_id
+          previous.item_id !== input.item_id ||
+          previous.payment_environment !== environment
         )
           throw new ConflictError({
-            message: "This purchase request belongs to another product.",
+            message: "Start a new checkout for this purchase.",
           });
         return previous;
       }
@@ -296,7 +298,14 @@ export function createPurchaseOrderService({
             ],
           },
         });
-        if (existing) return existing;
+        if (existing) {
+          if (existing.payment_environment !== environment)
+            throw new ConflictError({
+              message:
+                "This game already has an order in another payment environment.",
+            });
+          return existing;
+        }
       }
       const affiliate =
         input.item_type === "GAME"
@@ -371,7 +380,7 @@ export function createPurchaseOrderService({
           store_revision_id: affiliate?.store_revision_id,
           gift_card_order_id: input.item_type === "GIFT_CARD" ? id : null,
           payment_provider: providerName,
-          payment_environment: "sandbox",
+          payment_environment: environment,
         },
       });
     }, txOptions);
@@ -494,7 +503,6 @@ export function createPurchaseOrderService({
       card_token?: string;
     },
   ) {
-    assertPaymentSandbox();
     const own = await findOwn(userId, id);
     const provider = getProvider(own.payment_provider as PaymentProviderName);
     if (!provider.configured())
@@ -889,7 +897,7 @@ export function createPurchaseOrderService({
     const order = await prisma.purchaseOrder.findUniqueOrThrow({
       where: { id },
     });
-    if (order.payment_environment !== "sandbox")
+    if (order.payment_environment !== requirePaymentEnvironment())
       throw new ServiceError({ message: "Purchases are unavailable." });
     if (
       order.payment_status !== "PAID" ||
@@ -941,11 +949,11 @@ export function createPurchaseOrderService({
     }
   }
   async function reconcile(id: string) {
-    assertPaymentSandbox();
+    const environment = requirePaymentEnvironment();
     const order = await prisma.purchaseOrder.findUniqueOrThrow({
       where: { id },
     });
-    if (order.payment_environment !== "sandbox")
+    if (order.payment_environment !== environment)
       throw new ServiceError({ message: "Purchases are unavailable." });
     const current = await latest(id);
     const signaled = await prisma.purchasePaymentAttempt.findMany({
@@ -1168,9 +1176,9 @@ export function createPurchaseOrderService({
     };
   }
   async function listOwn(userId: string) {
-    assertPaymentSandbox();
+    const environment = requirePaymentEnvironment();
     const orders = await prisma.purchaseOrder.findMany({
-      where: { user_id: userId, payment_environment: "sandbox" },
+      where: { user_id: userId, payment_environment: environment },
       orderBy: { created_at: "desc" },
       take: 100,
     });

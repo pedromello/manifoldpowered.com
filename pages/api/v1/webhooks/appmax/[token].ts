@@ -2,7 +2,7 @@ import { createRouter } from "next-connect";
 import type { NextApiRequest, NextApiResponse } from "next";
 import controller from "infra/controller";
 import { NotFoundError } from "infra/errors";
-import { assertPaymentSandbox } from "infra/payments";
+import { requirePaymentEnvironment } from "infra/payments";
 import {
   acceptsAppmaxWebhookToken,
   decodeAppmaxPaymentWebhook,
@@ -14,7 +14,7 @@ import paymentWorker from "models/purchase_payment_jobs";
 export const config = { api: { bodyParser: { sizeLimit: "1mb" } } };
 export default createRouter<NextApiRequest, NextApiResponse>()
   .post(async (req, res) => {
-    assertPaymentSandbox();
+    const environment = requirePaymentEnvironment();
     if (!acceptsAppmaxWebhookToken(req.query.token))
       throw new NotFoundError({ message: "Not found." });
     const signal = decodeAppmaxPaymentWebhook(req.body);
@@ -26,7 +26,7 @@ export default createRouter<NextApiRequest, NextApiResponse>()
             { method: "link", remote_payment_id: signal.remote_order_id },
           ],
           payment_provider: "appmax",
-          payment_environment: "sandbox",
+          payment_environment: environment,
         },
         select: { id: true, order_id: true, method: true },
       });
@@ -34,7 +34,7 @@ export default createRouter<NextApiRequest, NextApiResponse>()
         where: {
           id: { in: attempts.map((item) => item.order_id) },
           payment_provider: "appmax",
-          payment_environment: "sandbox",
+          payment_environment: environment,
         },
         select: { id: true },
       });

@@ -2,7 +2,8 @@ import { createHash, randomUUID } from "node:crypto";
 import type { Prisma } from "generated/prisma/client";
 import { prisma } from "infra/database";
 import { ServiceError } from "infra/errors";
-import { sandboxEnabled } from "infra/runtime";
+import { paymentEnvironment } from "infra/payments/config";
+import { purchasesEnabled } from "infra/runtime";
 
 const installationLifetimeMs = 60 * 60 * 1000;
 const externalKeyPattern = /^[A-Za-z0-9_-]{43}$/;
@@ -22,7 +23,7 @@ export function appmaxInstallationStagingEnabled() {
     process.env.VERCEL_ENV === "preview" &&
     process.env.APP_ENV === "hml" &&
     process.env.POSTGRES_DB === "homolog" &&
-    sandboxEnabled()
+    purchasesEnabled()
   );
 }
 
@@ -49,6 +50,12 @@ function digest(value: string) {
   return createHash("sha256").update(value).digest("hex");
 }
 
+function installationDigest(value: string) {
+  return digest(
+    paymentEnvironment() === "production" ? `production:${value}` : value,
+  );
+}
+
 export function merchantCredentialDigest(merchant: MerchantCredentials) {
   return digest(JSON.stringify([merchant.client_id, merchant.client_secret]));
 }
@@ -61,7 +68,7 @@ export async function stageAppmaxInstallation(
   if (!externalKeyPattern.test(externalKey)) {
     throw new ServiceError({
       message: "Invalid Appmax installation key.",
-      action: "Start a new sandbox installation.",
+      action: "Start a new installation.",
     });
   }
 
@@ -72,8 +79,8 @@ export async function stageAppmaxInstallation(
     });
     await tx.appmaxInstallationAttempt.create({
       data: {
-        external_key_hash: digest(externalKey),
-        authorization_token_hash: digest(authorizationToken),
+        external_key_hash: installationDigest(externalKey),
+        authorization_token_hash: installationDigest(authorizationToken),
         expires_at: new Date(now.getTime() + installationLifetimeMs),
       },
     });
@@ -91,7 +98,7 @@ export async function captureAppmaxInstallation(
     return;
 
   const match = {
-    external_key_hash: digest(externalKey),
+    external_key_hash: installationDigest(externalKey),
     expires_at: { gt: new Date() },
   };
   return withHomologDatabase(async (tx) => {
@@ -118,7 +125,7 @@ export async function findAppmaxInstallation(
   return withHomologDatabase((tx) =>
     tx.appmaxInstallationAttempt.findFirst({
       where: {
-        authorization_token_hash: digest(authorizationToken),
+        authorization_token_hash: installationDigest(authorizationToken),
         expires_at: { gt: new Date() },
       },
       select: { external_id: true, credential_digest: true },

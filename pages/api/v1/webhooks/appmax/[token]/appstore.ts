@@ -2,7 +2,7 @@ import type { NextApiRequest, NextApiResponse } from "next";
 import { createRouter } from "next-connect";
 import controller from "infra/controller";
 import { prisma } from "infra/database";
-import { assertPaymentSandbox } from "infra/payments/config";
+import { requirePaymentEnvironment } from "infra/payments/config";
 import { decodeAppmaxAppstorePaymentWebhook } from "infra/payments/webhooks";
 import { enqueuePaymentSignal } from "models/purchase_order";
 import paymentWorker from "models/purchase_payment_jobs";
@@ -21,12 +21,12 @@ async function receiveAppstoreWebhook(
     req.body,
     req.query.token,
   );
-  assertPaymentSandbox();
+  const environment = requirePaymentEnvironment();
 
   if (remoteOrderId) {
     const scope = {
       payment_provider: "appmax",
-      payment_environment: "sandbox",
+      payment_environment: environment,
     };
     const attempt =
       (await prisma.purchasePaymentAttempt.findUnique({

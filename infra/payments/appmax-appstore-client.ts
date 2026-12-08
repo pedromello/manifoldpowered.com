@@ -1,9 +1,7 @@
 import { z } from "zod";
 import { ServiceError } from "infra/errors";
 import { appmaxQuotes } from "./appmax";
-
-const sandboxAuth = "https://auth.sandboxappmax.com.br/oauth2/token";
-const sandboxApi = "https://api.sandboxappmax.com.br";
+import { appmaxEndpoints } from "./config";
 
 const appTokenResponse = z.object({ access_token: z.string().min(1) });
 const authorizeResponse = z.object({
@@ -26,8 +24,8 @@ type AppstoreStage =
 
 function appstoreError(stage: AppstoreStage, status?: number) {
   return new ServiceError({
-    message: `Appmax sandbox ${stage} failed.`,
-    action: "Check the Appmax sandbox installation status and configuration.",
+    message: `Appmax ${stage} failed.`,
+    action: "Check the Appmax installation status and environment settings.",
     context: {
       stage,
       ...(status !== undefined && { upstream_status: status }),
@@ -78,7 +76,7 @@ export async function getAppstoreAccessToken(
 ): Promise<string> {
   const stage = "authentication";
   const payload = await post(
-    sandboxAuth,
+    appmaxEndpoints().auth,
     {
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({
@@ -102,7 +100,7 @@ export async function authorizeAppstoreInstallation(
 ): Promise<string> {
   const stage = "installation authorization";
   const payload = await post(
-    sandboxApi + "/app/authorize",
+    appmaxEndpoints().api + "/app/authorize",
     authenticatedJson(accessToken, {
       app_id: appId,
       external_key: externalKey,
@@ -121,7 +119,7 @@ export async function generateAppstoreMerchant(
 ): Promise<{ client_id: string; client_secret: string }> {
   const stage = "merchant credential generation";
   const payload = await post(
-    sandboxApi + "/app/client/generate",
+    appmaxEndpoints().api + "/app/client/generate",
     authenticatedJson(accessToken, { token }),
     stage,
   );
@@ -136,7 +134,7 @@ export async function verifyAppstoreMerchantQuote(
 ): Promise<{ installments: number; total_minor: number }[]> {
   const stage = "merchant quote";
   const payload = await post(
-    sandboxApi + "/v1/payments/installments",
+    appmaxEndpoints().api + "/v1/payments/installments",
     authenticatedJson(accessToken, {
       installments: 12,
       total_value: amountCents,

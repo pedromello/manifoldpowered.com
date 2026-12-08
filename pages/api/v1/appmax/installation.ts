@@ -4,6 +4,7 @@ import { createRouter } from "next-connect";
 import { z } from "zod";
 import controller from "infra/controller";
 import { NotFoundError, ServiceError, ValidationError } from "infra/errors";
+import { paymentEnvironment } from "infra/payments/config";
 import {
   authorizeAppstoreInstallation,
   generateAppstoreMerchant,
@@ -31,7 +32,7 @@ export const config = { api: { bodyParser: { sizeLimit: "4kb" } } };
 
 function installationUnavailable() {
   return new NotFoundError({
-    message: "Appmax sandbox installation is unavailable.",
+    message: "Appmax installation is unavailable.",
     action: "Check the homologation setup.",
   });
 }
@@ -67,13 +68,14 @@ function previewOrigin() {
 }
 
 async function appCredentialsToken() {
-  // The Preview may initially have the app credentials in the checkout slots.
+  const sandbox = paymentEnvironment() === "sandbox";
   const appId = process.env.APPMAX_APPSTORE_CLIENT_ID;
   const appSecret = process.env.APPMAX_APPSTORE_CLIENT_SECRET;
   const clientId =
-    appId || (appSecret ? undefined : process.env.APPMAX_CLIENT_ID);
+    appId || (sandbox && !appSecret ? process.env.APPMAX_CLIENT_ID : undefined);
   const clientSecret =
-    appSecret || (appId ? undefined : process.env.APPMAX_CLIENT_SECRET);
+    appSecret ||
+    (sandbox && !appId ? process.env.APPMAX_CLIENT_SECRET : undefined);
   if (!clientId || !clientSecret) throw installationUnavailable();
   return getAppstoreAccessToken(clientId, clientSecret);
 }
@@ -103,7 +105,7 @@ async function postHandler(req: NextApiRequest, res: NextApiResponse) {
   const request = installationRequest.safeParse(req.body);
   if (!request.success) {
     throw new ValidationError({
-      message: "Invalid Appmax sandbox installation request.",
+      message: "Invalid Appmax installation request.",
     });
   }
 
@@ -119,8 +121,12 @@ async function postHandler(req: NextApiRequest, res: NextApiResponse) {
       callback.href,
     );
     await stageAppmaxInstallation(externalKey, token);
+    const adminOrigin =
+      paymentEnvironment() === "production"
+        ? "https://admin.appmax.com.br"
+        : "https://breakingcode.sandboxappmax.com.br";
     return res.status(200).json({
-      authorization_url: `https://breakingcode.sandboxappmax.com.br/appstore/integration/${encodeURIComponent(token)}`,
+      authorization_url: `${adminOrigin}/appstore/integration/${encodeURIComponent(token)}`,
     });
   }
 

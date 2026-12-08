@@ -1,14 +1,26 @@
 import { ServiceError } from "infra/errors";
 import type { PaymentProviderName } from "./types";
-import { sandboxEnabled } from "infra/runtime";
+import {
+  productionAppmaxPreviewEnabled,
+  purchasesEnabled,
+  sandboxEnabled,
+} from "infra/runtime";
 
 export function assertPaymentSandbox() {
-  if (
-    !sandboxEnabled() ||
-    (process.env.PAYMENT_ENVIRONMENT || "sandbox") !== "sandbox"
-  )
+  if (!sandboxEnabled())
     throw new ServiceError({ message: "Purchases are unavailable." });
 }
+
+export function paymentEnvironment(): "sandbox" | "production" {
+  return productionAppmaxPreviewEnabled() ? "production" : "sandbox";
+}
+
+export function requirePaymentEnvironment() {
+  if (!purchasesEnabled())
+    throw new ServiceError({ message: "Purchases are unavailable." });
+  return paymentEnvironment();
+}
+
 export function selectedPaymentProvider(): PaymentProviderName {
   const provider = process.env.PAYMENT_PROVIDER || "appmax";
   if (provider !== "appmax" && provider !== "stripe")
@@ -19,7 +31,9 @@ export function appmaxMerchantCredentials() {
   const merchantId = process.env.APPMAX_MERCHANT_CLIENT_ID;
   const merchantSecret = process.env.APPMAX_MERCHANT_CLIENT_SECRET;
   const hasMerchantPair =
-    merchantId !== undefined || merchantSecret !== undefined;
+    paymentEnvironment() === "production" ||
+    merchantId !== undefined ||
+    merchantSecret !== undefined;
   const client_id = hasMerchantPair ? merchantId : process.env.APPMAX_CLIENT_ID;
   const client_secret = hasMerchantPair
     ? merchantSecret
@@ -27,21 +41,18 @@ export function appmaxMerchantCredentials() {
   if (client_id && client_secret) return { client_id, client_secret };
 }
 export function appmaxEndpoints() {
-  assertPaymentSandbox();
-  const auth = (
-    process.env.APPMAX_AUTH_URL ||
-    "https://auth.sandboxappmax.com.br/oauth2/token"
-  ).replace(/\/$/, "");
-  const api = (
-    process.env.APPMAX_API_URL || "https://api.sandboxappmax.com.br"
-  ).replace(/\/$/, "");
+  const environment = requirePaymentEnvironment();
+  const domain =
+    environment === "production" ? "appmax.com.br" : "sandboxappmax.com.br";
+  const auth = `https://auth.${domain}/oauth2/token`;
+  const api = `https://api.${domain}`;
   if (
-    auth !== "https://auth.sandboxappmax.com.br/oauth2/token" ||
-    api !== "https://api.sandboxappmax.com.br"
+    (process.env.APPMAX_AUTH_URL || auth).replace(/\/$/, "") !== auth ||
+    (process.env.APPMAX_API_URL || api).replace(/\/$/, "") !== api
   ) {
     throw new ServiceError({ message: "Purchases are unavailable." });
   }
-  return { auth, api };
+  return { auth, api, environment };
 }
 export function paymentOrigin() {
   const url = new URL(

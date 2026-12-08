@@ -4,7 +4,7 @@ import { createRouter } from "next-connect";
 import { z } from "zod";
 import controller from "infra/controller";
 import { NotFoundError, ValidationError } from "infra/errors";
-import { sandboxEnabled } from "infra/runtime";
+import { purchasesEnabled } from "infra/runtime";
 import { captureAppmaxInstallation } from "models/appmax_installation";
 
 const optionalCallbackValue = z
@@ -34,14 +34,14 @@ async function postHandler(req: NextApiRequest, res: NextApiResponse) {
   res.setHeader("Cache-Control", "no-store");
   const appId = Number(process.env.APPMAX_APPSTORE_NUMERIC_ID);
   if (
-    !sandboxEnabled() ||
+    !purchasesEnabled() ||
     process.env.VERCEL_ENV === "production" ||
     !Number.isSafeInteger(appId) ||
     appId < 1
   ) {
     throw new NotFoundError({
       message: "Appmax installation validation is unavailable.",
-      action: "Check the sandbox validation URL and try again.",
+      action: "Check the Appmax validation URL and try again.",
     });
   }
 

@@ -1,5 +1,5 @@
 import { NotFoundError, ServiceError } from "infra/errors";
-import { sandboxEnabled } from "infra/runtime";
+import { giftCardSandboxEnabled } from "infra/runtime";
 
 export interface GiftCardProduct {
   code: string;
@@ -40,7 +40,7 @@ export interface GiftCardProvider {
 }
 
 export function assertGiftCardSandbox() {
-  if (!sandboxEnabled()) {
+  if (!giftCardSandboxEnabled()) {
     throw new ServiceError({
       message:
         "Gift card purchases are available only in development and tests.",

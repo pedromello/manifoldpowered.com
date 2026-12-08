@@ -2,19 +2,25 @@ import { randomUUID } from "node:crypto";
 import { prisma } from "infra/database";
 import { ConflictError, ValidationError } from "infra/errors";
 import purchaseOrder from "models/purchase_order";
-import { assertPaymentSandbox } from "infra/payments";
+import { requirePaymentEnvironment } from "infra/payments";
 import { PaymentTransportError } from "infra/payments/errors";
 
 export function createPurchasePaymentWorker({
   orders = purchaseOrder,
 }: { orders?: Pick<typeof purchaseOrder, "reconcile"> } = {}) {
   async function runOneDetailed(onlyOrderId?: string) {
-    assertPaymentSandbox();
+    const environment = requirePaymentEnvironment();
     const token = randomUUID();
     const claim = await prisma.$transaction(async (tx) => {
-      const [row] = await tx.$queryRaw<
-        { order_id: string }[]
-      >`SELECT order_id FROM purchase_payment_jobs WHERE (${onlyOrderId ?? null}::text IS NULL OR order_id=${onlyOrderId ?? null}) AND run_after<=clock_timestamp() AND (claim_until IS NULL OR claim_until<clock_timestamp()) ORDER BY run_after FOR UPDATE SKIP LOCKED LIMIT 1`;
+      const [row] = await tx.$queryRaw<{ order_id: string }[]>`
+        SELECT jobs.order_id FROM purchase_payment_jobs AS jobs
+        JOIN purchase_orders AS orders ON orders.id = jobs.order_id
+        WHERE orders.payment_environment = ${environment}
+          AND (${onlyOrderId ?? null}::text IS NULL OR jobs.order_id = ${onlyOrderId ?? null})
+          AND jobs.run_after <= clock_timestamp()
+          AND (jobs.claim_until IS NULL OR jobs.claim_until < clock_timestamp())
+        ORDER BY jobs.run_after FOR UPDATE OF jobs SKIP LOCKED LIMIT 1
+      `;
       if (!row) return null;
       return tx.purchasePaymentJob.update({
         where: { order_id: row.order_id },

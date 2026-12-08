@@ -1,7 +1,7 @@
 import { ServiceError } from "infra/errors";
 import { appmaxPaymentProvider } from "./appmax";
 import { stripePaymentProvider } from "./stripe";
-import { assertPaymentSandbox, selectedPaymentProvider } from "./config";
+import { requirePaymentEnvironment, selectedPaymentProvider } from "./config";
 import type { PaymentProviderName } from "./types";
 
 export function paymentProvider(name: PaymentProviderName) {
@@ -11,10 +11,15 @@ export function paymentProvider(name: PaymentProviderName) {
 }
 export function paymentsConfigured() {
   try {
-    assertPaymentSandbox();
+    requirePaymentEnvironment();
     return paymentProvider(selectedPaymentProvider()).configured();
   } catch {
     return false;
   }
 }
-export { assertPaymentSandbox, selectedPaymentProvider };
+export {
+  assertPaymentSandbox,
+  paymentEnvironment,
+  requirePaymentEnvironment,
+  selectedPaymentProvider,
+} from "./config";

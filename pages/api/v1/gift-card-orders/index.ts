@@ -6,7 +6,7 @@ import { ValidationError } from "infra/errors";
 import { prisma } from "infra/database";
 import giftCardOrder, { giftCardOrderOutput } from "models/gift_card_order";
 import { giftCardProducts } from "models/gift_card_catalog";
-import { paymentsConfigured } from "infra/payments";
+import { paymentEnvironment, paymentsConfigured } from "infra/payments";
 import purchases, { orderOutput } from "models/purchase_order";
 import {
   emailGiftCardsSelected,
@@ -43,7 +43,7 @@ export default createRouter<NextApiRequest, NextApiResponse>()
       ? await prisma.purchaseOrder.findMany({
           where: {
             user_id: req.context.user.id!,
-            payment_environment: "sandbox",
+            payment_environment: paymentEnvironment(),
             gift_card_order_id: { in: pendingGiftIds },
           },
         })
