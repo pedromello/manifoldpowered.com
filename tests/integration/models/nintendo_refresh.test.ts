@@ -96,7 +96,6 @@ test("100 users share one regional round; polling and BR/US cache hits do not fe
   const cached = await nintendoImport.importGame({
     userId: users[1].id,
     eshopUrl: nintendoProductUrl(slug, "US"),
-    isAdmin: true,
     gateway: { fetchProduct },
   });
   expect(cached.refresh.state).toBe("cached");

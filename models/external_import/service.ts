@@ -19,14 +19,12 @@ export function createStoreImportService<
   return async function importGame({
     userId,
     input,
-    isAdmin = false,
   }: {
     userId: string;
     input: string;
-    isAdmin?: boolean;
   }): Promise<ImportResult> {
     const reference = strategy.parseReference(input);
-    const attempt = await attempts.reserve(userId, reference, isAdmin);
+    const attempt = await attempts.reserve(userId, reference);
     const managed = await dependencies.managedGame(reference);
     if (managed) {
       await attempts.finish(attempt.id, "SKIPPED_MANAGED");

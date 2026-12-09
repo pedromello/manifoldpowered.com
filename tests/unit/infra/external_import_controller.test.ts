@@ -1,6 +1,6 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import controller from "infra/controller";
-import { ServiceError } from "infra/errors";
+import { ServiceError, TooManyRequestsError } from "infra/errors";
 import authorization from "models/authorization";
 import {
   createExternalImportController,
@@ -132,7 +132,7 @@ test.each([
     } else {
       expect(adapter.importGame).toHaveBeenCalledWith(
         { source: "fixture-source" },
-        { userId: "fixture-user", isAdmin: false },
+        { userId: "fixture-user" },
       );
       expect(adapter.status).not.toHaveBeenCalled();
     }
@@ -175,16 +175,21 @@ test.each(["POST", "GET"])(
   },
 );
 
-test("admin context reaches the import strategy without skipping its execution", async () => {
+test("import quota exhaustion returns HTTP 429", async () => {
   const { adapter, handler } = fixture({ game, created: false, refresh: null });
-  await handler(
-    request("POST", ["import:fixture_game", "read:game:any"]),
-    response(),
-  );
+  const error = new TooManyRequestsError({
+    message: "Fixture provider import limit exceeded.",
+  });
+  adapter.importGame.mockRejectedValueOnce(error);
+  const res = response();
+  await handler(request("POST", ["import:fixture_game", "read:game:any"]), res);
   expect(adapter.importGame).toHaveBeenCalledWith(
     { source: "fixture-source" },
-    { userId: "fixture-user", isAdmin: true },
+    { userId: "fixture-user" },
   );
+  expect(res.status).toHaveBeenCalledWith(429);
+  expect(res.json).toHaveBeenCalledWith(error);
+  expect(adapter.present).not.toHaveBeenCalled();
 });
 
 test("capacity failures preserve Retry-After and the existing error response", async () => {

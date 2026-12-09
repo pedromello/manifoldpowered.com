@@ -207,19 +207,37 @@ test("refresh preserves unknown prices, capture dates, reviews and confirmed fea
   expect(await prisma.review.count()).toBe(1);
 });
 
-test("cached POSTs count toward user quota while admins still share the interval", async () => {
+test("disabling the account quota preserves cached imports and their audit history", async () => {
   const user = await orchestrator.createUser({ password: null });
   const source = gateway();
   const options = { userId: user.id, steamAppId: appId, gateway: source };
+  const attempts = { user_id: user.id };
   await steamImport.importGame(options);
   for (let i = 1; i < 20; i++) await steamImport.importGame(options);
   await expect(steamImport.importGame(options)).rejects.toBeInstanceOf(
     TooManyRequestsError,
   );
+  expect(await prisma.steamImportAttempt.count({ where: attempts })).toBe(20);
+
+  await prisma.user.update({
+    where: { id: user.id },
+    data: { import_rate_limit_enabled: false },
+  });
+  expect((await steamImport.importGame(options)).refresh?.state).toBe("cached");
   expect(
-    (await steamImport.importGame({ ...options, isAdmin: true })).refresh
-      ?.state,
-  ).toBe("cached");
+    await prisma.steamImportAttempt.count({
+      where: { ...attempts, outcome: "CACHE_HIT" },
+    }),
+  ).toBe(20);
+
+  await prisma.user.update({
+    where: { id: user.id },
+    data: { import_rate_limit_enabled: true },
+  });
+  await expect(steamImport.importGame(options)).rejects.toBeInstanceOf(
+    TooManyRequestsError,
+  );
+  expect(await prisma.steamImportAttempt.count({ where: attempts })).toBe(21);
   expect(source.fetchAppDetails).toHaveBeenCalledTimes(2);
 });
 

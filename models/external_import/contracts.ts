@@ -84,11 +84,7 @@ export interface ImportDependencies<
   label: string;
   strategy: StoreImportStrategy<Reference>;
   attempts: {
-    reserve(
-      userId: string,
-      reference: Reference,
-      isAdmin: boolean,
-    ): Promise<{ id: string }>;
+    reserve(userId: string, reference: Reference): Promise<{ id: string }>;
     finish(
       id: string,
       outcome: ImportOutcome,

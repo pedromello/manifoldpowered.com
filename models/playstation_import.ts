@@ -3,18 +3,15 @@ import type { PlayStationGateway } from "models/external_import/playstation_stra
 export async function importGame({
   userId,
   storeUrl,
-  isAdmin,
   gateway,
 }: {
   userId: string;
   storeUrl: string;
-  isAdmin?: boolean;
   gateway?: PlayStationGateway;
 }) {
   return storeImporters.playstation(gateway)({
     userId,
     input: storeUrl,
-    isAdmin,
   });
 }
 const playstationImport = { importGame };

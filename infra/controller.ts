@@ -7,6 +7,7 @@ import {
   NotFoundError,
   RateLimitError,
   ServiceError,
+  TooManyRequestsError,
   UnauthorizedError,
   ValidationError,
 } from "./errors";
@@ -43,6 +44,7 @@ const onErrorHandler = (
     error instanceof NotFoundError ||
     error instanceof ForbiddenError ||
     error instanceof RateLimitError ||
+    error instanceof TooManyRequestsError ||
     error instanceof ServiceError
   ) {
     if (error instanceof ServiceError) {
