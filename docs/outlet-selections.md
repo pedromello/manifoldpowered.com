@@ -117,6 +117,17 @@ Withdrawal stops origin rendering immediately. Previously cached social images
 can remain at the CDN for up to 60 seconds; external social networks may retain
 their own cached previews.
 
+## Links in selection descriptions
+
+Add plain HTTP or HTTPS addresses to selection descriptions. The selection page
+makes an address clickable when its exact hostname is listed under **Admin →
+Selection link domains**. Add each permitted subdomain separately. Other
+addresses display as text.
+
+The initial hostname is `coelhoawards.com`. Adding or removing a hostname
+takes effect the next time the page is requested, including for selections that
+are already published.
+
 ## CLI and agents
 
 See [the CLI guide](agent-cli.md#named-game-selections) for commands and the

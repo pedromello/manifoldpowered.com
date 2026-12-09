@@ -1297,3 +1297,9 @@ model HomeEditorial {
 
   @@map("home_editorial")
 }
+
+model SelectionLinkDomain {
+  hostname String @id @db.VarChar(253)
+
+  @@map("selection_link_domains")
+}

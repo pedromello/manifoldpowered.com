@@ -10,6 +10,7 @@ import {
   Coins,
   Gamepad2,
   LayoutDashboard,
+  Link2,
   LogOut,
   ShieldCheck,
   Scale,
@@ -26,6 +27,11 @@ import {
 const NAV_ITEMS = [
   { href: "/backoffice", label: "Dashboard", icon: LayoutDashboard },
   { href: "/backoffice/home", label: "Homepage", icon: Store },
+  {
+    href: "/backoffice/selection-link-domains",
+    label: "Selection links",
+    icon: Link2,
+  },
   { href: "/backoffice/revenue", label: "Revenue", icon: Banknote },
   { href: "/backoffice/analytics", label: "Store clicks", icon: BarChart3 },
   { href: "/backoffice/games", label: "Games", icon: Gamepad2 },
@@ -95,7 +101,7 @@ export function BackofficeTopNav({ username }: { username: string }) {
         </Link>
 
         <nav
-          className="flex flex-1 flex-col gap-1 px-3 pb-5"
+          className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-3 pb-5"
           aria-label={t("Backoffice navigation")}
         >
           {links}
