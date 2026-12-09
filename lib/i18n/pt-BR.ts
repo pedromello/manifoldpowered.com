@@ -1287,6 +1287,37 @@ export const ptBR: Record<string, string> = {
   "Your collection stays together across Outlets.":
     "Sua coleção permanece unificada em todas as Outlets.",
 
+  // Selection link domains
+  "Selection links": "Links das seleções",
+  "Selection link domains": "Domínios de links das seleções",
+  "Selection link domains | Manifold Admin":
+    "Domínios de links das seleções | Administração Manifold",
+  "Manage which websites can be linked from selection descriptions.":
+    "Gerencie os sites que podem receber links nas descrições das seleções.",
+  "Changes also apply to published selections.":
+    "As alterações também valem para as seleções já publicadas.",
+  Hostname: "Domínio",
+  "Enter only the hostname. Add each subdomain separately.":
+    "Informe apenas o domínio. Adicione cada subdomínio separadamente.",
+  "Enter a hostname such as coelhoawards.com.":
+    "Informe um domínio como coelhoawards.com.",
+  "Add domain": "Adicionar domínio",
+  "Adding domain…": "Adicionando domínio…",
+  "Allowed hostnames": "Domínios permitidos",
+  "No domains are allowed yet.": "Nenhum domínio está permitido.",
+  "Could not load the allowed domains.":
+    "Não foi possível carregar os domínios permitidos.",
+  "Domain added.": "Domínio adicionado.",
+  "Domain removed.": "Domínio removido.",
+  "Could not add the domain.": "Não foi possível adicionar o domínio.",
+  "Could not remove the domain.": "Não foi possível remover o domínio.",
+  "Invalid selection link domain.": "Domínio de link inválido.",
+  "Remove {hostname}": "Remover {hostname}",
+  "Removing {hostname}…": "Removendo {hostname}…",
+  "Removing…": "Removendo…",
+  "You do not have permission to view selection link domains.":
+    "Você não tem permissão para ver os domínios permitidos nos links das seleções.",
+
   // Backoffice and operational status
   "{count} vs prior 7 days": "{count} em relação aos 7 dias anteriores",
   "{currency} total": "Total em {currency}",

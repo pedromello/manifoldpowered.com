@@ -22,6 +22,11 @@ import {
   selectionSocialImageUrl,
 } from "lib/selection-seo";
 import type { SelectionPageApi } from "lib/selection-client";
+import {
+  selectionDescriptionParts,
+  type SelectionDescriptionPart,
+} from "lib/selection-description";
+import { listSelectionLinkDomains } from "models/selection_link_domains";
 import { selectionLibraryReturnPath } from "lib/selection-library";
 
 export const getServerSideProps: GetServerSideProps = async (context) => {
@@ -60,18 +65,29 @@ export const getServerSideProps: GetServerSideProps = async (context) => {
     context.query,
     preview,
   );
+  const description = data.selection.description;
+  const domains = /https?:\/\//i.test(description)
+    ? await listSelectionLinkDomains().catch(() => [])
+    : [];
   return {
-    props: { data, preview, ...(libraryReturnPath && { libraryReturnPath }) },
+    props: {
+      data,
+      preview,
+      descriptionParts: selectionDescriptionParts(description, domains),
+      ...(libraryReturnPath && { libraryReturnPath }),
+    },
   };
 };
 
 export default function SelectionPage({
   data,
   preview,
+  descriptionParts,
   libraryReturnPath,
 }: {
   data: SelectionPageApi;
   preview: boolean;
+  descriptionParts: SelectionDescriptionPart[];
   libraryReturnPath?: string;
 }) {
   const { t, locale } = useI18n();
@@ -204,7 +220,21 @@ export default function SelectionPage({
           </div>
         </header>
         <p className="my-8 max-w-3xl whitespace-pre-line break-words text-base leading-8 text-sf-muted">
-          {selection.description}
+          {descriptionParts.map((part, index) =>
+            typeof part === "string" ? (
+              part
+            ) : (
+              <a
+                key={index}
+                href={part.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-sf-accent underline underline-offset-4 hover:text-sf-fg focus-visible:outline-2 focus-visible:outline-sf-accent"
+              >
+                {part.text}
+              </a>
+            ),
+          )}
         </p>
         {selection.image_urls.length > 0 && (
           <section
