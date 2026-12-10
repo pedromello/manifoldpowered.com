@@ -42,7 +42,7 @@ globalThis.fetch = async function fixtureFetch(input, options) {
       "manifold-fixtures.itch.io/" + id,
     )
     .replaceAll("angus-studio.itch.io", "manifold-fixtures.itch.io")
-    .replaceAll("Flappy Paper", "Itch browser fixture " + id)
+    .replaceAll("Flappy Paper", "Paper Circuit")
     .replaceAll("Angus Game Studio", "Manifold Browser Fixtures")
     .replaceAll(/tag-[a-z0-9-]+/g, "tag-manifold-" + id);
   const response = new Response(html, {

@@ -35,8 +35,7 @@ export const ptBR: Record<string, string> = {
   "Gift cards are for Brazil. Check your account region before buying.":
     "Gift cards para o Brasil. Confira a região da sua conta antes de comprar.",
   "Price on {store}": "Preço na {store}",
-  "View demo on itch.io": "Ver demo no itch.io",
-  "View full game on itch.io": "Ver jogo completo no itch.io",
+  "View game on itch.io": "Ver jogo no itch.io",
   General: "Geral",
   "By game": "Por jogo",
   "Add affiliate link": "Adicionar link afiliado",

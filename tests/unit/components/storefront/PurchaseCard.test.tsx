@@ -200,3 +200,40 @@ test.each([false, true])(
     expect(markup.includes("line-through")).toBe(!expired);
   },
 );
+
+test.each([
+  ["demo", "Demo"],
+  ["full", "Full game"],
+] as const)(
+  "shows the itch.io brand and canonical source beside the %s edition",
+  (edition, label) => {
+    const canonical = "https://angus-studio.itch.io/flappy-paper";
+    const markup = renderToStaticMarkup(
+      <PurchaseCard
+        game={{
+          ...game,
+          itch_project_url: canonical + "/?utm_source=review",
+          itch_edition: edition,
+        }}
+        isFreeGame={false}
+        isInLibrary={false}
+        isCheckingLibrary={false}
+        isRedeeming={false}
+        acquisitionError={null}
+        onRedeem={jest.fn()}
+        isPreview={false}
+        wishlist={{
+          count: 0,
+          isWishlisted: false,
+          isToggling: false,
+          toggle: jest.fn(),
+        }}
+      />,
+    );
+    expect(markup).toContain(`href="${canonical}"`);
+    expect(markup).toContain("tabler-icon-brand-itch");
+    expect(markup).toContain("View game on itch.io");
+    expect(markup).toContain(label);
+    expect(markup).not.toContain("utm_source");
+  },
+);
