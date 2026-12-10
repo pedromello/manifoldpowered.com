@@ -33,12 +33,14 @@ import {
   updatePlanSchema,
 } from "contracts/desktop/v1";
 import type { StorefrontStore, StorePublicationView } from "models/store";
+import type { GiftCardOperationsSummary } from "models/gift_card_operations";
 import { resolveDraftPresentation } from "models/store_presentation";
 import {
   outletEditorialResponseSchema,
   ratingSystemPreviewSchema,
   ratingSystemResultSchema,
 } from "contracts/outlet-rating";
+import { giftCardCheckoutResponse } from "contracts/gift-card-checkout";
 
 type SaleWithGame = Sale & {
   game_title?: string;
@@ -95,6 +97,7 @@ const AVAILABLE_FEATURES = [
 
   // Session
   "create:session",
+  "create:gift_card_checkout",
   "read:session",
 
   // OTP
@@ -205,6 +208,8 @@ const AVAILABLE_FEATURES = [
   "read:game:any",
   "update:game:status:any",
   "read:dashboard:any",
+  "read:gift_card:any",
+  "update:gift_card:any",
   "read:audit_log:any",
   // The platform's own income statement, across every payee at once. Admin-only
   // with no non-:any counterpart, because there is no narrower version of it:
@@ -290,6 +295,8 @@ const ADMIN_ONLY_FEATURES = [
   "read:game:any",
   "update:game:status:any",
   "read:dashboard:any",
+  "read:gift_card:any",
+  "update:gift_card:any",
   "read:audit_log:any",
   "read:game_ownership_claim:any",
   "decide:game_ownership_claim:any",
@@ -586,6 +593,10 @@ function storeManagementCapabilities(
 function filterOutput(user: Partial<User>, feature: string, resource: unknown) {
   validateUser(user);
   validateFeature(feature);
+
+  if (feature === "create:gift_card_checkout") {
+    return giftCardCheckoutResponse.parse(resource);
+  }
 
   if (typeof resource === "object" && resource !== null) {
     if (
@@ -1522,6 +1533,73 @@ function filterOutput(user: Partial<User>, feature: string, resource: unknown) {
       users: dashboardOutput.users,
       studios: dashboardOutput.studios,
       stores: dashboardOutput.stores,
+    };
+  }
+
+  if (feature === "read:gift_card:any") {
+    const summary = resource as GiftCardOperationsSummary;
+    return {
+      products: summary.products.map((product) => ({
+        id: product.id,
+        code: product.code,
+        name: product.name,
+        amount_minor: product.amount_minor,
+        currency: product.currency,
+        enabled: product.enabled,
+        available: product.available,
+      })),
+      last_sync_at: summary.last_sync_at,
+      last_error: summary.last_error,
+      payment_jobs: summary.payment_jobs,
+      submission_jobs: summary.submission_jobs,
+      tracking_jobs: summary.tracking_jobs,
+      review_orders: summary.review_orders,
+      has_more_orders: summary.has_more_orders ?? false,
+      recent_orders: (summary.recent_orders ?? []).map((order) => ({
+        id: order.id,
+        product_name: order.product_name,
+        amount_minor: order.amount_minor,
+        currency: order.currency,
+        created_at: order.created_at,
+        payment_status: order.payment_status,
+        payment_provider: order.payment_provider,
+        payment_reference: order.payment_reference,
+        payment_environment: order.payment_environment,
+        paid_at: order.paid_at,
+        fulfillment_status: order.fulfillment_status,
+        last_error: order.last_error,
+        provider_error: order.provider_error,
+        provider_http_status: order.provider_http_status,
+        issuance_started_at: order.issuance_started_at,
+        submitted_at: order.submitted_at,
+        provider_confirmed: order.provider_confirmed,
+        provider_reference: order.provider_reference,
+        manual_delivery: order.manual_delivery,
+        can_take_over: order.can_take_over,
+        fulfilled_at: order.fulfilled_at,
+        last_tracking_at: order.last_tracking_at,
+        next_tracking_at: order.next_tracking_at,
+        can_check_payment: order.can_check_payment,
+        can_submit: order.can_submit,
+        can_track: order.can_track,
+      })),
+    };
+  }
+
+  if (feature === "update:gift_card:any") {
+    const report = resource as {
+      processed: number;
+      succeeded: number;
+      failed: number;
+      remaining: number;
+      last_error: string | null;
+    };
+    return {
+      processed: report.processed,
+      succeeded: report.succeeded,
+      failed: report.failed,
+      remaining: report.remaining,
+      last_error: report.last_error,
     };
   }
 
