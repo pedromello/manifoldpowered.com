@@ -262,6 +262,10 @@ test("a third store creates, reuses and updates through the same service", async
   expect(cached.game).toEqual(created.game);
   expect(subject.fetchSnapshot).toHaveBeenCalledTimes(1);
   expect(subject.dependencies.attempts.reserve).toHaveBeenCalledTimes(2);
+  expect(subject.dependencies.attempts.reserve).toHaveBeenLastCalledWith(
+    request.userId,
+    { sku: "sku" },
+  );
   expect(subject.dependencies.attempts.finish).toHaveBeenLastCalledWith(
     "attempt-id",
     "CACHE_HIT",
@@ -341,20 +345,6 @@ test("invalid references and exhausted quota cannot reach coordination or the so
   await expect(subject.importGame(request)).rejects.toBe(error);
   expect(subject.dependencies.coordination.reserve).not.toHaveBeenCalled();
   expect(subject.fetchSnapshot).not.toHaveBeenCalled();
-});
-
-test("administrator quota handling still passes through shared coordination", async () => {
-  const subject = harness();
-  await subject.importGame({ ...request, isAdmin: true });
-  expect(subject.dependencies.attempts.reserve).toHaveBeenCalledWith(
-    "user-id",
-    { sku: "sku" },
-    true,
-  );
-  expect(subject.dependencies.coordination.reserve).toHaveBeenCalledWith({
-    sku: "sku",
-  });
-  expect(subject.dependencies.coordination.fence).toHaveBeenCalledTimes(1);
 });
 
 test("capacity rejection is audited before any source request or transaction", async () => {

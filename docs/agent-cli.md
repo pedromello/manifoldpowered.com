@@ -163,6 +163,12 @@ See [source contract and rollout](playstation-store-import-plan.md).
 }
 ```
 
+Each account defaults to 20 attempts per provider in a rolling hour. An operator
+can set `users.import_rate_limit_enabled` to `false` in the database for a
+specific account. The importer continues recording attempts and applying its
+provider-level protections. Setting the flag back to `true` resumes hourly
+limits, including attempts made within the current window.
+
 The entire list is validated before importing. Processing is sequential, with
 individual results. Repeated references use the backend's existing deduplication
 and refresh policy. Asynchronous results provide an `operation_id` and

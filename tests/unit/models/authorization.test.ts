@@ -120,6 +120,7 @@ describe("models/authorization.ts", () => {
         email: "[EMAIL_ADDRESS]",
         password: "password",
         features: ["read:user"],
+        import_rate_limit_enabled: false,
         created_at: new Date(),
         updated_at: new Date(),
       };
@@ -146,6 +147,7 @@ describe("models/authorization.ts", () => {
         email: "test@example.com",
         password: "password",
         features: ["read:activation_token"],
+        import_rate_limit_enabled: false,
         created_at: new Date(),
         updated_at: new Date(),
       };

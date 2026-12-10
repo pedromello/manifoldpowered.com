@@ -10,15 +10,13 @@ export { isAdultOnlySteamGame } from "models/external_import/steam_strategy";
 async function importGame({
   userId,
   steamAppId,
-  isAdmin,
   gateway,
 }: {
   userId: string;
   steamAppId: string;
-  isAdmin?: boolean;
   gateway?: SteamDetailsGateway;
 }) {
-  return storeImporters.steam(gateway)({ userId, input: steamAppId, isAdmin });
+  return storeImporters.steam(gateway)({ userId, input: steamAppId });
 }
 
 const steamImport = { importGame, isAdultOnlySteamGame };

@@ -24,11 +24,15 @@ export function createImportAttempts<Reference>(repository: {
   ): Promise<void>;
 }) {
   return {
-    async reserve(userId: string, reference: Reference, isAdmin: boolean) {
+    async reserve(userId: string, reference: Reference) {
       return prisma.$transaction(async (tx) => {
-        if (!isAdmin) {
-          const lock = repository.userLock(userId);
-          await tx.$queryRaw`SELECT 1 AS locked FROM (SELECT pg_advisory_xact_lock(hashtext(${lock}))) AS user_lock`;
+        const lock = repository.userLock(userId);
+        await tx.$queryRaw`SELECT 1 AS locked FROM (SELECT pg_advisory_xact_lock(hashtext(${lock}))) AS user_lock`;
+        const account = await tx.user.findUnique({
+          where: { id: userId },
+          select: { import_rate_limit_enabled: true },
+        });
+        if (account?.import_rate_limit_enabled !== false) {
           if (
             (await repository.count(
               tx,

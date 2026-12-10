@@ -30,7 +30,8 @@ model User {
   // Nullable: passwordless accounts authenticate via email OTP instead
   password String? @db.VarChar(60)
 
-  features String[] @default([])
+  features                  String[] @default([])
+  import_rate_limit_enabled Boolean  @default(true)
 
   created_at DateTime @default(now())
   updated_at DateTime @updatedAt
