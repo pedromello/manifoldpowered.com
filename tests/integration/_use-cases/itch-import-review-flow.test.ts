@@ -196,7 +196,14 @@ describe("Private itch.io submission and catalog review", () => {
         status_code: 403,
       });
     }
-    expect(await prisma.game.count({ where: { title: "Cecilia" } })).toBe(0);
+    const publicCatalog =
+      "/api/v1/games?q=Cecilia&order=title_asc&locale=pt-BR";
+    const beforeApproval = await request(publicCatalog, "GET");
+    expect(beforeApproval.status).toBe(200);
+    expect(await beforeApproval.json()).toMatchObject({
+      games: [],
+      pagination: { total: 0 },
+    });
     const published = await request(
       decisionPath,
       "PATCH",
@@ -241,6 +248,18 @@ describe("Private itch.io submission and catalog review", () => {
       claimable: false,
       studio_id: null,
       purchase_mode: "UNAVAILABLE",
+    });
+    const afterApproval = await request(publicCatalog, "GET");
+    expect(afterApproval.status).toBe(200);
+    expect(await afterApproval.json()).toMatchObject({
+      games: [
+        {
+          slug: decision.game_slug,
+          title: "Cecilia",
+          itch_project_url: cecilia,
+        },
+      ],
+      pagination: { total: 1 },
     });
     for (const [token, receipt] of [
       [alice.token, first],
@@ -343,12 +362,20 @@ describe("Private itch.io submission and catalog review", () => {
     const moderator = await createParticipant("admin");
     const seed = await createUnclaimedGame("Outcity");
     const steam = "https://store.steampowered.com/app/3638080/Outcity";
+    const portuguese = {
+      title: "Outcity em português",
+      description: "Descrição editorial",
+      detailed_description: "Descrição editorial completa",
+    };
     const game = await prisma.game.update({
       where: { id: seed.id },
       data: {
         steam_app_id: "3638080",
         media: { screenshots: ["editorial-image.png"] },
         social_links: { steam },
+        localizations: {
+          create: { locale: "pt-BR", source: "STEAM", ...portuguese },
+        },
       },
     });
     const suggestion = await submit(
@@ -397,7 +424,10 @@ describe("Private itch.io submission and catalog review", () => {
       status: "APPROVED",
       game_slug: game.slug,
     });
-    const after = await request(`/api/v1/items/games/${game.slug}`, "GET");
+    const after = await request(
+      `/api/v1/items/games/${game.slug}?locale=en`,
+      "GET",
+    );
     expect(after.status).toBe(200);
     expect(await after.json()).toMatchObject({
       id: game.id,
@@ -414,6 +444,17 @@ describe("Private itch.io submission and catalog review", () => {
       external_offer: original.external_offer,
       claimable: original.claimable,
       ownership_status: original.ownership_status,
+      itch_project_url: outcity,
+      itch_edition: "demo",
+    });
+    const localized = await request(
+      `/api/v1/items/games/${game.slug}?locale=pt-BR`,
+      "GET",
+    );
+    expect(localized.status).toBe(200);
+    expect(await localized.json()).toMatchObject({
+      ...portuguese,
+      id: game.id,
       itch_project_url: outcity,
       itch_edition: "demo",
     });

@@ -8,6 +8,7 @@ import { z } from "zod";
 import { NotFoundError, ValidationError } from "infra/errors";
 import { GameStatus, Prisma, ReviewScore } from "generated/prisma/client";
 import studioModel from "models/studio";
+import gameLocalization from "models/game_localization";
 import { catalogOnlySource } from "models/catalog_only_game";
 import steamInfra, { SteamAppDetailsData } from "infra/steam";
 import {
@@ -223,13 +224,7 @@ async function create(gameData: GameCreateDto) {
       publisher_name: publisherStudio.name,
       slug,
       localizations: {
-        create: {
-          locale: "pt-BR",
-          title: gameData.title,
-          description: gameData.description,
-          detailed_description: gameData.detailed_description,
-          source: "FALLBACK",
-        },
+        create: gameLocalization.portugueseFallback(gameData),
       },
       // A new game has no prior price, so base_price starts equal to price.
       base_price: gameData.price,
@@ -264,13 +259,7 @@ async function createUnclaimedSteamGame(
       status: "ONLY_DISPLAY",
       external_offers: { create: externalOffers },
       localizations: {
-        create: localization ?? {
-          locale: "pt-BR",
-          title: gameData.title,
-          description: gameData.description,
-          detailed_description: gameData.detailed_description,
-          source: "FALLBACK",
-        },
+        create: localization ?? gameLocalization.portugueseFallback(gameData),
       },
       // `price` is a local platform price. A community import has no local
       // offer, so the Steam amount is persisted only in the steam_* fields.

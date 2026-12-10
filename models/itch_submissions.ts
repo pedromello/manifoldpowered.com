@@ -21,6 +21,7 @@ import {
   ValidationError,
 } from "infra/errors";
 import auditLog from "models/audit_log";
+import gameLocalization from "models/game_localization";
 import { checkImportQuota } from "models/external_import/attempts";
 
 type Tx = Prisma.TransactionClient;
@@ -184,15 +185,19 @@ async function publishReviewedProject(
     .update(submission.project_url)
     .digest("hex")
     .slice(0, 16);
+  const copy = {
+    title: decision.title,
+    description: "",
+    detailed_description: "",
+  };
   return tx.game
     .create({
       data: {
         ...source,
         itch_catalog_only: true,
-        title: decision.title,
+        ...copy,
+        localizations: { create: gameLocalization.portugueseFallback(copy) },
         slug: `${projectSlug}-itch-${sourceId}`,
-        description: "",
-        detailed_description: "",
         developer_name: "",
         media: { screenshots: [], videos: [] },
         status: "ONLY_DISPLAY",
