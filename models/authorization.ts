@@ -22,6 +22,7 @@ import {
   GameOwnershipClaim,
 } from "generated/prisma/client";
 import {
+  itchPreviewResultSchema,
   itchReceiptSchema,
   itchDecisionResultSchema,
   itchReviewItemSchema,
@@ -598,7 +599,13 @@ function filterOutput(user: Partial<User>, feature: string, resource: unknown) {
   validateUser(user);
   validateFeature(feature);
 
-  if (feature === "import:itch_game") return itchReceiptSchema.parse(resource);
+  if (feature === "import:itch_game") {
+    return typeof resource === "object" &&
+      resource !== null &&
+      "preview_id" in resource
+      ? itchPreviewResultSchema.parse(resource)
+      : itchReceiptSchema.parse(resource);
+  }
   if (feature === "review:itch_submission:any") {
     return typeof resource === "object" &&
       resource !== null &&

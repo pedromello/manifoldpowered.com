@@ -62,12 +62,9 @@ export type ImportOutcome =
   | "CACHE_HIT";
 
 /** A strategy knows a source's reference and catalog format, never its persistence or scheduling. */
-export interface StoreImportStrategy<Reference> {
+export interface StoreImportStrategy<Reference, Snapshot = StoreSnapshot> {
   parseReference(input: string): Reference;
-  fetchSnapshot(
-    reference: Reference,
-    audit: ImportAudit,
-  ): Promise<StoreSnapshot>;
+  fetchSnapshot(reference: Reference, audit: ImportAudit): Promise<Snapshot>;
 }
 
 export interface ImportResult {

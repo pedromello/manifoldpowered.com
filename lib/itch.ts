@@ -26,3 +26,20 @@ export function parseItchProjectUrl(input: string): string | null {
   const canonical = `https://${creator}.itch.io/${slug}`;
   return canonical.length <= 512 ? canonical : null;
 }
+
+/** A raster image in itch.io's image CDN format. The server never fetches it. */
+export function isItchCoverUrl(value: string): boolean {
+  const prefix = "https://img.itch.zone/";
+  if (!value.startsWith(prefix) || value.length > 1024 || /\s/.test(value))
+    return false;
+  const parts = value.slice(prefix.length).split("/");
+  if (parts.length !== 3) return false;
+  const [imageId, size, filename] = parts;
+  return (
+    /^[A-Za-z0-9_-]{4,300}(?:={1,2}|(?:%3d){1,2})?$/i.test(imageId) &&
+    /^(?:original|\d{1,4}x\d{1,4}(?:%23cb?|!)?)$/i.test(size) &&
+    /^(?:[A-Za-z0-9_+-]|%(?:2b|3d)){1,100}\.(?:png|jpe?g|gif|webp)$/i.test(
+      filename,
+    )
+  );
+}

@@ -1111,6 +1111,76 @@ export const ptBR: Record<string, string> = {
   "Import from Steam": "Importar da Steam",
   "Import from Steam | Manifold": "Importar da Steam | Manifold",
   "Import from itch.io": "Importar do itch.io",
+  "The game already has a public catalog entry. Your proposed changes are awaiting moderation.":
+    "O jogo já tem uma ficha pública no catálogo. As alterações propostas aguardam a revisão da moderação.",
+  "An update for this catalog entry is already awaiting moderation.":
+    "Uma atualização desta ficha já aguarda a revisão da moderação.",
+  "Moderation approved the update to this catalog entry.":
+    "A moderação aprovou a atualização desta ficha.",
+  "Moderation declined the proposed catalog changes.":
+    "A moderação recusou as alterações propostas para a ficha.",
+  "Catalog update · {status}": "Atualização da ficha · {status}",
+  "Paste the itch.io project link to preview its details and select the edition for the catalog.":
+    "Cole o link do projeto no itch.io para ver a prévia e escolher a edição que será enviada ao catálogo.",
+  "By {creator}": "Por {creator}",
+  "Project cover from itch.io": "Capa do projeto no itch.io",
+  "Playable in the browser (HTML5)": "Jogável no navegador (HTML5)",
+  "Download platforms": "Plataformas com download",
+  "Platforms listed on itch.io": "Plataformas informadas no itch.io",
+  "The cover image could not be loaded.":
+    "Não foi possível carregar a imagem de capa.",
+  "Loading cover image…": "Carregando a imagem de capa…",
+  Cover: "Capa",
+  Platforms: "Plataformas",
+  Summary: "Resumo",
+  "Missing from the source: {fields}.": "Dados ausentes no itch.io: {fields}.",
+  "Public listing on itch.io could not be verified. The submission will stay private until listing is confirmed.":
+    "Ainda não foi possível confirmar a listagem pública no itch.io. O envio ficará privado até a confirmação.",
+  "The source classifies this as a non-game project.":
+    "O itch.io classifica este projeto em outra categoria que não a de jogos.",
+  "The source has not confirmed a game classification.":
+    "Ainda não foi possível confirmar que o projeto pertence à categoria de jogos.",
+  "Change project link": "Alterar link do projeto",
+  "Could not load this itch.io project.":
+    "Não foi possível carregar os dados deste projeto do itch.io.",
+  "Suggest a match in the Manifold catalog":
+    "Sugerir um jogo correspondente no catálogo Manifold",
+  "Approval updates this linked catalog entry.":
+    "A aprovação atualiza esta ficha do catálogo.",
+  "Catalog descriptions are one line, up to 300 characters.":
+    "A descrição do catálogo deve ter uma linha e até 300 caracteres.",
+  "Creator permission": "Autorização de quem criou o projeto",
+  "Description source": "Origem da descrição",
+  "Edit catalog fields": "Editar os dados da ficha",
+  "Linked catalog game": "Jogo vinculado no catálogo",
+  "Original editorial text": "Texto editorial original",
+  "Permission or license reference (optional)":
+    "Referência da autorização ou licença (opcional)",
+  "This itch.io project is unavailable for sharing.":
+    "Este projeto do itch.io está indisponível para compartilhamento.",
+  "The itch.io project metadata could not be read.":
+    "Não foi possível ler os dados do projeto no itch.io. Tente novamente mais tarde.",
+  "The itch.io source returned invalid project metadata.":
+    "O itch.io retornou dados de projeto inválidos.",
+  "This private itch.io preview is unavailable.":
+    "Esta prévia privada expirou ou está indisponível. Abra uma nova prévia.",
+  "This itch.io project is not a game.":
+    "Este projeto do itch.io não pertence à categoria de jogos.",
+  "Permission to reuse the cover and source text":
+    "Permissão para reutilizar a capa e o texto de origem",
+  "Public listing could not be verified. The submission remains private.":
+    "Ainda não foi possível confirmar a listagem pública. O envio permanece privado.",
+  "Refresh source preview": "Atualizar prévia do itch.io",
+  "Reuse license": "Licença de reutilização",
+  "Select permission": "Selecione a permissão",
+  "Source description or adaptation": "Descrição do itch.io ou adaptação",
+  "Source preview refreshed.": "Prévia do itch.io atualizada.",
+  "This preview has expired. Refresh the source before reviewing it.":
+    "A prévia expirou. Atualize os dados do itch.io antes de concluir a revisão.",
+  "This submission has no verified source preview.":
+    "Este envio ainda não tem uma prévia verificada do itch.io.",
+  "Use an itch.io image CDN cover URL.":
+    "Use a URL de uma capa hospedada no CDN de imagens do itch.io.",
   "Enter the project URL and title. A moderator checks its listing, category, and edition before it appears in the catalog.":
     "Informe a URL e o título do projeto. Antes da publicação no catálogo, a moderação confere se o projeto está listado no itch.io, sua categoria e sua edição.",
   "itch.io project URL": "URL do projeto no itch.io",

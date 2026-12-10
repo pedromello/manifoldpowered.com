@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/router";
+import { ExternalImportReferenceForm } from "./ExternalImportReferenceForm";
 import { ExternalImportLayout } from "./ExternalImportLayout";
 import { useI18n } from "lib/i18n";
 import {
@@ -65,34 +66,18 @@ export function ExternalGameImportPage({
       description={t(store.messages.description)}
     >
       {() => (
-        <form onSubmit={submit} className="flex flex-col gap-4">
-          <label className="font-bold">
-            {t(store.messages.inputLabel)}
-            <input
-              type={store.input.type}
-              required
-              value={input}
-              onChange={(event) => setInput(event.target.value)}
-              placeholder={store.input.placeholder}
-              className="mt-2 w-full rounded-xl border border-white/20 bg-black/20 p-3 text-sm"
-            />
-          </label>
-          {store.messages.hint && (
-            <p className="text-sm text-white/50">{t(store.messages.hint)}</p>
-          )}
-          {error && (
-            <p role="alert" className="text-rose-300">
-              {error}
-            </p>
-          )}
-          <button
-            type="submit"
-            disabled={busy || !input.trim()}
-            className="rounded-xl bg-violet-500 p-3 font-black disabled:opacity-50"
-          >
-            {t(busy ? "Update in progress" : "Add to catalog")}
-          </button>
-        </form>
+        <ExternalImportReferenceForm
+          label={t(store.messages.inputLabel)}
+          type={store.input.type}
+          placeholder={store.input.placeholder}
+          hint={store.messages.hint && t(store.messages.hint)}
+          value={input}
+          onChange={setInput}
+          onSubmit={submit}
+          busy={busy}
+          submitLabel={t(busy ? "Update in progress" : "Add to catalog")}
+          error={error}
+        />
       )}
     </ExternalImportLayout>
   );

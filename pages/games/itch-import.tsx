@@ -2,13 +2,17 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import useSWR from "swr";
 import { Pagination } from "components/Pagination";
+import { ItchMetadataPreview } from "components/store/ItchMetadataPreview";
+import { ExternalImportReferenceForm } from "components/store/ExternalImportReferenceForm";
+import { parseItchProjectUrl } from "lib/itch";
 import { ExternalImportLayout } from "components/store/ExternalImportLayout";
 import { fetchJson } from "lib/api-client";
 import { useI18n } from "lib/i18n";
 import {
   itchSubmissionInputSchema,
   itchReceiptSchema,
-  type ItchSubmissionInput,
+  itchPreviewResultSchema,
+  type ItchPreviewResult,
   type ItchReceipt,
 } from "contracts/itch-submissions";
 
@@ -26,7 +30,7 @@ export default function ItchImportPage() {
       title={t("Import from itch.io")}
       heading={t("Import from itch.io")}
       description={t(
-        "Enter the project URL and title. A moderator checks its listing, category, and edition before it appears in the catalog.",
+        "Paste the itch.io project link to preview its details and select the edition for the catalog.",
       )}
     >
       {(userId) => <ItchSubmissionForm key={userId} userId={userId} />}
@@ -37,10 +41,12 @@ export default function ItchImportPage() {
 function ItchSubmissionForm({ userId }: { userId: string }) {
   const { t, translateError } = useI18n();
   const [url, setUrl] = useState("");
-  const [title, setTitle] = useState("");
+  const [edition, setEdition] = useState<"demo" | "full" | "">("");
+  const request = useRef<AbortController | null>(null);
+  useEffect(() => () => request.current?.abort(), []);
   const [target, setTarget] = useState("");
   const [page, setPage] = useState(1);
-  const [preview, setPreview] = useState<ItchSubmissionInput | null>(null);
+  const [preview, setPreview] = useState<ItchPreviewResult | null>(null);
   const previewHeading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     if (preview) previewHeading.current?.focus();
@@ -69,40 +75,82 @@ function ItchSubmissionForm({ userId }: { userId: string }) {
     REJECTED: t("Rejected"),
   };
 
-  function showPreview(event: FormEvent<HTMLFormElement>) {
+  async function showPreview(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (busy) return;
     setNotice(null);
-    const result = itchSubmissionInputSchema.safeParse({
-      project_url: url,
-      title,
-      ...(target.trim() && { suggested_game_slug: target.trim() }),
-    });
-    if (!result.success) {
-      const field = result.error.issues[0]?.path[0];
+    const canonical = parseItchProjectUrl(url);
+    if (!canonical) {
       setError(
-        field === "project_url"
-          ? t(
-              "Enter a public itch.io project URL, such as https://creator.itch.io/game.",
-            )
-          : field === "title"
-            ? t("Enter a project title of up to 255 characters.")
-            : t("Enter the existing game's slug from its Manifold URL."),
+        t(
+          "Enter a public itch.io project URL, such as https://creator.itch.io/game.",
+        ),
       );
       return;
     }
+    const controller = new AbortController();
+    request.current = controller;
+    setBusy(true);
     setError(null);
-    setPreview(result.data);
+    try {
+      const response = await fetch(endpoint + "/preview", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ project_url: canonical }),
+        signal: controller.signal,
+      });
+      if (!response.ok) {
+        const body = await response.json().catch(() => null);
+        if (!controller.signal.aborted)
+          setError(
+            translateError(
+              body?.message,
+              "Could not load this itch.io project.",
+            ),
+          );
+        return;
+      }
+      const snapshot = itchPreviewResultSchema.parse(await response.json());
+      if (!controller.signal.aborted) {
+        setUrl(canonical);
+        setEdition(snapshot.metadata.edition ?? "");
+        setPreview(snapshot);
+      }
+    } catch {
+      if (!controller.signal.aborted)
+        setError(t("Could not load this itch.io project."));
+    } finally {
+      if (request.current === controller) {
+        request.current = null;
+        setBusy(false);
+      }
+    }
   }
 
   async function confirm() {
-    if (!preview || busy) return;
+    if (
+      !preview ||
+      busy ||
+      !edition ||
+      preview.metadata.classification === "other"
+    )
+      return;
+    const result = itchSubmissionInputSchema.safeParse({
+      preview_id: preview.preview_id,
+      edition,
+      ...(target.trim() && { suggested_game_slug: target.trim() }),
+    });
+    if (!result.success) {
+      setError(t("Enter the existing game's slug from its Manifold URL."));
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
       const response = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(preview),
+        body: JSON.stringify(result.data),
       });
       if (!response.ok) {
         const body = await response.json().catch(() => null);
@@ -118,7 +166,7 @@ function ItchSubmissionForm({ userId }: { userId: string }) {
       setPage(1);
       setNotice({ receipt, created: response.status === 201 });
       setPreview(null);
-      setTitle("");
+      setEdition("");
       setUrl("");
       setTarget("");
     } catch {
@@ -129,6 +177,20 @@ function ItchSubmissionForm({ userId }: { userId: string }) {
   }
 
   function receiptMessage(receipt: ItchReceipt, created: boolean) {
+    if (receipt.kind === "enrichment") {
+      if (receipt.status === "PENDING") {
+        return created
+          ? t(
+              "The game already has a public catalog entry. Your proposed changes are awaiting moderation.",
+            )
+          : t(
+              "An update for this catalog entry is already awaiting moderation.",
+            );
+      }
+      return receipt.status === "APPROVED"
+        ? t("Moderation approved the update to this catalog entry.")
+        : t("Moderation declined the proposed catalog changes.");
+    }
     if (created)
       return t(
         "Game imported successfully. It is not public yet. Once moderation approves it, it will appear in the catalog.",
@@ -154,14 +216,16 @@ function ItchSubmissionForm({ userId }: { userId: string }) {
           className="space-y-2 rounded-xl border border-violet-300/30 bg-violet-500/10 p-4"
         >
           <p>{receiptMessage(notice.receipt, notice.created)}</p>
-          {notice.receipt.status === "APPROVED" && notice.receipt.game_slug && (
-            <Link
-              className="font-bold text-violet-200 underline"
-              href={`/item/${encodeURIComponent(notice.receipt.game_slug)}`}
-            >
-              {t("View catalog entry")}
-            </Link>
-          )}
+          {(notice.receipt.status === "APPROVED" ||
+            notice.receipt.kind === "enrichment") &&
+            notice.receipt.game_slug && (
+              <Link
+                className="font-bold text-violet-200 underline"
+                href={`/item/${encodeURIComponent(notice.receipt.game_slug)}`}
+              >
+                {t("View catalog entry")}
+              </Link>
+            )}
         </div>
       )}
       {preview ? (
@@ -174,23 +238,52 @@ function ItchSubmissionForm({ userId }: { userId: string }) {
           >
             {t("Private preview")}
           </h2>
-          <dl className="space-y-2 text-sm">
-            <dt className="font-bold">{t("Title")}</dt>
-            <dd className="break-words">{preview.title}</dd>
-            <dt className="font-bold">{t("itch.io project URL")}</dt>
-            <dd className="break-all">{preview.project_url}</dd>
-            {preview.suggested_game_slug && (
-              <>
-                <dt className="font-bold">{t("Suggested catalog game")}</dt>
-                <dd>{preview.suggested_game_slug}</dd>
-              </>
-            )}
-          </dl>
+          <ItchMetadataPreview metadata={preview.metadata} />
+          <p className="break-all text-sm text-white/65">{url}</p>
+          <label className="block font-bold">
+            {t("Edition on itch.io")}
+            <select
+              required
+              className={inputClass}
+              value={edition}
+              onChange={(event) =>
+                setEdition(
+                  event.target.value === "demo"
+                    ? "demo"
+                    : event.target.value === "full"
+                      ? "full"
+                      : "",
+                )
+              }
+            >
+              <option disabled value="">
+                {t("Select an edition")}
+              </option>
+              <option value="demo">{t("Demo")}</option>
+              <option value="full">{t("Full game")}</option>
+            </select>
+          </label>
+          <details>
+            <summary className="cursor-pointer text-sm text-violet-200">
+              {t("Suggest a match in the Manifold catalog")}
+            </summary>
+            <label className="mt-2 block text-sm font-bold">
+              {t("Existing Manifold game slug (optional)")}
+              <input
+                maxLength={255}
+                className={inputClass}
+                value={target}
+                onChange={(event) => setTarget(event.target.value)}
+              />
+            </label>
+          </details>
           <div className="flex flex-wrap gap-3">
             <button
               type="button"
               className={buttonClass}
-              disabled={busy}
+              disabled={
+                busy || !edition || preview.metadata.classification === "other"
+              }
               onClick={confirm}
             >
               {busy ? t("Sending...") : t("Confirm import")}
@@ -204,55 +297,33 @@ function ItchSubmissionForm({ userId }: { userId: string }) {
                 setError(null);
               }}
             >
-              {t("Edit details")}
+              {t("Change project link")}
             </button>
           </div>
         </section>
       ) : (
-        <form
-          autoComplete="off"
-          className="flex flex-col gap-4"
+        <ExternalImportReferenceForm
+          label={t("itch.io project URL")}
+          type="url"
+          placeholder="https://creator.itch.io/game"
+          value={url}
+          onChange={(value) => {
+            if (request.current) {
+              request.current.abort();
+              request.current = null;
+              setBusy(false);
+            }
+            setError(null);
+            setTarget("");
+            setUrl(value);
+          }}
           onSubmit={showPreview}
-        >
-          <label className="font-bold">
-            {t("itch.io project URL")}
-            <input
-              type="url"
-              required
-              className={inputClass}
-              placeholder="https://creator.itch.io/game"
-              value={url}
-              onChange={(event) => setUrl(event.target.value)}
-            />
-          </label>
-          <label className="font-bold">
-            {t("Title")}
-            <input
-              required
-              maxLength={255}
-              className={inputClass}
-              value={title}
-              onChange={(event) => setTitle(event.target.value)}
-            />
-          </label>
-          <label className="font-bold">
-            {t("Existing Manifold game slug (optional)")}
-            <input
-              className={inputClass}
-              value={target}
-              onChange={(event) => setTarget(event.target.value)}
-            />
-          </label>
-          <button
-            type="submit"
-            className={buttonClass}
-            disabled={!url.trim() || !title.trim()}
-          >
-            {t("Preview project")}
-          </button>
-        </form>
+          busy={busy}
+          submitLabel={busy ? t("Loading...") : t("Preview project")}
+          error={error}
+        />
       )}
-      {error && (
+      {preview && error && (
         <p role="alert" className="text-rose-300">
           {error}
         </p>
@@ -276,15 +347,23 @@ function ItchSubmissionForm({ userId }: { userId: string }) {
               <li key={receipt.id} className="space-y-1 py-3 text-sm">
                 <p className="break-words font-bold">{receipt.title}</p>
                 <p className="break-all text-white/65">{receipt.project_url}</p>
-                <p>{statuses[receipt.status]}</p>
-                {receipt.status === "APPROVED" && receipt.game_slug && (
-                  <Link
-                    href={`/item/${encodeURIComponent(receipt.game_slug)}`}
-                    className="text-violet-200 underline"
-                  >
-                    {t("View catalog entry")}
-                  </Link>
-                )}
+                <p>
+                  {receipt.kind === "enrichment"
+                    ? t("Catalog update · {status}", {
+                        status: statuses[receipt.status],
+                      })
+                    : statuses[receipt.status]}
+                </p>
+                {(receipt.status === "APPROVED" ||
+                  receipt.kind === "enrichment") &&
+                  receipt.game_slug && (
+                    <Link
+                      href={`/item/${encodeURIComponent(receipt.game_slug)}`}
+                      className="text-violet-200 underline"
+                    >
+                      {t("View catalog entry")}
+                    </Link>
+                  )}
               </li>
             ))}
           </ul>
