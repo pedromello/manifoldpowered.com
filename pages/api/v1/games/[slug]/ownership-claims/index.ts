@@ -23,7 +23,10 @@ async function resolveResources(slug: string, studioId: string) {
     game.findOneBySlug(slug),
     studio.findOneByIdWithMembers(studioId),
   ]);
-  if (!foundGame) {
+  if (
+    !foundGame ||
+    (foundGame.itch_catalog_only && foundGame.status !== "ONLY_DISPLAY")
+  ) {
     throw new NotFoundError({
       message: `The game with slug "${slug}" was not found.`,
       action: "Check the game slug and try again.",

@@ -1,0 +1,34 @@
+import { ValidationError } from "infra/errors";
+
+export const catalogOnlyFields = {
+  itch_catalog_only: true,
+  nintendo_nsuid: true,
+  playstation_product_id: true,
+} as const;
+
+type SourceFields = {
+  itch_catalog_only?: boolean;
+  nintendo_nsuid?: string | null;
+  playstation_product_id?: string | null;
+};
+
+export function catalogOnlySource(game: SourceFields | null) {
+  if (game?.itch_catalog_only) return "itch.io";
+  if (game?.playstation_product_id) return "PlayStation";
+  if (game?.nintendo_nsuid) return "Nintendo";
+  return null;
+}
+
+export function ensureDistributable(game: SourceFields | null) {
+  const source = catalogOnlySource(game);
+  if (!source) return;
+  const actions = {
+    "itch.io": "Visit the game's project page on itch.io.",
+    Nintendo: "Open Nintendo eShop to access this game.",
+    PlayStation: "Open PlayStation Store to access this game.",
+  };
+  throw new ValidationError({
+    message: `${source} games are catalog-only.`,
+    action: actions[source],
+  });
+}

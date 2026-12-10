@@ -1,5 +1,6 @@
 import { Prisma } from "generated/prisma/client";
 import { prisma } from "infra/database";
+import { catalogOnlySource } from "models/catalog_only_game";
 import { NotFoundError, ValidationError } from "infra/errors";
 import { z } from "zod";
 import { createHash } from "node:crypto";
@@ -166,8 +167,7 @@ async function create({
         });
       }
       if (
-        game.nintendo_nsuid ||
-        game.playstation_product_id ||
+        catalogOnlySource(game) ||
         game.status !== "ONLY_DISPLAY" ||
         game.studio_id !== null
       ) {
@@ -385,6 +385,7 @@ async function decide({
           studio_id: null,
           nintendo_nsuid: null,
           playstation_product_id: null,
+          itch_catalog_only: false,
         },
         data: { studio_id: claim.studio_id },
       });

@@ -164,6 +164,9 @@ model Game {
   steam_app_id           String? @unique @db.VarChar(20)
   nintendo_nsuid         String? @unique @db.VarChar(14)
   playstation_product_id String? @unique @db.VarChar(64)
+  itch_project_url       String? @unique @db.VarChar(512)
+  itch_edition           ItchEdition?
+  itch_catalog_only      Boolean @default(false)
 
   // Informational Steam offer captured during import. These fields are kept
   // separate from price/base_price because they never make the game
@@ -218,6 +221,55 @@ model GameOwnershipClaim {
   @@index([studio_id, status])
   @@index([requested_by_user_id])
   @@map("game_ownership_claims")
+}
+
+enum ItchEdition {
+  demo
+  full
+}
+
+enum ItchSubmissionStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+// A single, private moderation case for a canonical project URL.
+model ItchSubmission {
+  id          String               @id @default(uuid())
+  project_url String               @unique @db.VarChar(512)
+  status      ItchSubmissionStatus @default(PENDING)
+  game_id     String? // Logical reference to the approved Game.
+  created_at  DateTime             @default(now())
+  updated_at  DateTime             @updatedAt
+
+  @@index([status, created_at])
+  @@map("itch_submissions")
+}
+
+// One private receipt per account and case. Other submitters cannot read it.
+model ItchSubmissionReceipt {
+  id                  String       @id @default(uuid())
+  submission_id       String
+  user_id             String
+  suggested_title     String       @db.VarChar(255)
+  suggested_game_slug String?      @db.VarChar(255)
+  // Append-only. Resubmitting returns the original receipt.
+  created_at          DateTime     @default(now())
+
+  @@unique([submission_id, user_id])
+  @@index([user_id, created_at])
+  @@map("itch_submission_receipts")
+}
+
+model ItchImportAttempt {
+  id         String   @id @default(uuid())
+  user_id    String
+  // Append-only; each confirmed attempt counts, including repeated URLs.
+  created_at DateTime @default(now())
+
+  @@index([user_id, created_at])
+  @@map("itch_import_attempts")
 }
 
 model PriceRefreshRun {

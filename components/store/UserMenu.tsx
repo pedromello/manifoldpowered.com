@@ -34,9 +34,13 @@ export function UserMenu({
     error,
     isLoading,
     mutate,
-  } = useSWR<{ username: string }>("/api/v1/user", fetchJson, {
-    shouldRetryOnError: false,
-  });
+  } = useSWR<{ username: string; features: string[] }>(
+    "/api/v1/user",
+    fetchJson,
+    {
+      shouldRetryOnError: false,
+    },
+  );
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
@@ -125,6 +129,17 @@ export function UserMenu({
               {t("Import from Steam")}
             </Link>
 
+            {user?.features?.includes("import:itch_game") && (
+              <Link
+                href="/games/itch-import"
+                onClick={() => setIsOpen(false)}
+                className="flex items-center gap-3 px-4 py-2.5 text-sm font-bold text-white/80 hover:bg-white/5"
+              >
+                <Download size={16} className="text-rose-400" />
+                {t("Import from itch.io")}
+              </Link>
+            )}
+
             <Link
               href="/games/playstation-import"
               onClick={() => setIsOpen(false)}
@@ -160,7 +175,7 @@ export function UserMenu({
               {t("My Outlets")}
             </Link>
 
-            {user?.username === "pedromello" && (
+            {user?.features?.includes("read:dashboard:any") ? (
               <Link
                 href="/backoffice"
                 onClick={() => setIsOpen(false)}
@@ -169,6 +184,17 @@ export function UserMenu({
                 <Shield size={16} className="text-indigo-400" />
                 {t("Backoffice")}
               </Link>
+            ) : (
+              user?.features?.includes("review:itch_submission:any") && (
+                <Link
+                  href="/backoffice/itch-imports"
+                  onClick={() => setIsOpen(false)}
+                  className="flex items-center gap-3 px-4 py-2.5 text-sm font-bold text-white/80 hover:bg-white/5"
+                >
+                  <Shield size={16} className="text-indigo-400" />
+                  {t("itch.io submissions")}
+                </Link>
+              )
             )}
 
             <button

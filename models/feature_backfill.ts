@@ -124,7 +124,7 @@ async function reconcileAdmins(
     await applyIfMissing(
       userId,
       eligibleUsers,
-      authorization.ADMIN_ONLY_FEATURES,
+      authorization.ADMIN_FEATURE_GRANTS,
       result,
       touchedIds,
     );

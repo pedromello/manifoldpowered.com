@@ -8,6 +8,8 @@ import { z } from "zod";
 import { NotFoundError, ValidationError } from "infra/errors";
 import { GameStatus, Prisma, ReviewScore } from "generated/prisma/client";
 import studioModel from "models/studio";
+import gameLocalization from "models/game_localization";
+import { catalogOnlySource } from "models/catalog_only_game";
 import steamInfra, { SteamAppDetailsData } from "infra/steam";
 import {
   highResolutionSteamHeaderImage,
@@ -222,13 +224,7 @@ async function create(gameData: GameCreateDto) {
       publisher_name: publisherStudio.name,
       slug,
       localizations: {
-        create: {
-          locale: "pt-BR",
-          title: gameData.title,
-          description: gameData.description,
-          detailed_description: gameData.detailed_description,
-          source: "FALLBACK",
-        },
+        create: gameLocalization.portugueseFallback(gameData),
       },
       // A new game has no prior price, so base_price starts equal to price.
       base_price: gameData.price,
@@ -263,13 +259,7 @@ async function createUnclaimedSteamGame(
       status: "ONLY_DISPLAY",
       external_offers: { create: externalOffers },
       localizations: {
-        create: localization ?? {
-          locale: "pt-BR",
-          title: gameData.title,
-          description: gameData.description,
-          detailed_description: gameData.detailed_description,
-          source: "FALLBACK",
-        },
+        create: localization ?? gameLocalization.portugueseFallback(gameData),
       },
       // `price` is a local platform price. A community import has no local
       // offer, so the Steam amount is persisted only in the steam_* fields.
@@ -878,6 +868,7 @@ async function findAllPaginated({
 
   if (ownership_status === "UNCLAIMED") {
     where.studio_id = null;
+    where.itch_catalog_only = false;
     where.nintendo_nsuid = null;
     where.playstation_product_id = null;
   }
@@ -917,6 +908,7 @@ async function findAllPaginated({
   }
 
   if (min_price !== undefined || max_price !== undefined) {
+    where.itch_catalog_only = false;
     where.price = {
       ...(min_price !== undefined && { gte: min_price }),
       ...(max_price !== undefined && { lte: max_price }),
@@ -1334,11 +1326,10 @@ async function findCurationCatalogPage({
 async function setStatus(id: string, status: GameStatus) {
   if (status === "ACTIVE") {
     const existing = await prisma.game.findUnique({ where: { id } });
-    if (existing?.nintendo_nsuid || existing?.playstation_product_id)
+    const source = catalogOnlySource(existing);
+    if (source)
       throw new ValidationError({
-        message: existing?.playstation_product_id
-          ? "PlayStation games are catalog-only."
-          : "Nintendo games are catalog-only.",
+        message: `${source} games are catalog-only.`,
         action: "Keep this game as display-only or hide it.",
       });
   }
@@ -1358,12 +1349,12 @@ async function makePublic(id: string) {
 
 function ensurePurchasable(gameResource: {
   status: GameStatus;
+  itch_catalog_only?: boolean;
   nintendo_nsuid?: string | null;
   playstation_product_id?: string | null;
 }) {
   if (
-    gameResource.nintendo_nsuid ||
-    gameResource.playstation_product_id ||
+    catalogOnlySource(gameResource) ||
     gameResource.status === "ONLY_DISPLAY"
   ) {
     throw new ValidationError({

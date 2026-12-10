@@ -163,6 +163,7 @@ describe("PATCH /api/v1/activations/[activation_id]", () => {
         "import:steam_game",
         "import:nintendo_game",
         "import:playstation_game",
+        "import:itch_game",
         "create:wishlist",
         "read:wishlist",
         "delete:wishlist",

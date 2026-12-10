@@ -21,8 +21,15 @@ import {
   GameReleasePatch,
   GameOwnershipClaim,
 } from "generated/prisma/client";
+import {
+  itchReceiptSchema,
+  itchDecisionResultSchema,
+  itchReviewItemSchema,
+} from "contracts/itch-submissions";
 import { createHash } from "node:crypto";
 import { purchaseModeForGame, steamPageForGame } from "lib/game-purchase-mode";
+import { parseItchProjectUrl } from "lib/itch";
+import { catalogOnlySource } from "models/catalog_only_game";
 import { InternalServerError } from "infra/errors";
 import {
   downloadAuthorizationSchema,
@@ -113,6 +120,7 @@ const AVAILABLE_FEATURES = [
   "import:steam_game",
   "import:nintendo_game",
   "import:playstation_game",
+  "import:itch_game",
   "read:public_game",
   "update:game",
   "update:game:any",
@@ -213,6 +221,7 @@ const AVAILABLE_FEATURES = [
   "read:platform_ledger:any",
   "read:game_ownership_claim:any",
   "decide:game_ownership_claim:any",
+  "review:itch_submission:any",
 
   // Pricing (admin)
   "read:currency:any",
@@ -246,6 +255,7 @@ const ACTIVATED_USER_FEATURES = [
   "import:steam_game",
   "import:nintendo_game",
   "import:playstation_game",
+  "import:itch_game",
   "create:wishlist",
   "read:wishlist",
   "delete:wishlist",
@@ -275,10 +285,8 @@ const ACTIVATED_USER_FEATURES = [
   "manage:studio_members",
 ];
 
-// Admin-only features layered on top of the activated-user set. Granted as a
-// whole via the admin bootstrap script (scripts/create-admin.js) and the
-// tests/orchestrator.js `createAdminUser` helper — there are no partial admin
-// tiers today.
+// Holding an entry in this set identifies an existing administrator during backfill.
+// Independently delegated permissions belong in the admin grants below.
 const ADMIN_ONLY_FEATURES = [
   "read:home:any",
   "update:home:any",
@@ -309,7 +317,11 @@ const ADMIN_ONLY_FEATURES = [
   "update:payout_account:status:any",
 ];
 
-const ADMIN_FEATURES = [...ACTIVATED_USER_FEATURES, ...ADMIN_ONLY_FEATURES];
+const ADMIN_FEATURE_GRANTS = [
+  ...ADMIN_ONLY_FEATURES,
+  "review:itch_submission:any",
+];
+const ADMIN_FEATURES = [...ACTIVATED_USER_FEATURES, ...ADMIN_FEATURE_GRANTS];
 
 // The feature set granted to a logged-out visitor (see
 // infra/controller.ts's injectAnonymousUser, which imports this instead of
@@ -377,8 +389,7 @@ function can(user: Partial<User>, feature: string, resource?: unknown) {
     const gameResource = resource as GameWithStudio;
     const studioResource = gameResource.studio;
 
-    if (gameResource.nintendo_nsuid || gameResource.playstation_product_id)
-      return false;
+    if (catalogOnlySource(gameResource)) return false;
 
     const isOwner = Boolean(
       studioResource && user.id === studioResource.owner_id,
@@ -587,6 +598,15 @@ function filterOutput(user: Partial<User>, feature: string, resource: unknown) {
   validateUser(user);
   validateFeature(feature);
 
+  if (feature === "import:itch_game") return itchReceiptSchema.parse(resource);
+  if (feature === "review:itch_submission:any") {
+    return typeof resource === "object" &&
+      resource !== null &&
+      "status" in resource
+      ? itchDecisionResultSchema.parse(resource)
+      : itchReviewItemSchema.parse(resource);
+  }
+
   if (typeof resource === "object" && resource !== null) {
     if (
       (feature === "read:public_game" || feature === "update:store") &&
@@ -762,6 +782,15 @@ function filterOutput(user: Partial<User>, feature: string, resource: unknown) {
         : undefined;
     const steamPage = steamPageForGame(gameOutput.social_links);
     const purchaseMode = purchaseModeForGame(gameOutput);
+    const catalogOnly = catalogOnlySource(gameOutput);
+    const itchUrl =
+      gameOutput.itch_edition &&
+      gameOutput.itch_project_url &&
+      (feature !== "read:public_game" ||
+        gameOutput.status === "ONLY_DISPLAY" ||
+        gameOutput.status === "ACTIVE")
+        ? parseItchProjectUrl(gameOutput.itch_project_url)
+        : null;
 
     return {
       id: gameOutput.id,
@@ -772,9 +801,7 @@ function filterOutput(user: Partial<User>, feature: string, resource: unknown) {
       launch_date: gameOutput.launch_date,
       // Display-only catalogue entries deliberately expose no local price.
       price:
-        gameOutput.nintendo_nsuid ||
-        gameOutput.playstation_product_id ||
-        gameOutput.status === "ONLY_DISPLAY"
+        catalogOnly || gameOutput.status === "ONLY_DISPLAY"
           ? null
           : gameOutput.price.toFixed(2),
       developer_name: gameOutput.developer_name,
@@ -789,19 +816,20 @@ function filterOutput(user: Partial<User>, feature: string, resource: unknown) {
       steam_app_id: gameOutput.steam_app_id,
       nintendo_nsuid: gameOutput.nintendo_nsuid,
       playstation_product_id: gameOutput.playstation_product_id,
+      ...(itchUrl
+        ? { itch_project_url: itchUrl, itch_edition: gameOutput.itch_edition }
+        : {}),
       claimable:
-        !gameOutput.nintendo_nsuid &&
-        !gameOutput.playstation_product_id &&
+        !catalogOnly &&
         gameOutput.status === "ONLY_DISPLAY" &&
         !gameOutput.studio_id,
       status: gameOutput.status,
       positive_reviews: gameOutput.positive_reviews,
       negative_reviews: gameOutput.negative_reviews,
       review_score: gameOutput.review_score,
-      base_price:
-        gameOutput.nintendo_nsuid || gameOutput.playstation_product_id
-          ? null
-          : (gameOutput.base_price?.toFixed(2) ?? null),
+      base_price: catalogOnly
+        ? null
+        : (gameOutput.base_price?.toFixed(2) ?? null),
       ownership_status: gameOutput.studio_id ? "CLAIMED" : "UNCLAIMED",
       purchase_mode: purchaseMode,
       external_offer: consoleOffer
@@ -1622,6 +1650,7 @@ const authorization = {
   filterOutput,
   ACTIVATED_USER_FEATURES,
   ADMIN_ONLY_FEATURES,
+  ADMIN_FEATURE_GRANTS,
   ADMIN_FEATURES,
   ANONYMOUS_USER_FEATURES,
   DISABLED_USER_FEATURES,

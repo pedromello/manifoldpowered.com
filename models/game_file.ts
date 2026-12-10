@@ -1,6 +1,10 @@
 import { prisma } from "infra/database";
 import { z } from "zod";
-import { NotFoundError, ValidationError } from "infra/errors";
+import { NotFoundError } from "infra/errors";
+import {
+  catalogOnlyFields,
+  ensureDistributable,
+} from "models/catalog_only_game";
 import storage from "infra/storage";
 import { GamePlatform } from "generated/prisma/client";
 
@@ -18,17 +22,9 @@ export type GameFileCreateDto = z.infer<typeof gameFileSchema>;
 async function create(data: GameFileCreateDto) {
   const game = await prisma.game.findUnique({
     where: { id: data.game_id },
-    select: { nintendo_nsuid: true, playstation_product_id: true },
+    select: catalogOnlyFields,
   });
-  if (game?.nintendo_nsuid || game?.playstation_product_id)
-    throw new ValidationError({
-      message: game?.playstation_product_id
-        ? "PlayStation games are catalog-only."
-        : "Nintendo games are catalog-only.",
-      action: game?.playstation_product_id
-        ? "Open PlayStation Store to access this game."
-        : "Open Nintendo eShop to access this game.",
-    });
+  ensureDistributable(game);
   const result = await prisma.gameFile.create({
     data: {
       game_id: data.game_id,

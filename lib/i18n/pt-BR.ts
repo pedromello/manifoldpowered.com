@@ -35,6 +35,8 @@ export const ptBR: Record<string, string> = {
   "Gift cards are for Brazil. Check your account region before buying.":
     "Gift cards para o Brasil. Confira a região da sua conta antes de comprar.",
   "Price on {store}": "Preço na {store}",
+  "View demo on itch.io": "Ver demo no itch.io",
+  "View full game on itch.io": "Ver jogo completo no itch.io",
   General: "Geral",
   "By game": "Por jogo",
   "Add affiliate link": "Adicionar link afiliado",
@@ -1108,6 +1110,87 @@ export const ptBR: Record<string, string> = {
   "Import a Game from Steam": "Importar um jogo da Steam",
   "Import from Steam": "Importar da Steam",
   "Import from Steam | Manifold": "Importar da Steam | Manifold",
+  "Import from itch.io": "Importar do itch.io",
+  "Enter the project URL and title. A moderator checks its listing, category, and edition before it appears in the catalog.":
+    "Informe a URL e o título do projeto. Antes da publicação no catálogo, a moderação confere se o projeto está listado no itch.io, sua categoria e sua edição.",
+  "itch.io project URL": "URL do projeto no itch.io",
+  "Existing Manifold game slug (optional)":
+    "Slug de um jogo existente no Manifold (opcional)",
+  "Enter a public itch.io project URL, such as https://creator.itch.io/game.":
+    "Informe a URL pública de um projeto no itch.io, por exemplo, https://creator.itch.io/game.",
+  "Enter a project title of up to 255 characters.":
+    "Informe um título de até 255 caracteres.",
+  "Enter the existing game's slug from its Manifold URL.":
+    "Informe o slug que aparece na URL do jogo no Manifold.",
+  "Preview project": "Ver prévia do projeto",
+  "Private preview": "Prévia privada",
+  "Suggested catalog game": "Jogo sugerido do catálogo",
+  "Confirm import": "Confirmar importação",
+  "Edit details": "Editar dados",
+  "Your submissions": "Seus envios",
+  "No submissions yet.": "Você ainda não enviou projetos.",
+  "View catalog entry": "Ver ficha no catálogo",
+  "Game imported successfully. It is not public yet. Once moderation approves it, it will appear in the catalog.":
+    "Jogo importado com sucesso. Ele ainda não está público. Assim que a moderação aprovar, ele aparecerá no catálogo.",
+  "This game has already been imported and is awaiting moderation review.":
+    "Este jogo já foi importado e aguarda a revisão da moderação.",
+  "This project is already linked in the catalog.":
+    "Este projeto já está vinculado ao catálogo.",
+  "This project was approved. The catalog entry is currently unavailable.":
+    "Este projeto foi aprovado. A ficha está indisponível no momento.",
+  "Moderation declined this submission.": "A moderação recusou este envio.",
+  "Could not load your account. Try again.":
+    "Não foi possível carregar sua conta. Tente novamente.",
+  "Could not load your submissions.": "Não foi possível carregar seus envios.",
+  "itch.io import limit exceeded.":
+    "Você atingiu o limite de importações do itch.io. Tente novamente mais tarde.",
+  "The selected catalog game was not found.":
+    "Não foi possível encontrar o jogo indicado no catálogo.",
+  "This catalog game already has an itch.io edition.":
+    "Este jogo do catálogo já tem uma edição do itch.io.",
+  "The itch.io submission input is invalid.":
+    "Confira a URL do projeto e os dados do envio.",
+  "The itch.io review decision is invalid.":
+    "Confira a decisão, a edição e a evidência da listagem.",
+  "The itch.io submission was not found.":
+    "Não foi possível encontrar este envio do itch.io.",
+  "This itch.io submission has already been reviewed.":
+    "Este envio já foi revisado. Atualize a fila.",
+  "Could not submit this project for review.":
+    "Não foi possível enviar este projeto para revisão.",
+  "itch.io submissions": "Envios do itch.io",
+  "Catalog review": "Revisão do catálogo",
+  "Catalog link published.": "Vínculo publicado no catálogo.",
+  "Submission rejected.": "Envio recusado.",
+  "You need review permission to open this queue.":
+    "Você precisa da permissão de revisão para abrir esta fila.",
+  "Could not load itch.io submissions.":
+    "Não foi possível carregar os envios do itch.io.",
+  "No itch.io submissions are pending review.":
+    "Nenhum envio do itch.io aguarda revisão.",
+  "Review for publication": "Revisar para publicação",
+  "Reviewed title": "Título revisado",
+  "Edition on itch.io": "Edição no itch.io",
+  "Select an edition": "Selecione a edição",
+  Demo: "Demo",
+  "Full game": "Jogo completo",
+  "I verified that this project is a game.":
+    "Verifiquei que este projeto é um jogo.",
+  "I found this exact project URL in itch.io Search or Browse.":
+    "Encontrei a URL exata deste projeto na busca ou nas listagens do itch.io.",
+  "itch.io Search or Browse evidence URL":
+    "URL da busca ou listagem do itch.io usada como evidência",
+  "Enter an itch.io Search or Browse results URL.":
+    "Informe a URL dos resultados da busca ou de uma listagem do itch.io.",
+  "Existing catalog game slug (optional)":
+    "Slug de um jogo existente no catálogo (opcional)",
+  "Enter the matching catalog game to link this edition. Leave blank to create a catalog entry.":
+    "Informe o slug do jogo correspondente no catálogo para vincular esta edição. Deixe em branco para criar uma ficha.",
+  "Check the review fields before submitting.":
+    "Confira os campos da revisão antes de enviar.",
+  "Could not save the review.": "Não foi possível salvar a revisão.",
+  "Leave pending": "Manter pendente",
+  "Publish catalog link": "Publicar vínculo no catálogo",
   "Import Game": "Importar jogo",
   "Importing into {name}": "Importando para {name}",
   "Importing...": "Importando...",

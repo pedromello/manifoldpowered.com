@@ -7,39 +7,46 @@ export interface PaginationApi {
   pages: number;
 }
 
-// The Previous/Next block copy-pasted across the backoffice tables, extracted
-// because four sale surfaces needed it in the same change. Renders nothing when
-// there is only one page, so callers can drop it in unconditionally.
+type PageInfo =
+  | { pagination?: PaginationApi; page?: never; nextPage?: never }
+  | { pagination?: never; page: number; nextPage?: number };
+
 export function Pagination({
   pagination,
+  page,
+  nextPage,
   onPageChange,
-}: {
-  pagination?: PaginationApi;
+}: PageInfo & {
   onPageChange: (updater: (page: number) => number) => void;
 }) {
   const { t } = useI18n();
-  if (!pagination || pagination.pages <= 1) {
-    return null;
-  }
+  const current = pagination?.page ?? page ?? 1;
+  const next = pagination
+    ? current < pagination.pages
+      ? current + 1
+      : undefined
+    : nextPage;
+  if (pagination ? pagination.pages <= 1 : current === 1 && !next) return null;
 
   return (
     <div className="flex items-center justify-center gap-3">
       <button
-        disabled={pagination.page <= 1}
+        type="button"
+        disabled={current <= 1}
         onClick={() => onPageChange((page) => Math.max(1, page - 1))}
         className="px-3 py-1.5 rounded-lg bg-white/5 border border-white/10 text-sm font-bold text-white/70 disabled:opacity-30"
       >
         {t("Previous")}
       </button>
       <span className="text-sm font-bold text-white/50">
-        {t("Page {current} of {total}", {
-          current: pagination.page,
-          total: pagination.pages,
-        })}
+        {pagination
+          ? t("Page {current} of {total}", { current, total: pagination.pages })
+          : t("Page {page}", { page: current })}
       </span>
       <button
-        disabled={pagination.page >= pagination.pages}
-        onClick={() => onPageChange((page) => page + 1)}
+        type="button"
+        disabled={!next}
+        onClick={() => next && onPageChange(() => next)}
         className="px-3 py-1.5 rounded-lg bg-white/5 border border-white/10 text-sm font-bold text-white/70 disabled:opacity-30"
       >
         {t("Next")}

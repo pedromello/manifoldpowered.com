@@ -28,6 +28,25 @@ function apply<T extends Game>(game: T, localization?: GameLocalization): T {
   };
 }
 
-const gameLocalization = { localeForRequest, forGames, apply };
+function portugueseFallback({
+  title,
+  description,
+  detailed_description,
+}: Pick<Game, "title" | "description" | "detailed_description">) {
+  return {
+    locale: "pt-BR",
+    title,
+    description,
+    detailed_description,
+    source: "FALLBACK" as const,
+  };
+}
+
+const gameLocalization = {
+  localeForRequest,
+  forGames,
+  apply,
+  portugueseFallback,
+};
 
 export default gameLocalization;
