@@ -70,10 +70,10 @@ export function ItemDescription({
 }) {
   const { t } = useI18n();
   return (
-    <div className="flex flex-col gap-10 lg:col-span-8">
+    <div className="flex flex-col gap-10 empty:hidden lg:col-span-8">
       <MediaGallery
-        videos={game.media.videos}
-        images={game.media.screenshots}
+        videos={game.media.videos ?? []}
+        images={game.media.screenshots ?? []}
         gameTitle={game.title}
       />
 
@@ -99,16 +99,21 @@ export function ItemDescription({
         </section>
       )}
 
-      <section className="markdown-content rounded-xl border border-white/[0.08] bg-[#100c17] p-5 sm:p-8">
-        {store && outletReview && (
-          <h2 className="mb-5 text-2xl font-black text-white">
-            {t("About the game")}
-          </h2>
-        )}
-        <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeRaw]}>
-          {game.detailed_description}
-        </ReactMarkdown>
-      </section>
+      {game.detailed_description && (
+        <section className="markdown-content rounded-xl border border-white/[0.08] bg-[#100c17] p-5 sm:p-8">
+          {store && outletReview && (
+            <h2 className="mb-5 text-2xl font-black text-white">
+              {t("About the game")}
+            </h2>
+          )}
+          <ReactMarkdown
+            remarkPlugins={[remarkGfm]}
+            rehypePlugins={[rehypeRaw]}
+          >
+            {game.detailed_description}
+          </ReactMarkdown>
+        </section>
+      )}
     </div>
   );
 }

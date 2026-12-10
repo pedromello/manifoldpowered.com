@@ -64,6 +64,7 @@ describe("GET /api/v1/user", () => {
           "import:steam_game",
           "import:nintendo_game",
           "import:playstation_game",
+          "import:itch_game",
           "create:wishlist",
           "read:wishlist",
           "delete:wishlist",

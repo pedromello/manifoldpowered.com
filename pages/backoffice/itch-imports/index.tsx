@@ -1,0 +1,314 @@
+import Head from "next/head";
+import { useState, type FormEvent, type ReactElement } from "react";
+import useSWR, { useSWRConfig } from "swr";
+import { Pagination } from "components/Pagination";
+import {
+  BackofficeLayout,
+  useBackofficeAccess,
+} from "components/backoffice/BackofficeLayout";
+import {
+  itchReviewInputSchema,
+  type ItchReviewInput,
+  type ItchReviewItem,
+} from "contracts/itch-submissions";
+import { fetchJson } from "lib/api-client";
+import { useI18n } from "lib/i18n";
+
+interface Queue {
+  submissions: ItchReviewItem[];
+  next_page?: number;
+}
+
+type Decision = ItchReviewInput["decision"];
+
+const endpoint = "/api/v1/backoffice/itch-submissions";
+const field =
+  "mt-1 block w-full rounded-lg border border-white/20 bg-[#100c17] px-3 py-2 text-sm";
+const button =
+  "rounded-lg border border-white/15 px-4 py-2 text-sm font-semibold hover:bg-white/10 disabled:opacity-50";
+
+export default function ItchSubmissionsPage() {
+  const { t } = useI18n();
+  const { user } = useBackofficeAccess();
+  const canReview = user?.features.includes("review:itch_submission:any");
+  const [page, setPage] = useState(1);
+  const { mutate } = useSWRConfig();
+  const { data, error, isLoading } = useSWR(
+    canReview ? ([endpoint, page, user.id] as const) : null,
+    ([path, pageNumber]) => fetchJson<Queue>(`${path}?page=${pageNumber}`),
+    {
+      shouldRetryOnError: false,
+      onSuccess(queue) {
+        if (page > 1 && queue.submissions.length === 0) {
+          setPage((current) => (current === page ? page - 1 : current));
+        }
+      },
+    },
+  );
+  const [result, setResult] = useState<Decision | null>(null);
+
+  async function complete(decision: Decision) {
+    setResult(decision);
+    await mutate(
+      (key) => Array.isArray(key) && key[0] === endpoint && key[2] === user.id,
+    );
+  }
+
+  return (
+    <>
+      <Head>
+        <title>{t("itch.io submissions")} | Manifold</title>
+      </Head>
+      <h1 className="text-3xl font-black">{t("itch.io submissions")}</h1>
+      <p role="status" className="mt-2 text-sm text-emerald-200">
+        {result === "approve" && t("Catalog link published.")}
+        {result === "reject" && t("Submission rejected.")}
+      </p>
+      {!canReview ? (
+        <p>{t("You need review permission to open this queue.")}</p>
+      ) : isLoading ? (
+        <p role="status">{t("Loading...")}</p>
+      ) : error ? (
+        <p role="alert" className="text-rose-300">
+          {t("Could not load itch.io submissions.")}
+        </p>
+      ) : data?.submissions.length ? (
+        <div className="mt-6 space-y-4">
+          {data.submissions.map((item) => (
+            <Submission key={item.id} item={item} onComplete={complete} />
+          ))}
+        </div>
+      ) : (
+        <p>{t("No itch.io submissions are pending review.")}</p>
+      )}
+      {canReview && data && !error && (
+        <Pagination
+          page={page}
+          nextPage={data.next_page}
+          onPageChange={setPage}
+        />
+      )}
+    </>
+  );
+}
+
+ItchSubmissionsPage.getLayout = function getLayout(page: ReactElement) {
+  return <BackofficeLayout>{page}</BackofficeLayout>;
+};
+
+function Submission({
+  item,
+  onComplete,
+}: {
+  item: ItchReviewItem;
+  onComplete: (decision: Decision) => Promise<void>;
+}) {
+  const { t, translateError } = useI18n();
+  const [decision, setDecision] = useState<Decision | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!decision || busy) return;
+    const fields = new FormData(event.currentTarget);
+    if (!String(fields.get("target_game_slug") ?? "").trim()) {
+      fields.delete("target_game_slug");
+    }
+    const parsed = itchReviewInputSchema.safeParse({
+      ...Object.fromEntries(fields),
+      decision,
+    });
+    if (!parsed.success) {
+      const invalidField = parsed.error.issues[0]?.path[0];
+      setError(
+        invalidField === "listing_evidence_url"
+          ? t("Enter an itch.io Search or Browse results URL.")
+          : t("Check the review fields before submitting."),
+      );
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const response = await fetch(`${endpoint}/${item.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(parsed.data),
+      });
+      if (!response.ok) {
+        const failure = await response.json().catch(() => null);
+        setError(
+          translateError(failure?.message, "Could not save the review."),
+        );
+        return;
+      }
+      await onComplete(decision);
+    } catch {
+      setError(t("Could not save the review."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <article className="space-y-3 rounded-xl border border-white/10 bg-white/[0.03] p-5">
+      <h2 className="break-words text-xl font-bold">{item.title}</h2>
+      <a
+        href={item.project_url}
+        target="_blank"
+        rel="noreferrer"
+        className="block break-all text-sm text-violet-300 underline"
+      >
+        {item.project_url}
+      </a>
+      {item.suggested_game_slug && (
+        <p className="text-sm text-white/70">
+          {t("Suggested catalog game")} · {item.suggested_game_slug}
+        </p>
+      )}
+      {decision === null ? (
+        <div className="flex flex-wrap gap-3">
+          <button
+            className={button}
+            type="button"
+            onClick={() => setDecision("approve")}
+          >
+            {t("Review for publication")}
+          </button>
+          <button
+            className={button}
+            type="button"
+            onClick={() => setDecision("reject")}
+          >
+            {t("Reject")}
+          </button>
+        </div>
+      ) : (
+        <form onSubmit={submit}>
+          <fieldset
+            disabled={busy}
+            className="space-y-4 border-t border-white/10 pt-4 text-sm"
+          >
+            {decision === "approve" ? (
+              <>
+                <label className="block">
+                  {t("Reviewed title")}
+                  <input
+                    className={field}
+                    name="title"
+                    required
+                    maxLength={255}
+                    defaultValue={item.title}
+                  />
+                </label>
+                <label className="block">
+                  {t("Edition on itch.io")}
+                  <select
+                    className={field}
+                    name="edition"
+                    required
+                    defaultValue=""
+                  >
+                    <option disabled value="">
+                      {t("Select an edition")}
+                    </option>
+                    <option value="demo">{t("Demo")}</option>
+                    <option value="full">{t("Full game")}</option>
+                  </select>
+                </label>
+                <label className="flex items-start gap-2">
+                  <input
+                    className="mt-1"
+                    type="checkbox"
+                    required
+                    name="classification"
+                    value="game"
+                  />
+                  {t("I verified that this project is a game.")}
+                </label>
+                <label className="flex items-start gap-2">
+                  <input
+                    className="mt-1"
+                    type="checkbox"
+                    required
+                    name="visibility"
+                    value="listed"
+                  />
+                  {t(
+                    "I found this exact project URL in itch.io Search or Browse.",
+                  )}
+                </label>
+                <label className="block">
+                  {t("itch.io Search or Browse evidence URL")}
+                  <input
+                    className={field}
+                    type="url"
+                    name="listing_evidence_url"
+                    maxLength={2048}
+                    required
+                  />
+                </label>
+                <label className="block">
+                  {t("Existing catalog game slug (optional)")}
+                  <input
+                    className={field}
+                    name="target_game_slug"
+                    maxLength={255}
+                    autoComplete="off"
+                    spellCheck={false}
+                    aria-describedby={`target-${item.id}`}
+                  />
+                </label>
+                <p className="text-white/65" id={`target-${item.id}`}>
+                  {t(
+                    "Enter the matching catalog game to link this edition. Leave blank to create a catalog entry.",
+                  )}
+                </p>
+              </>
+            ) : (
+              <label className="block">
+                {t("Rejection reason")}
+                <textarea
+                  className={field}
+                  required
+                  name="reason"
+                  rows={3}
+                  maxLength={1000}
+                />
+              </label>
+            )}
+            {error && (
+              <p className="text-rose-300" role="alert">
+                {error}
+              </p>
+            )}
+            <div className="flex flex-wrap gap-3">
+              <button
+                type="button"
+                className={button}
+                onClick={() => {
+                  setError(null);
+                  setDecision(null);
+                }}
+              >
+                {t("Leave pending")}
+              </button>
+              <button
+                type="submit"
+                className={
+                  button +
+                  (decision === "approve" ? " bg-violet-500" : " bg-rose-600")
+                }
+              >
+                {decision === "approve"
+                  ? t("Publish catalog link")
+                  : t("Confirm rejection")}
+              </button>
+            </div>
+          </fieldset>
+        </form>
+      )}
+    </article>
+  );
+}

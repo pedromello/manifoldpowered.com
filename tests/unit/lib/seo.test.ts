@@ -66,6 +66,28 @@ const game: GameDetailApi = {
 };
 
 describe("SEO helpers", () => {
+  test("describes the reviewed itch.io edition when the catalog entry has no description", () => {
+    const catalogGame: GameDetailApi = {
+      ...game,
+      title: "Cecilia",
+      description: "",
+      developer_name: "",
+      price: null,
+      display_price: null,
+      purchase_mode: "UNAVAILABLE",
+      itch_project_url: "https://okendi.itch.io/cecilia",
+      itch_edition: "demo",
+    };
+    expect(gameMetadata(catalogGame, "pt-BR")).toEqual({
+      title: "Cecilia — Manifold",
+      description: "Veja a demo de Cecilia no itch.io.",
+      commercial: null,
+    });
+    expect(
+      gameMetadata({ ...catalogGame, itch_edition: "full" }, "en").description,
+    ).toBe("View the full game for Cecilia on itch.io.");
+  });
+
   test("normalizes controls and truncates on a readable boundary", () => {
     const value = cleanMetadataText(
       "  A title\nwith\tcontrols and many words that should not overflow  ",

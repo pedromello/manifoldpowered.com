@@ -238,6 +238,18 @@ export function PurchaseCard({
           </a>
         )}
 
+        {!isPreview && game.itch_project_url && game.itch_edition && (
+          <SocialLink
+            icon={Gamepad2}
+            href={game.itch_project_url}
+            label={t(
+              game.itch_edition === "demo"
+                ? "View demo on itch.io"
+                : "View full game on itch.io",
+            )}
+          />
+        )}
+
         {storeSlug && storeName && (
           <AffiliatePurchaseOptions
             links={affiliateLinks}
@@ -353,32 +365,34 @@ export function PurchaseCard({
             </Link>
           )}
 
-        <div className="h-px bg-white/10" />
-
-        <div className="flex flex-col gap-4">
-          <div className="flex items-center justify-between text-sm">
-            <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-white/35">
-              {t("Developer")}
-            </span>
-            <span className="text-right text-sm font-semibold text-white/80">
-              {game.developer_name}
-            </span>
-          </div>
-          <div className="flex items-center justify-between text-sm">
-            <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-white/35">
-              {t("Release Date")}
-            </span>
-            <span className="text-sm font-semibold text-white/80">
-              {game.launch_date
-                ? new Date(game.launch_date).toLocaleDateString(locale, {
-                    month: "short",
-                    day: "numeric",
-                    year: "numeric",
-                    timeZone: "UTC",
-                  })
-                : t("To be announced")}
-            </span>
-          </div>
+        <div className="flex flex-col gap-4 border-t border-white/10 pt-6 empty:hidden">
+          {game.developer_name && (
+            <div className="flex items-center justify-between text-sm">
+              <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-white/35">
+                {t("Developer")}
+              </span>
+              <span className="text-right text-sm font-semibold text-white/80">
+                {game.developer_name}
+              </span>
+            </div>
+          )}
+          {(game.launch_date || !game.itch_project_url) && (
+            <div className="flex items-center justify-between text-sm">
+              <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-white/35">
+                {t("Release Date")}
+              </span>
+              <span className="text-sm font-semibold text-white/80">
+                {game.launch_date
+                  ? new Date(game.launch_date).toLocaleDateString(locale, {
+                      month: "short",
+                      day: "numeric",
+                      year: "numeric",
+                      timeZone: "UTC",
+                    })
+                  : t("To be announced")}
+              </span>
+            </div>
+          )}
         </div>
 
         <GameFeatures meta={game.meta_tags} />

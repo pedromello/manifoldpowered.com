@@ -278,10 +278,11 @@ describe("models/authorization.ts", () => {
       }
     });
 
-    test("ADMIN_FEATURES is the activated-user set plus the admin-only set, with no duplicates", () => {
+    test("ADMIN_FEATURES includes the activated set and all additional admin grants, without duplicates", () => {
       expect(authorization.ADMIN_FEATURES).toEqual([
         ...authorization.ACTIVATED_USER_FEATURES,
         ...authorization.ADMIN_ONLY_FEATURES,
+        "review:itch_submission:any",
       ]);
       expect(new Set(authorization.ADMIN_FEATURES).size).toBe(
         authorization.ADMIN_FEATURES.length,

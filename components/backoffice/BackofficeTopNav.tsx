@@ -36,6 +36,12 @@ const NAV_ITEMS = [
   { href: "/backoffice/analytics", label: "Store clicks", icon: BarChart3 },
   { href: "/backoffice/games", label: "Games", icon: Gamepad2 },
   {
+    href: "/backoffice/itch-imports",
+    label: "itch.io submissions",
+    icon: Link2,
+    permission: "review:itch_submission:any",
+  },
+  {
     href: "/backoffice/ownership-claims",
     label: "Ownership claims",
     icon: Scale,
@@ -47,9 +53,19 @@ const NAV_ITEMS = [
   { href: "/backoffice/exchange-rates", label: "Rates", icon: ArrowLeftRight },
 ] as const;
 
-export function BackofficeTopNav({ username }: { username: string }) {
+export function BackofficeTopNav({
+  username,
+  features,
+  isAdmin,
+}: {
+  username: string;
+  features: string[];
+  isAdmin: boolean;
+}) {
   const router = useRouter();
   const { t } = useI18n();
+  const home = isAdmin ? "/backoffice" : "/backoffice/itch-imports";
+  const roleLabel = isAdmin ? t("Admin") : t("Catalog review");
 
   async function handleSignOut() {
     resetProductEventsClient();
@@ -65,7 +81,9 @@ export function BackofficeTopNav({ username }: { username: string }) {
     );
   }
 
-  const links = NAV_ITEMS.map(({ href, label, icon: Icon }) => (
+  const links = NAV_ITEMS.filter((item) =>
+    "permission" in item ? features.includes(item.permission) : isAdmin,
+  ).map(({ href, label, icon: Icon }) => (
     <Link
       key={href}
       href={href}
@@ -84,7 +102,7 @@ export function BackofficeTopNav({ username }: { username: string }) {
   return (
     <>
       <aside className="fixed inset-y-0 left-0 z-40 hidden w-60 flex-col border-r border-white/[0.08] bg-[#0d0a13] lg:flex">
-        <Link href="/backoffice" className="flex h-20 items-center gap-3 px-6">
+        <Link href={home} className="flex h-20 items-center gap-3 px-6">
           <Image
             src="/images/brand/manifold-logo.png"
             alt=""
@@ -95,7 +113,7 @@ export function BackofficeTopNav({ username }: { username: string }) {
           <div>
             <p className="text-xs font-black tracking-[0.14em]">MANIFOLD</p>
             <p className="mt-0.5 flex items-center gap-1 text-[10px] font-bold uppercase tracking-[0.12em] text-violet-300">
-              <ShieldCheck size={11} /> {t("Admin")}
+              <ShieldCheck size={11} /> {roleLabel}
             </p>
           </div>
         </Link>
@@ -131,12 +149,9 @@ export function BackofficeTopNav({ username }: { username: string }) {
 
       <header className="fixed inset-x-0 top-0 z-40 border-b border-white/[0.08] bg-[#0b0812]/95 lg:hidden">
         <div className="flex h-16 items-center justify-between px-4">
-          <Link
-            href="/backoffice"
-            className="flex items-center gap-2 font-bold"
-          >
+          <Link href={home} className="flex items-center gap-2 font-bold">
             <ShieldCheck size={19} className="text-violet-300" />
-            Manifold {t("Admin")}
+            Manifold {roleLabel}
           </Link>
           <div className="flex items-center gap-2">
             <LanguageSwitcher compact />
@@ -151,6 +166,14 @@ export function BackofficeTopNav({ username }: { username: string }) {
         </div>
         <nav className="flex gap-1 overflow-x-auto border-t border-white/[0.06] px-3 py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {links}
+          {!isAdmin && (
+            <Link
+              href="/store"
+              className="flex shrink-0 items-center gap-2 px-3 text-sm font-semibold text-white/70"
+            >
+              <ArrowLeft size={16} /> {t("Back to Store")}
+            </Link>
+          )}
         </nav>
       </header>
     </>

@@ -72,6 +72,8 @@ export type GameApi = {
     | "PLATFORM";
   nintendo_nsuid?: string | null;
   playstation_product_id?: string | null;
+  itch_project_url?: string;
+  itch_edition?: "demo" | "full";
   claimable?: boolean;
   external_offer: ExternalOffer | null;
   positive_reviews?: number;

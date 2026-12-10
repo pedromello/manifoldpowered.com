@@ -155,6 +155,18 @@ export function gameMetadata(game: GameDetailApi, locale: AppLocale) {
     game.description,
     commercial ? 145 : DESCRIPTION_LIMIT,
   );
+  if (
+    !contentDescription &&
+    game.itch_edition &&
+    game.purchase_mode === "UNAVAILABLE"
+  ) {
+    const demo = game.itch_edition === "demo";
+    const description =
+      locale === "pt-BR"
+        ? `Veja ${demo ? "a demo" : "o jogo completo"} de ${titleText} no itch.io.`
+        : `View the ${demo ? "demo" : "full game"} for ${titleText} on itch.io.`;
+    return { title, description, commercial: null };
+  }
   const description =
     contentDescription ||
     (locale === "pt-BR"

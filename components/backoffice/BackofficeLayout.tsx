@@ -37,6 +37,10 @@ export function useBackofficeAccess() {
 export function BackofficeLayout({ children }: { children: ReactNode }) {
   const router = useRouter();
   const { user, isLoading, isLoggedOut, isAdmin } = useBackofficeAccess();
+  const canOpenPage =
+    isAdmin ||
+    (router.pathname === "/backoffice/itch-imports" &&
+      user?.features.includes("review:itch_submission:any"));
 
   useEffect(() => {
     if (isLoading) return;
@@ -46,12 +50,12 @@ export function BackofficeLayout({ children }: { children: ReactNode }) {
       return;
     }
 
-    if (!isAdmin) {
+    if (!canOpenPage) {
       router.replace("/store");
     }
-  }, [isLoading, isLoggedOut, isAdmin, router]);
+  }, [isLoading, isLoggedOut, canOpenPage, router]);
 
-  if (isLoading || isLoggedOut || !isAdmin) {
+  if (isLoading || isLoggedOut || !canOpenPage) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#0b0812]">
         <div className="h-9 w-9 animate-spin rounded-full border-2 border-white/10 border-t-violet-300" />
@@ -61,7 +65,11 @@ export function BackofficeLayout({ children }: { children: ReactNode }) {
 
   return (
     <div className="min-h-screen bg-[#0b0812] text-white lg:pl-60">
-      <BackofficeTopNav username={user.username} />
+      <BackofficeTopNav
+        username={user.username}
+        features={user.features}
+        isAdmin={isAdmin}
+      />
       <main className="mx-auto max-w-[1500px] px-4 pb-16 pt-36 sm:px-6 lg:px-10 lg:pt-10">
         <div className="rounded-xl border border-white/[0.07] bg-[#100c17] p-5 sm:p-7 lg:p-9">
           {children}
