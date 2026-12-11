@@ -1,0 +1,56 @@
+import type { FormEvent } from "react";
+
+interface Props {
+  label: string;
+  type: "url" | "text";
+  placeholder: string;
+  hint?: string;
+  value: string;
+  onChange: (value: string) => void;
+  onSubmit: (event: FormEvent<HTMLFormElement>) => void;
+  busy: boolean;
+  submitLabel: string;
+  error: string | null;
+}
+
+export function ExternalImportReferenceForm({
+  label,
+  type,
+  placeholder,
+  hint,
+  value,
+  onChange,
+  onSubmit,
+  busy,
+  submitLabel,
+  error,
+}: Props) {
+  return (
+    <form onSubmit={onSubmit} className="flex flex-col gap-4" aria-busy={busy}>
+      <label className="font-bold">
+        {label}
+        <input
+          type={type}
+          required
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          placeholder={placeholder}
+          className="mt-2 w-full rounded-xl border border-white/20 bg-black/20 p-3 text-sm"
+        />
+      </label>
+      {hint && <p className="text-sm text-white/50">{hint}</p>}
+      {error && (
+        <p role="alert" className="text-rose-300">
+          {error}
+        </p>
+      )}
+      <button
+        type="submit"
+        disabled={busy || !value.trim()}
+        className="rounded-xl bg-violet-500 p-3 font-black disabled:opacity-50"
+      >
+        {submitLabel}
+      </button>
+    </form>
+  );
+}

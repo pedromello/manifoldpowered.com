@@ -8,7 +8,10 @@ import {
   privateItchResponse,
 } from "infra/itch_submission_controller";
 import authorization from "models/authorization";
-import { reviewItchSubmission } from "models/itch_submissions";
+import {
+  refreshItchReviewMetadata,
+  reviewItchSubmission,
+} from "models/itch_submissions";
 
 const permission = "review:itch_submission:any";
 export default createRouter<NextApiRequest, NextApiResponse>()
@@ -20,7 +23,10 @@ export default createRouter<NextApiRequest, NextApiResponse>()
 async function patchHandler(req: NextApiRequest, res: NextApiResponse) {
   const id = parseItchInput(z.uuid(), req.query.id);
   const input = parseItchInput(itchReviewInputSchema, req.body);
-  const result = await reviewItchSubmission(id, req.context.user.id, input);
+  const result =
+    input.decision === "refresh"
+      ? await refreshItchReviewMetadata(id, req.context.user.id)
+      : await reviewItchSubmission(id, req.context.user.id, input);
   return res
     .status(200)
     .json(authorization.filterOutput(req.context.user, permission, result));

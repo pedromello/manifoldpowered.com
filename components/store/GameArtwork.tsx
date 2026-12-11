@@ -11,6 +11,7 @@ export interface GameArtworkProps extends Omit<
   fetchPriority?: "high" | "low" | "auto";
   background?: "blurred" | "neutral";
   fill?: boolean;
+  onArtworkStatus?: (src: string, loaded: boolean) => void;
 }
 
 /** Keeps the complete source artwork visible inside a caller-sized frame. */
@@ -21,6 +22,7 @@ export function GameArtwork({
   fetchPriority = "auto",
   background = "blurred",
   fill = false,
+  onArtworkStatus,
   className = "",
   ...frameProps
 }: GameArtworkProps) {
@@ -62,7 +64,16 @@ export function GameArtwork({
             fetchPriority={fetchPriority}
             decoding="async"
             referrerPolicy="no-referrer"
-            onError={() => setFailedSrc(artworkSrc ?? null)}
+            onLoad={(event) =>
+              onArtworkStatus?.(
+                artworkSrc!,
+                event.currentTarget.naturalWidth > 0,
+              )
+            }
+            onError={() => {
+              setFailedSrc(artworkSrc ?? null);
+              if (artworkSrc) onArtworkStatus?.(artworkSrc, false);
+            }}
             className="absolute inset-0 h-full w-full object-contain"
           />
         </>

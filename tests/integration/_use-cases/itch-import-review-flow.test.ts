@@ -1,4 +1,6 @@
-import type { ItchReviewItem } from "contracts/itch-submissions";
+import type { ItchMetadata, ItchReviewItem } from "contracts/itch-submissions";
+import { prepareItchPreview } from "models/itch_submissions";
+import { parseItchProjectUrl } from "lib/itch";
 import { prisma } from "infra/database";
 import webserver from "infra/webserver";
 import { createUnclaimedGame } from "tests/integration/_helpers/game_ownership_claim";
@@ -8,6 +10,12 @@ const submissionsPath = "/api/v1/items/games/itch-import";
 const queuePath = "/api/v1/backoffice/itch-submissions";
 const cecilia = "https://okendi.itch.io/cecilia";
 const outcity = "https://devtitan.itch.io/outcity";
+const participants = new Map<string, string>();
+const evidence = "https://itch.io/games/tag-adventure";
+const fixtureCover =
+  "https://img.itch.zone/aW1nLzEyMzQucG5n/315x250%23c/TEST.png";
+const fixtureSummary =
+  "An original description for this synthetic catalog test.";
 
 beforeAll(async () => {
   await orchestrator.waitForAllServices();
@@ -21,6 +29,7 @@ async function createParticipant(role: "activated" | "unactivated" | "admin") {
       : await orchestrator.createUser();
   if (role === "activated") await orchestrator.activateUser(user.id);
   const session = await orchestrator.createSession(user.id);
+  participants.set(session.token, user.id);
   return { id: user.id, token: session.token };
 }
 
@@ -40,15 +49,45 @@ function request(
   });
 }
 
-function submit(
+async function preview(
   token: string,
-  projectUrl: string,
+  url: string,
+  title: string,
+  patch: Partial<ItchMetadata> = {},
+) {
+  const canonical = parseItchProjectUrl(url)!;
+  const metadata: ItchMetadata = {
+    project_url: canonical,
+    title,
+    summary: fixtureSummary,
+    studio: "Fixture studio",
+    cover_url: fixtureCover,
+    platforms: ["Windows"],
+    classification: "game",
+    edition: null,
+    discovery: "verified",
+    listing_evidence_url: evidence,
+    captured_at: new Date().toISOString(),
+    ...patch,
+  };
+  return prepareItchPreview(
+    participants.get(token)!,
+    canonical,
+    async () => metadata,
+  );
+}
+
+async function submit(
+  token: string,
+  url: string,
   title: string,
   suggestedGameSlug?: string,
+  patch?: Partial<ItchMetadata>,
 ) {
+  const draft = await preview(token, url, title, patch);
   return request(submissionsPath, "POST", token, {
-    project_url: projectUrl,
-    title,
+    preview_id: draft.preview_id,
+    edition: url === cecilia || url === outcity ? "demo" : "full",
     suggested_game_slug: suggestedGameSlug,
   });
 }
@@ -66,9 +105,12 @@ function approve(title: string, edition: "demo" | "full" = "full") {
     decision: "approve",
     title,
     edition,
-    classification: "game",
-    visibility: "listed",
-    listing_evidence_url: `https://itch.io/search?q=${encodeURIComponent(title)}`,
+    description: fixtureSummary,
+    cover_url: fixtureCover,
+    description_origin: "source",
+    reuse_basis: "license",
+    rights_note:
+      "Synthetic test-only artwork and text, provided for automated testing.",
   };
 }
 
@@ -78,6 +120,7 @@ describe("Private itch.io submission and catalog review", () => {
     for (const token of [undefined, unactivated.token]) {
       for (const [path, method, feature] of [
         [submissionsPath, "GET", "import:itch_game"],
+        [submissionsPath + "/preview", "POST", "import:itch_game"],
         [submissionsPath, "POST", "import:itch_game"],
         [queuePath, "GET", "review:itch_submission:any"],
         [
@@ -98,7 +141,7 @@ describe("Private itch.io submission and catalog review", () => {
     }
   });
 
-  test("the submitter supplies a public project URL and title and cannot attest eligibility or publish", async () => {
+  test("confirmation requires a server preview and cannot attest eligibility or publish", async () => {
     const user = await createParticipant("activated");
     for (const payload of [
       {},
@@ -123,6 +166,74 @@ describe("Private itch.io submission and catalog review", () => {
     }
     const mine = await request(submissionsPath, "GET", user.token);
     expect(await mine.json()).toEqual({ submissions: [] });
+  });
+
+  test("a preview belongs to its account, expires, and cannot be replaced with client-supplied metadata", async () => {
+    const owner = await createParticipant("activated");
+    const other = await createParticipant("activated");
+    const url = "https://fixture.itch.io/account-bound";
+    const draft = await preview(owner.token, url, "Account bound");
+    const confirmation = { preview_id: draft.preview_id, edition: "demo" };
+    expect(
+      (await request(submissionsPath, "POST", other.token, confirmation))
+        .status,
+    ).toBe(404);
+    expect(
+      (
+        await request(submissionsPath, "POST", owner.token, {
+          ...confirmation,
+          title: "Injected title",
+        })
+      ).status,
+    ).toBe(400);
+    await prisma.itchProjectPreview.update({
+      where: { id: draft.preview_id },
+      data: { expires_at: new Date(0) },
+    });
+    const expired = await request(
+      submissionsPath,
+      "POST",
+      owner.token,
+      confirmation,
+    );
+    expect(expired.ok).toBe(false);
+    expect(
+      await prisma.itchSubmission.count({ where: { project_url: url } }),
+    ).toBe(0);
+  });
+
+  test("title, cover and summary are already on the private review, and publication requires a rights decision", async () => {
+    const actor = await createParticipant("activated");
+    const reviewer = await createParticipant("admin");
+    const url = "https://fixture.itch.io/handmade-airplanes";
+    const title = "Handmade Airplanes";
+    expect((await submit(actor.token, url, title)).status).toBe(201);
+    const [item] = await queueFor(reviewer.token, url);
+    expect(item).toMatchObject({
+      title,
+      metadata: {
+        summary: fixtureSummary,
+        cover_url: fixtureCover,
+        studio: "Fixture studio",
+        platforms: ["Windows"],
+      },
+      edition: "full",
+    });
+    const path = `${queuePath}/${item.id}`;
+    for (const decision of [
+      { ...approve(title), reuse_basis: undefined },
+      { ...approve(title), reuse_basis: "public_page" },
+      { ...approve(title), cover_url: "https://example.test/cover.png" },
+      { ...approve(title), description: "" },
+    ]) {
+      expect(
+        (await request(path, "PATCH", reviewer.token, decision)).status,
+      ).toBe(400);
+    }
+    expect(await prisma.game.count({ where: { itch_project_url: url } })).toBe(
+      0,
+    );
+    expect(await queueFor(reviewer.token, url)).toEqual([item]);
   });
 
   test("equivalent concurrent submissions retain private receipts and queue only one review; approving a demo publishes once", async () => {
@@ -172,7 +283,7 @@ describe("Private itch.io submission and catalog review", () => {
       expect(await mine.json()).toEqual({ submissions: [receipt] });
     }
     const pending = await queueFor(moderator.token, cecilia);
-    expect(pending).toEqual([
+    expect(pending).toMatchObject([
       {
         id: expect.any(String),
         project_url: cecilia,
@@ -225,9 +336,8 @@ describe("Private itch.io submission and catalog review", () => {
       admin_user_id: moderator.id,
       metadata: {
         project_url: cecilia,
-        listing_evidence_url: "https://itch.io/search?q=Cecilia",
+        listing_evidence_url: evidence,
         classification: "game",
-        visibility: "listed",
         edition: "demo",
       },
     });
@@ -275,47 +385,52 @@ describe("Private itch.io submission and catalog review", () => {
     expect(await prisma.game.count({ where: { title: "Cecilia" } })).toBe(1);
   });
 
-  test("Kenney Game Assets stays outside the game catalog after the reviewer identifies the asset bundle", async () => {
+  test("a positive non-game classification blocks Kenney Game Assets before it enters the queue", async () => {
     const submitter = await createParticipant("activated");
     const moderator = await createParticipant("admin");
     const projectUrl = "https://kenney.itch.io/kenney-game-assets";
     const title = "Kenney Game Assets All-in-1";
-    const response = await submit(submitter.token, projectUrl, title);
-    expect(response.status).toBe(201);
-    const [pending] = await queueFor(moderator.token, projectUrl);
-    const path = `${queuePath}/${pending.id}`;
-    const attempt = await request(path, "PATCH", moderator.token, {
-      ...approve(title),
-      classification: "assets",
+    const response = await submit(
+      submitter.token,
+      projectUrl,
+      title,
+      undefined,
+      {
+        classification: "other",
+        discovery: "unverified",
+        listing_evidence_url: null,
+      },
+    );
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({
+      name: "ValidationError",
+      status_code: 400,
+      message: "This itch.io project is not a game.",
     });
-    expect(attempt.status).toBe(400);
-    const reason = "The author lists the project under Assets.";
-    const rejected = await request(path, "PATCH", moderator.token, {
-      decision: "reject",
-      reason,
-    });
-    expect(rejected.status).toBe(200);
     expect(await queueFor(moderator.token, projectUrl)).toEqual([]);
     expect(
       await prisma.game.count({ where: { itch_project_url: projectUrl } }),
     ).toBe(0);
-    const audit = await prisma.adminActionLog.findFirstOrThrow({
-      where: { target_id: pending.id, action: "itch_submission:reject" },
-    });
-    expect(audit).toMatchObject({ reason, admin_user_id: moderator.id });
   });
 
   test("review requires listing evidence, game classification and a known edition; rejection keeps records private", async () => {
     const submitter = await createParticipant("activated");
     const moderator = await createParticipant("admin");
     const url = "https://example-studio.itch.io/unlisted";
-    const created = await submit(submitter.token, url, "Unlisted fixture");
+    const created = await submit(
+      submitter.token,
+      url,
+      "Unlisted fixture",
+      undefined,
+      { discovery: "unverified", listing_evidence_url: null },
+    );
     expect(created.status).toBe(201);
     const receipt = await created.json();
     const [pending] = await queueFor(moderator.token, url);
     const path = `${queuePath}/${pending.id}`;
     const review = approve("Unlisted fixture");
     for (const payload of [
+      review,
       { ...review, visibility: "unlisted" },
       { ...review, visibility: "restricted" },
       { ...review, visibility: "unknown" },
@@ -502,6 +617,82 @@ describe("Private itch.io submission and catalog review", () => {
     expect(publicPage.status).toBe(404);
   });
 
+  test("reviewing an incomplete linked entry fills its gaps in place and preserves its English title, translation, edition and other store data", async () => {
+    const actor = await createParticipant("activated");
+    const reviewer = await createParticipant("admin");
+    const url = "https://angus-studio.itch.io/flappy-paper";
+    const game = await createUnclaimedGame("Existing editorial title");
+    await prisma.game.update({
+      where: { id: game.id },
+      data: {
+        itch_project_url: url,
+        itch_edition: "full",
+        itch_catalog_only: true,
+        description: "",
+        developer_name: "",
+        social_links: { website: "https://example.test/kept" },
+        media: { screenshots: ["retained.png"] },
+        localizations: {
+          create: {
+            locale: "pt-BR",
+            source: "STEAM",
+            title: "Título existente",
+            description: "Resumo editorial",
+            detailed_description: "Texto detalhado",
+          },
+        },
+      },
+    });
+    await prisma.itchSubmission.create({
+      data: { project_url: url, status: "APPROVED", game_id: game.id },
+    });
+    expect((await submit(actor.token, url, "Flappy Paper")).status).toBe(201);
+    const [item] = await queueFor(reviewer.token, url);
+    expect(item).toMatchObject({
+      linked_game_slug: game.slug,
+      metadata: { title: "Flappy Paper" },
+    });
+    expect(
+      (await prisma.game.findUniqueOrThrow({ where: { id: game.id } }))
+        .description,
+    ).toBe("");
+    const result = await request(
+      `${queuePath}/${item.id}`,
+      "PATCH",
+      reviewer.token,
+      { ...approve("Flappy Paper"), target_game_slug: game.slug },
+    );
+    expect(result.status).toBe(200);
+    expect(await result.json()).toMatchObject({
+      game_slug: game.slug,
+      status: "APPROVED",
+    });
+    expect(await prisma.game.count({ where: { itch_project_url: url } })).toBe(
+      1,
+    );
+    const stored = await prisma.game.findUniqueOrThrow({
+      where: { id: game.id },
+      include: { localizations: true },
+    });
+    expect(stored).toMatchObject({
+      title: game.title,
+      description: fixtureSummary,
+      developer_name: "Fixture studio",
+      itch_edition: "full",
+      media: { screenshots: ["retained.png"], banner: fixtureCover },
+      social_links: { website: "https://example.test/kept" },
+    });
+    expect(
+      stored.localizations.find((row) => row.locale === "pt-BR"),
+    ).toMatchObject({
+      source: "STEAM",
+      title: "Título existente",
+      description: "Resumo editorial",
+    });
+    expect((await submit(actor.token, url, "Flappy Paper")).status).toBe(200);
+    expect(await queueFor(reviewer.token, url)).toEqual([]);
+  });
+
   test("two simultaneous reviews cannot overwrite a game's existing itch.io edition or partly approve the losing review", async () => {
     const user = await createParticipant("activated");
     const moderator = await createParticipant("admin");
@@ -565,11 +756,14 @@ describe("Private itch.io submission and catalog review", () => {
         },
       ],
     });
-    expect((await submit(user.token, url, "Quota fixture")).status).toBe(201);
-    const atLimit = await Promise.all([
-      submit(user.token, url, "Quota fixture"),
-      submit(user.token, url, "Quota fixture"),
-    ]);
+    const draft = await preview(user.token, url, "Quota fixture");
+    const confirm = () =>
+      request(submissionsPath, "POST", user.token, {
+        preview_id: draft.preview_id,
+        edition: "full",
+      });
+    expect((await confirm()).status).toBe(201);
+    const atLimit = await Promise.all([confirm(), confirm()]);
     expect(atLimit.map((response) => response.status).sort()).toEqual([
       200, 429,
     ]);
@@ -585,10 +779,7 @@ describe("Private itch.io submission and catalog review", () => {
       where: { id: user.id },
       data: { import_rate_limit_enabled: false },
     });
-    const exempt = await Promise.all([
-      submit(user.token, url, "Quota fixture"),
-      submit(user.token, url, "Quota fixture"),
-    ]);
+    const exempt = await Promise.all([confirm(), confirm()]);
     expect(exempt.map((response) => response.status)).toEqual([200, 200]);
     expect(
       await prisma.itchImportAttempt.count({ where: { user_id: user.id } }),

@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { useRouter } from "next/router";
 import Link from "next/link";
 import {
@@ -8,7 +9,7 @@ import {
   Heart,
   BadgeCheck,
 } from "lucide-react";
-import { IconBrandX, IconBrandSteam } from "@tabler/icons-react";
+import { IconBrandItch, IconBrandX, IconBrandSteam } from "@tabler/icons-react";
 
 import { DiscountBadge } from "components/store/DiscountBadge";
 import { GameFeatures } from "components/store/GameFeatures";
@@ -26,6 +27,7 @@ import { useI18n } from "lib/i18n";
 import { NintendoRefreshButton } from "components/store/NintendoRefreshButton";
 import { ExternalGameRefreshButton } from "components/store/ExternalGameRefreshButton";
 import { extractSteamAppId } from "lib/steam";
+import { parseItchProjectUrl } from "lib/itch";
 import { trackExternalStore } from "lib/product-events-client";
 import type { AffiliateLink } from "contracts/outlet-affiliates";
 import { AffiliatePurchaseOptions } from "components/store/OutletAffiliateLinks";
@@ -61,6 +63,7 @@ export function PurchaseCard({
 }) {
   const router = useRouter();
   const { locale, t } = useI18n();
+  const itchProjectUrl = parseItchProjectUrl(game.itch_project_url ?? "");
   const isPlatformPurchase = game.purchase_mode === "PLATFORM";
   const free = isCatalogFree(game);
   const offer = catalogOffer(game);
@@ -206,48 +209,38 @@ export function PurchaseCard({
         )}
 
         {!isPreview && externalUrl && (
-          <a
+          <OfficialStoreLink
             href={externalUrl}
-            onClick={() => trackOfficial(externalProvider, "purchase_card")}
-            onAuxClick={(event) => {
-              if (event.button === 1)
-                trackOfficial(externalProvider, "purchase_card");
-            }}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="group flex w-full items-center justify-center gap-3 rounded-lg border border-white/10 bg-white/[0.035] px-5 py-3 text-xs font-bold uppercase tracking-[0.08em] text-white/75 transition-colors hover:border-white/20 hover:bg-white/[0.07] hover:text-white"
-          >
-            {isNintendo || isPlayStation ? (
-              <Gamepad2 size={24} />
-            ) : (
-              <IconBrandSteam size={24} className="text-white/65" />
-            )}
-            <span>
-              {t(
-                isNintendo
-                  ? "View on Nintendo eShop"
-                  : isPlayStation
-                    ? "View on PlayStation Store"
-                    : "View on Steam",
-              )}
-            </span>
-            <ExternalLink
-              size={16}
-              className="opacity-60 transition-opacity group-hover:opacity-100"
-            />
-          </a>
-        )}
-
-        {!isPreview && game.itch_project_url && game.itch_edition && (
-          <SocialLink
-            icon={Gamepad2}
-            href={game.itch_project_url}
+            onVisit={() => trackOfficial(externalProvider, "purchase_card")}
+            icon={
+              isNintendo || isPlayStation ? (
+                <Gamepad2 size={24} />
+              ) : (
+                <IconBrandSteam size={24} className="text-white/65" />
+              )
+            }
             label={t(
-              game.itch_edition === "demo"
-                ? "View demo on itch.io"
-                : "View full game on itch.io",
+              isNintendo
+                ? "View on Nintendo eShop"
+                : isPlayStation
+                  ? "View on PlayStation Store"
+                  : "View on Steam",
             )}
           />
+        )}
+
+        {!isPreview && itchProjectUrl && game.itch_edition && (
+          <div className="space-y-2">
+            <OfficialStoreLink
+              href={itchProjectUrl}
+              icon={<IconBrandItch size={24} aria-hidden="true" />}
+              label={t("View game on itch.io")}
+            />
+            <p className="text-xs text-white/65">
+              {t("Edition on itch.io")} ·{" "}
+              {t(game.itch_edition === "demo" ? "Demo" : "Full game")}
+            </p>
+          </div>
         )}
 
         {storeSlug && storeName && (
@@ -435,5 +428,38 @@ export function PurchaseCard({
         )}
       </div>
     </div>
+  );
+}
+
+function OfficialStoreLink({
+  href,
+  icon,
+  label,
+  onVisit,
+}: {
+  href: string;
+  icon: ReactNode;
+  label: string;
+  onVisit?: () => void;
+}) {
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      onClick={onVisit}
+      onAuxClick={(event) => {
+        if (event.button === 1) onVisit?.();
+      }}
+      className="group flex w-full items-center justify-center gap-3 rounded-lg border border-white/10 bg-white/[0.035] px-5 py-3 text-xs font-bold uppercase tracking-[0.08em] text-white/75 transition-colors hover:border-white/20 hover:bg-white/[0.07] hover:text-white"
+    >
+      {icon}
+      <span>{label}</span>
+      <ExternalLink
+        aria-hidden="true"
+        size={16}
+        className="opacity-60 transition-opacity group-hover:opacity-100"
+      />
+    </a>
   );
 }

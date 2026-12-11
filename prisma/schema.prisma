@@ -240,10 +240,15 @@ model ItchSubmission {
   project_url String               @unique @db.VarChar(512)
   status      ItchSubmissionStatus @default(PENDING)
   game_id     String? // Logical reference to the approved Game.
+  metadata    Json? // Private snapshot from the server-side source adapter.
+  metadata_refresh_id String? // Fences concurrent collection and suspends publication until verified.
+  proposed_edition ItchEdition?
+  enrichment_status ItchSubmissionStatus? // Separate from the original decision on the catalog link.
   created_at  DateTime             @default(now())
   updated_at  DateTime             @updatedAt
 
   @@index([status, created_at])
+  @@index([enrichment_status, created_at])
   @@map("itch_submissions")
 }
 
@@ -254,12 +259,27 @@ model ItchSubmissionReceipt {
   user_id             String
   suggested_title     String       @db.VarChar(255)
   suggested_game_slug String?      @db.VarChar(255)
-  // Append-only. Resubmitting returns the original receipt.
+  enrichment Boolean @default(false)
+  // Append-only. Each account gets one receipt per case and purpose.
   created_at          DateTime     @default(now())
 
-  @@unique([submission_id, user_id])
+  @@unique([submission_id, user_id, enrichment])
   @@index([user_id, created_at])
   @@map("itch_submission_receipts")
+}
+
+// Private, short-lived previews are bound to the account that fetched the project.
+model ItchProjectPreview {
+  id           String   @id @default(uuid())
+  user_id      String
+  project_url  String   @db.VarChar(512)
+  metadata     Json
+  expires_at   DateTime
+  confirmed_at DateTime?
+  created_at   DateTime @default(now())
+
+  @@index([expires_at])
+  @@map("itch_project_previews")
 }
 
 model ItchImportAttempt {
