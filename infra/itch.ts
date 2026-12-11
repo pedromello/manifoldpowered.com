@@ -63,6 +63,12 @@ async function getHtml(
       noIndex.test(response.headers.get("x-robots-tag") ?? "")
     )
       throw unavailable();
+    if (response.status === 429)
+      throw new ServiceError({
+        message:
+          "itch.io is temporarily limiting requests. Please try again later.",
+        action: "Wait before requesting another preview.",
+      });
     if (
       !reader ||
       response.status !== 200 ||

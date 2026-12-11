@@ -143,6 +143,13 @@ function ReviewForm({
 
   return (
     <div className="space-y-3">
+      {item.is_refresh && (
+        <p className="font-bold text-violet-200">
+          {t("Catalog update · {slug}", {
+            slug: item.linked_game_slug ?? item.title,
+          })}
+        </p>
+      )}
       {parseItchProjectUrl(item.project_url) === item.project_url && (
         <a
           href={item.project_url}
@@ -353,7 +360,7 @@ function ReviewForm({
             disabled={blocked || !coverLoaded}
             className={button + " bg-violet-500"}
           >
-            {t("Approve game")}
+            {item.is_refresh ? t("Approve update") : t("Approve game")}
           </button>
         </fieldset>
       </form>

@@ -14,6 +14,7 @@ export const pendingCatalogGameSchema = pendingItem.extend({
 
 export const pendingItchGameSchema = pendingItem.extend({
   kind: z.literal("itch"),
+  is_refresh: z.literal(true).optional(),
   project_url: z.string(),
 });
 

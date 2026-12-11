@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 import { useRouter } from "next/router";
 import Link from "next/link";
+import useSWR from "swr";
+import { fetchJson } from "lib/api-client";
 import {
   Gamepad2,
   Globe,
@@ -31,6 +33,31 @@ import { parseItchProjectUrl } from "lib/itch";
 import { trackExternalStore } from "lib/product-events-client";
 import type { AffiliateLink } from "contracts/outlet-affiliates";
 import { AffiliatePurchaseOptions } from "components/store/OutletAffiliateLinks";
+
+function ItchRefreshButton({
+  game,
+  url,
+}: {
+  game: GameDetailApi;
+  url: string;
+}) {
+  const { t } = useI18n();
+  const { data } = useSWR<{ features: string[] }>("/api/v1/user", fetchJson, {
+    shouldRetryOnError: false,
+  });
+  if (!data?.features?.includes("import:itch_game")) return null;
+  return (
+    <Link
+      className="inline-flex py-2 text-sm font-semibold text-violet-300 underline"
+      href={{
+        pathname: "/games/itch-import",
+        query: { refresh: game.id, url, edition: game.itch_edition },
+      }}
+    >
+      {t("Update from itch.io")}
+    </Link>
+  );
+}
 
 export function PurchaseCard({
   game,
@@ -240,6 +267,9 @@ export function PurchaseCard({
               {t("Edition on itch.io")} ·{" "}
               {t(game.itch_edition === "demo" ? "Demo" : "Full game")}
             </p>
+            {game.itch_refreshable && (
+              <ItchRefreshButton game={game} url={itchProjectUrl} />
+            )}
           </div>
         )}
 

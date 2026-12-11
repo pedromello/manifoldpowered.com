@@ -237,7 +237,8 @@ enum ItchSubmissionStatus {
 // A single, private moderation case for a canonical project URL.
 model ItchSubmission {
   id          String               @id @default(uuid())
-  project_url String               @unique @db.VarChar(512)
+  project_url String @db.VarChar(512) // Partial unique indexes for original imports and pending updates.
+  refresh_game_id String? // Bound to the existing catalog-only project, never a suggested link.
   status      ItchSubmissionStatus @default(PENDING)
   game_id     String? // Logical reference to the approved Game.
   metadata    Json? // Private snapshot from the server-side source adapter.
