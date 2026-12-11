@@ -1,15 +1,24 @@
 import Link from "next/link";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useRouter } from "next/router";
+import { ArrowLeft } from "lucide-react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactElement,
+} from "react";
 import useSWR from "swr";
 import { Pagination } from "components/Pagination";
+import { ItchReceiptPanel } from "components/store/ItchReceiptPanel";
 import { ItchMetadataPreview } from "components/store/ItchMetadataPreview";
 import { ExternalImportReferenceForm } from "components/store/ExternalImportReferenceForm";
 import { parseItchProjectUrl } from "lib/itch";
 import { ExternalImportLayout } from "components/store/ExternalImportLayout";
+import { StoreHomeLayout } from "components/store/StoreHomeLayout";
 import { fetchJson } from "lib/api-client";
 import { useI18n } from "lib/i18n";
 import {
-  itchSubmissionInputSchema,
   itchReceiptSchema,
   itchPreviewResultSchema,
   type ItchPreviewResult,
@@ -24,28 +33,208 @@ const buttonClass =
 
 export default function ItchImportPage() {
   const { t } = useI18n();
+  const router = useRouter();
+  const viewingReceipt = router.query.receipt !== undefined;
   return (
     <ExternalImportLayout
       permission="import:itch_game"
       title={t("Import from itch.io")}
       heading={t("Import from itch.io")}
-      description={t(
-        "Paste the itch.io project link to preview its details and select the edition for the catalog.",
-      )}
+      navigation={
+        !viewingReceipt && (
+          <Link
+            href="/store"
+            className="mb-4 inline-flex items-center gap-2 text-sm font-semibold text-violet-300 hover:text-violet-200"
+          >
+            <ArrowLeft size={16} aria-hidden="true" />
+            {t("Back to Manifold")}
+          </Link>
+        )
+      }
+      description={
+        viewingReceipt
+          ? undefined
+          : t(
+              "Paste the itch.io project link to preview its details and select the edition for the catalog.",
+            )
+      }
     >
-      {(userId) => <ItchSubmissionForm key={userId} userId={userId} />}
+      {(userId) => <ItchSubmissions key={userId} userId={userId} />}
     </ExternalImportLayout>
   );
 }
 
-function ItchSubmissionForm({ userId }: { userId: string }) {
+ItchImportPage.getLayout = function getLayout(page: ReactElement) {
+  return <StoreHomeLayout>{page}</StoreHomeLayout>;
+};
+
+type ReceiptPage = { submissions: ItchReceipt[]; next_page?: number };
+type Confirmation = { receipt: ItchReceipt; created: boolean };
+
+function ItchSubmissions({ userId }: { userId: string }) {
+  const { t } = useI18n();
+  const router = useRouter();
+  const [page, setPage] = useState(1);
+  const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
+  const query = router.query.receipt;
+  const parsedId = itchReceiptSchema.shape.id.safeParse(query);
+  const selectedId = parsedId.success ? parsedId.data : null;
+  const history = useSWR<ReceiptPage>(
+    [`${endpoint}?page=${page}`, userId],
+    ([path]: [string, string]) => fetchJson(path),
+  );
+  const selected = useSWR<ReceiptPage>(
+    selectedId ? [`${endpoint}?receipt_id=${selectedId}`, userId] : null,
+    ([path]: [string, string]) => fetchJson(path),
+    { shouldRetryOnError: false },
+  );
+  const immediate =
+    confirmation?.receipt.id === selectedId ? confirmation : null;
+  const receipt = selected.data
+    ? selected.data.submissions.find((entry) => entry.id === selectedId)
+    : immediate?.receipt;
+  const refreshHistory = history.mutate;
+  useEffect(() => {
+    if (confirmation && page === 1) void refreshHistory();
+  }, [confirmation, page, refreshHistory]);
+
+  async function onConfirmed(result: Confirmation) {
+    setConfirmation(result);
+    setPage(1);
+    await router.replace(
+      { pathname: router.pathname, query: { receipt: result.receipt.id } },
+      undefined,
+      { shallow: true, scroll: false },
+    );
+  }
+
+  const statusLabels = {
+    PENDING: t("Pending"),
+    APPROVED: t("Approved"),
+    REJECTED: t("Rejected"),
+  };
+
+  return (
+    <div className="space-y-6">
+      {query !== undefined ? (
+        <>
+          {selected.error ||
+          !selectedId ||
+          (!selected.isLoading && !receipt) ? (
+            <div role="alert" className="space-y-2">
+              <p>
+                {selected.error
+                  ? t("Could not load this receipt.")
+                  : t("This receipt is unavailable.")}
+              </p>
+              {selected.error && (
+                <button
+                  type="button"
+                  className="font-bold text-violet-200 underline"
+                  onClick={() => void selected.mutate()}
+                >
+                  {t("Try again")}
+                </button>
+              )}
+            </div>
+          ) : receipt ? (
+            <ItchReceiptPanel
+              receipt={receipt}
+              created={immediate?.created}
+              statusLabel={statusLabels[receipt.status]}
+            />
+          ) : (
+            <p role="status">{t("Loading...")}</p>
+          )}
+          <div className="flex flex-wrap gap-3">
+            <Link href="/store" className={buttonClass}>
+              {t("Home")}
+            </Link>
+            <Link
+              href={router.pathname}
+              shallow
+              scroll={false}
+              onClick={() => setConfirmation(null)}
+              className="rounded-xl border border-white/20 px-4 py-3 font-bold text-violet-200"
+            >
+              {t("Import another")}
+            </Link>
+          </div>
+        </>
+      ) : (
+        <ProjectImportForm onConfirmed={onConfirmed} />
+      )}
+      <section
+        aria-labelledby="itch-history"
+        className="space-y-3 border-t border-white/15 pt-5"
+      >
+        <h2 id="itch-history" className="text-xl font-bold">
+          {t("Your submissions")}
+        </h2>
+        {history.isLoading ? (
+          <p>{t("Loading...")}</p>
+        ) : history.error ? (
+          <p role="alert">{t("Could not load your submissions.")}</p>
+        ) : !history.data?.submissions.length ? (
+          <p>{t("No submissions yet.")}</p>
+        ) : (
+          <ul className="divide-y divide-white/15">
+            {history.data.submissions.map((entry) => (
+              <li
+                key={entry.id}
+                className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 py-2 text-sm"
+              >
+                <Link
+                  href={{
+                    pathname: router.pathname,
+                    query: { receipt: entry.id },
+                  }}
+                  shallow
+                  scroll={false}
+                  onClick={() => setConfirmation(null)}
+                  className="break-words font-semibold text-violet-200 underline"
+                >
+                  {entry.title}
+                </Link>
+                <span className="text-white/75">
+                  {entry.kind === "enrichment"
+                    ? t("Catalog update · {status}", {
+                        status: statusLabels[entry.status],
+                      })
+                    : statusLabels[entry.status]}
+                </span>
+                {entry.status === "APPROVED" && entry.game_slug && (
+                  <Link
+                    href={`/item/${encodeURIComponent(entry.game_slug)}`}
+                    className="text-violet-200 underline"
+                  >
+                    {t("View catalog entry")}
+                  </Link>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+        <Pagination
+          page={page}
+          nextPage={history.data?.next_page}
+          onPageChange={setPage}
+        />
+      </section>
+    </div>
+  );
+}
+
+function ProjectImportForm({
+  onConfirmed,
+}: {
+  onConfirmed: (result: Confirmation) => Promise<void>;
+}) {
   const { t, translateError } = useI18n();
   const [url, setUrl] = useState("");
   const [edition, setEdition] = useState<"demo" | "full" | "">("");
   const request = useRef<AbortController | null>(null);
   useEffect(() => () => request.current?.abort(), []);
-  const [target, setTarget] = useState("");
-  const [page, setPage] = useState(1);
   const [preview, setPreview] = useState<ItchPreviewResult | null>(null);
   const previewHeading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
@@ -53,32 +242,10 @@ function ItchSubmissionForm({ userId }: { userId: string }) {
   }, [preview]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<{
-    receipt: ItchReceipt;
-    created: boolean;
-  } | null>(null);
-  const {
-    data,
-    error: historyError,
-    isLoading,
-    mutate,
-  } = useSWR<{ submissions: ItchReceipt[]; next_page?: number }>(
-    [`${endpoint}?page=${page}`, userId],
-    ([url]: [string, string]) => fetchJson(url),
-  );
-  useEffect(() => {
-    if (notice && page === 1) void mutate();
-  }, [notice, page, mutate]);
-  const statuses = {
-    PENDING: t("Pending"),
-    APPROVED: t("Approved"),
-    REJECTED: t("Rejected"),
-  };
 
   async function showPreview(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
-    setNotice(null);
     const canonical = parseItchProjectUrl(url);
     if (!canonical) {
       setError(
@@ -135,99 +302,41 @@ function ItchSubmissionForm({ userId }: { userId: string }) {
       preview.metadata.classification === "other"
     )
       return;
-    const result = itchSubmissionInputSchema.safeParse({
-      preview_id: preview.preview_id,
-      edition,
-      ...(target.trim() && { suggested_game_slug: target.trim() }),
-    });
-    if (!result.success) {
-      setError(t("Enter the existing game's slug from its Manifold URL."));
-      return;
-    }
+    const controller = new AbortController();
+    request.current = controller;
     setBusy(true);
     setError(null);
     try {
       const response = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(result.data),
+        body: JSON.stringify({ preview_id: preview.preview_id, edition }),
+        signal: controller.signal,
       });
       if (!response.ok) {
-        const body = await response.json().catch(() => null);
-        setError(
-          translateError(
-            body?.message,
-            "Could not submit this project for review.",
-          ),
-        );
+        const failure = await response.json().catch(() => null);
+        if (!controller.signal.aborted)
+          setError(
+            translateError(
+              failure?.message,
+              "Could not submit this project for review.",
+            ),
+          );
         return;
       }
       const receipt = itchReceiptSchema.parse(await response.json());
-      setPage(1);
-      setNotice({ receipt, created: response.status === 201 });
-      setPreview(null);
-      setEdition("");
-      setUrl("");
-      setTarget("");
+      if (!controller.signal.aborted)
+        await onConfirmed({ receipt, created: response.status === 201 });
     } catch {
-      setError(t("Could not submit this project for review."));
+      if (!controller.signal.aborted)
+        setError(t("Could not submit this project for review."));
     } finally {
-      setBusy(false);
+      if (!controller.signal.aborted) setBusy(false);
+      if (request.current === controller) request.current = null;
     }
   }
-
-  function receiptMessage(receipt: ItchReceipt, created: boolean) {
-    if (receipt.kind === "enrichment") {
-      if (receipt.status === "PENDING") {
-        return created
-          ? t(
-              "The game already has a public catalog entry. Your proposed changes are awaiting moderation.",
-            )
-          : t(
-              "An update for this catalog entry is already awaiting moderation.",
-            );
-      }
-      return receipt.status === "APPROVED"
-        ? t("Moderation approved the update to this catalog entry.")
-        : t("Moderation declined the proposed catalog changes.");
-    }
-    if (created)
-      return t(
-        "Game imported successfully. It is not public yet. Once moderation approves it, it will appear in the catalog.",
-      );
-    if (receipt.status === "PENDING")
-      return t(
-        "This game has already been imported and is awaiting moderation review.",
-      );
-    if (receipt.status === "REJECTED")
-      return t("Moderation declined this submission.");
-    return receipt.game_slug
-      ? t("This project is already linked in the catalog.")
-      : t(
-          "This project was approved. The catalog entry is currently unavailable.",
-        );
-  }
-
   return (
     <div className="space-y-6">
-      {notice && (
-        <div
-          role="status"
-          className="space-y-2 rounded-xl border border-violet-300/30 bg-violet-500/10 p-4"
-        >
-          <p>{receiptMessage(notice.receipt, notice.created)}</p>
-          {(notice.receipt.status === "APPROVED" ||
-            notice.receipt.kind === "enrichment") &&
-            notice.receipt.game_slug && (
-              <Link
-                className="font-bold text-violet-200 underline"
-                href={`/item/${encodeURIComponent(notice.receipt.game_slug)}`}
-              >
-                {t("View catalog entry")}
-              </Link>
-            )}
-        </div>
-      )}
       {preview ? (
         <section aria-labelledby="itch-preview" className="space-y-4">
           <h2
@@ -263,20 +372,6 @@ function ItchSubmissionForm({ userId }: { userId: string }) {
               <option value="full">{t("Full game")}</option>
             </select>
           </label>
-          <details>
-            <summary className="cursor-pointer text-sm text-violet-200">
-              {t("Suggest a match in the Manifold catalog")}
-            </summary>
-            <label className="mt-2 block text-sm font-bold">
-              {t("Existing Manifold game slug (optional)")}
-              <input
-                maxLength={255}
-                className={inputClass}
-                value={target}
-                onChange={(event) => setTarget(event.target.value)}
-              />
-            </label>
-          </details>
           <div className="flex flex-wrap gap-3">
             <button
               type="button"
@@ -314,7 +409,6 @@ function ItchSubmissionForm({ userId }: { userId: string }) {
               setBusy(false);
             }
             setError(null);
-            setTarget("");
             setUrl(value);
           }}
           onSubmit={showPreview}
@@ -328,52 +422,6 @@ function ItchSubmissionForm({ userId }: { userId: string }) {
           {error}
         </p>
       )}
-      <section
-        aria-labelledby="itch-history"
-        className="space-y-3 border-t border-white/15 pt-5"
-      >
-        <h2 id="itch-history" className="text-xl font-bold">
-          {t("Your submissions")}
-        </h2>
-        {isLoading ? (
-          <p>{t("Loading...")}</p>
-        ) : historyError ? (
-          <p role="alert">{t("Could not load your submissions.")}</p>
-        ) : !data?.submissions.length ? (
-          <p>{t("No submissions yet.")}</p>
-        ) : (
-          <ul className="divide-y divide-white/15">
-            {data.submissions.map((receipt) => (
-              <li key={receipt.id} className="space-y-1 py-3 text-sm">
-                <p className="break-words font-bold">{receipt.title}</p>
-                <p className="break-all text-white/65">{receipt.project_url}</p>
-                <p>
-                  {receipt.kind === "enrichment"
-                    ? t("Catalog update · {status}", {
-                        status: statuses[receipt.status],
-                      })
-                    : statuses[receipt.status]}
-                </p>
-                {(receipt.status === "APPROVED" ||
-                  receipt.kind === "enrichment") &&
-                  receipt.game_slug && (
-                    <Link
-                      href={`/item/${encodeURIComponent(receipt.game_slug)}`}
-                      className="text-violet-200 underline"
-                    >
-                      {t("View catalog entry")}
-                    </Link>
-                  )}
-              </li>
-            ))}
-          </ul>
-        )}
-        <Pagination
-          page={page}
-          nextPage={data?.next_page}
-          onPageChange={setPage}
-        />
-      </section>
     </div>
   );
 }

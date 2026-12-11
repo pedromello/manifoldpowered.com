@@ -11,7 +11,6 @@ const queuePath = "/api/v1/backoffice/itch-submissions";
 const cecilia = "https://okendi.itch.io/cecilia";
 const outcity = "https://devtitan.itch.io/outcity";
 const participants = new Map<string, string>();
-const evidence = "https://itch.io/games/tag-adventure";
 const fixtureCover =
   "https://img.itch.zone/aW1nLzEyMzQucG5n/315x250%23c/TEST.png";
 const fixtureSummary =
@@ -49,15 +48,13 @@ function request(
   });
 }
 
-async function preview(
-  token: string,
-  url: string,
+function projectSnapshot(
+  projectUrl: string,
   title: string,
   patch: Partial<ItchMetadata> = {},
-) {
-  const canonical = parseItchProjectUrl(url)!;
-  const metadata: ItchMetadata = {
-    project_url: canonical,
+): ItchMetadata {
+  return {
+    project_url: projectUrl,
     title,
     summary: fixtureSummary,
     studio: "Fixture studio",
@@ -65,15 +62,19 @@ async function preview(
     platforms: ["Windows"],
     classification: "game",
     edition: null,
-    discovery: "verified",
-    listing_evidence_url: evidence,
     captured_at: new Date().toISOString(),
     ...patch,
   };
-  return prepareItchPreview(
-    participants.get(token)!,
-    canonical,
-    async () => metadata,
+}
+
+async function preview(
+  token: string,
+  url: string,
+  title: string,
+  patch: Partial<ItchMetadata> = {},
+) {
+  return prepareItchPreview(participants.get(token)!, url, async (canonical) =>
+    projectSnapshot(canonical, title, patch),
   );
 }
 
@@ -81,14 +82,13 @@ async function submit(
   token: string,
   url: string,
   title: string,
-  suggestedGameSlug?: string,
-  patch?: Partial<ItchMetadata>,
+  patch: Partial<ItchMetadata> = {},
 ) {
   const draft = await preview(token, url, title, patch);
+  const canonical = parseItchProjectUrl(url);
   return request(submissionsPath, "POST", token, {
     preview_id: draft.preview_id,
-    edition: url === cecilia || url === outcity ? "demo" : "full",
-    suggested_game_slug: suggestedGameSlug,
+    edition: canonical === cecilia || canonical === outcity ? "demo" : "full",
   });
 }
 
@@ -225,6 +225,9 @@ describe("Private itch.io submission and catalog review", () => {
       { ...approve(title), reuse_basis: "public_page" },
       { ...approve(title), cover_url: "https://example.test/cover.png" },
       { ...approve(title), description: "" },
+      { ...approve(title), edition: "unknown" },
+      { ...approve(title), edition: undefined },
+      { ...approve(title), description_origin: "editorial" },
     ]) {
       expect(
         (await request(path, "PATCH", reviewer.token, decision)).status,
@@ -254,11 +257,10 @@ describe("Private itch.io submission and catalog review", () => {
     const [first, repeated] = await Promise.all(
       responses.map((response) => response.json()),
     );
-    expect(first).toEqual({
+    expect(first).toMatchObject({
       id: expect.any(String),
       project_url: cecilia,
       title: "My Cecilia suggestion",
-      suggested_game_slug: null,
       status: "PENDING",
       game_slug: null,
     });
@@ -288,7 +290,6 @@ describe("Private itch.io submission and catalog review", () => {
         id: expect.any(String),
         project_url: cecilia,
         title: first.title,
-        suggested_game_slug: null,
       },
     ]);
     const decisionPath = `${queuePath}/${pending[0].id}`;
@@ -315,12 +316,26 @@ describe("Private itch.io submission and catalog review", () => {
       games: [],
       pagination: { total: 0 },
     });
-    const published = await request(
-      decisionPath,
-      "PATCH",
-      moderator.token,
-      approve("Cecilia", "demo"),
+    // A queued capture can age while awaiting a human decision.
+    const capturedAt = "2020-05-01T00:00:00.000Z";
+    await prisma.itchSubmission.update({
+      where: { id: pending[0].id },
+      data: {
+        metadata: { ...pending[0].metadata, captured_at: capturedAt },
+      },
+    });
+    const decisions = await Promise.all(
+      [0, 1].map(() =>
+        request(
+          decisionPath,
+          "PATCH",
+          moderator.token,
+          approve("Cecilia", "demo"),
+        ),
+      ),
     );
+    expect(decisions.map(({ status }) => status).sort()).toEqual([200, 409]);
+    const published = decisions.find(({ status }) => status === 200)!;
     expect(published.status).toBe(200);
     const decision = await published.json();
     expect(decision).toEqual({
@@ -336,11 +351,19 @@ describe("Private itch.io submission and catalog review", () => {
       admin_user_id: moderator.id,
       metadata: {
         project_url: cecilia,
-        listing_evidence_url: evidence,
+        captured_at: capturedAt,
+        reuse_basis: "license",
         classification: "game",
         edition: "demo",
       },
     });
+    expect(audit.metadata).not.toHaveProperty("listing_evidence_url");
+    expect(audit.metadata).not.toHaveProperty("visibility");
+    expect(
+      await prisma.adminActionLog.count({
+        where: { target_id: pending[0].id, action: "itch_submission:approve" },
+      }),
+    ).toBe(1);
     const publicPage = await request(
       `/api/v1/items/games/${decision.game_slug}`,
       "GET",
@@ -382,6 +405,18 @@ describe("Private itch.io submission and catalog review", () => {
         ],
       });
     }
+    const saved = await prisma.game.findUniqueOrThrow({
+      where: { itch_project_url: cecilia },
+      include: { localizations: true },
+    });
+    expect(saved.localizations).toEqual([
+      expect.objectContaining({
+        locale: "pt-BR",
+        source: "FALLBACK",
+        title: "Cecilia",
+        description: fixtureSummary,
+      }),
+    ]);
     expect(await prisma.game.count({ where: { title: "Cecilia" } })).toBe(1);
   });
 
@@ -390,17 +425,9 @@ describe("Private itch.io submission and catalog review", () => {
     const moderator = await createParticipant("admin");
     const projectUrl = "https://kenney.itch.io/kenney-game-assets";
     const title = "Kenney Game Assets All-in-1";
-    const response = await submit(
-      submitter.token,
-      projectUrl,
-      title,
-      undefined,
-      {
-        classification: "other",
-        discovery: "unverified",
-        listing_evidence_url: null,
-      },
-    );
+    const response = await submit(submitter.token, projectUrl, title, {
+      classification: "other",
+    });
     expect(response.status).toBe(400);
     expect(await response.json()).toMatchObject({
       name: "ValidationError",
@@ -413,48 +440,34 @@ describe("Private itch.io submission and catalog review", () => {
     ).toBe(0);
   });
 
-  test("review requires listing evidence, game classification and a known edition; rejection keeps records private", async () => {
-    const submitter = await createParticipant("activated");
-    const moderator = await createParticipant("admin");
-    const url = "https://example-studio.itch.io/unlisted";
-    const created = await submit(
-      submitter.token,
-      url,
-      "Unlisted fixture",
-      undefined,
-      { discovery: "unverified", listing_evidence_url: null },
-    );
-    expect(created.status).toBe(201);
-    const receipt = await created.json();
-    const [pending] = await queueFor(moderator.token, url);
+  test("unknown classification cannot be published, and a rejection keeps the case private", async () => {
+    const actor = await createParticipant("activated");
+    const reviewer = await createParticipant("admin");
+    const url = "https://fixture.itch.io/unknown-project";
+    const title = "Unknown project";
+    const response = await submit(actor.token, url, title, {
+      classification: "unknown",
+    });
+    expect(response.status).toBe(201);
+    const receipt = await response.json();
+    const [pending] = await queueFor(reviewer.token, url);
     const path = `${queuePath}/${pending.id}`;
-    const review = approve("Unlisted fixture");
     for (const payload of [
-      review,
-      { ...review, visibility: "unlisted" },
-      { ...review, visibility: "restricted" },
-      { ...review, visibility: "unknown" },
-      { ...review, classification: "assets" },
-      { ...review, edition: "unknown" },
-      { ...review, listing_evidence_url: undefined },
-      { ...review, listing_evidence_url: url },
-      {
-        ...review,
-        listing_evidence_url: "https://example.org/search?q=unlisted",
-      },
+      approve(title),
+      { ...approve(title), classification: "game" },
       { decision: "reject", reason: " " },
     ]) {
-      const response = await request(path, "PATCH", moderator.token, payload);
-      expect(response.status).toBe(400);
-      expect(await response.json()).toMatchObject({
+      const failed = await request(path, "PATCH", reviewer.token, payload);
+      expect(failed.status).toBe(400);
+      expect(await failed.json()).toMatchObject({
         name: "ValidationError",
         status_code: 400,
       });
     }
-    expect(await queueFor(moderator.token, url)).toEqual([pending]);
-    const rejected = await request(path, "PATCH", moderator.token, {
+    expect(await queueFor(reviewer.token, url)).toEqual([pending]);
+    const rejected = await request(path, "PATCH", reviewer.token, {
       decision: "reject",
-      reason: "Listing could not be verified for this project.",
+      reason: "The source does not identify this as a game.",
     });
     expect(rejected.status).toBe(200);
     expect(await rejected.json()).toEqual({
@@ -462,175 +475,89 @@ describe("Private itch.io submission and catalog review", () => {
       status: "REJECTED",
       game_slug: null,
     });
-    expect(await queueFor(moderator.token, url)).toEqual([]);
-    const mine = await request(submissionsPath, "GET", submitter.token);
-    expect(await mine.json()).toEqual({
+    expect(await queueFor(reviewer.token, url)).toEqual([]);
+    const history = await request(submissionsPath, "GET", actor.token);
+    expect(await history.json()).toEqual({
       submissions: [{ ...receipt, status: "REJECTED" }],
     });
-    expect(
-      await prisma.game.count({ where: { title: "Unlisted fixture" } }),
-    ).toBe(0);
+    expect(await prisma.game.count({ where: { itch_project_url: url } })).toBe(
+      0,
+    );
   });
 
-  test("a moderator explicitly links the Outcity demo to the Steam game and preserves its editorial and store fields", async () => {
-    const user = await createParticipant("activated");
-    const moderator = await createParticipant("admin");
-    const seed = await createUnclaimedGame("Outcity");
-    const steam = "https://store.steampowered.com/app/3638080/Outcity";
-    const portuguese = {
-      title: "Outcity em português",
-      description: "Descrição editorial",
-      detailed_description: "Descrição editorial completa",
-    };
-    const game = await prisma.game.update({
-      where: { id: seed.id },
+  test("Outcity creates a separate itch.io demo even when the catalog has a Steam title match", async () => {
+    const actor = await createParticipant("activated");
+    const reviewer = await createParticipant("admin");
+    const steamGame = await createUnclaimedGame("Outcity");
+    const original = await prisma.game.update({
+      where: { id: steamGame.id },
       data: {
         steam_app_id: "3638080",
-        media: { screenshots: ["editorial-image.png"] },
-        social_links: { steam },
-        localizations: {
-          create: { locale: "pt-BR", source: "STEAM", ...portuguese },
+        social_links: {
+          steam: "https://store.steampowered.com/app/3638080/Outcity",
         },
       },
     });
-    const suggestion = await submit(
-      user.token,
-      outcity,
-      "Outcity demo",
-      game.slug,
-    );
-    expect(suggestion.status).toBe(201);
-    expect(await suggestion.json()).toMatchObject({
-      suggested_game_slug: game.slug,
-      status: "PENDING",
-      game_slug: null,
+    const draft = await preview(actor.token, outcity, original.title);
+    const confirmation = { preview_id: draft.preview_id, edition: "demo" };
+    const rejected = await request(submissionsPath, "POST", actor.token, {
+      ...confirmation,
+      suggested_game_slug: original.slug,
     });
-    const before = await request(`/api/v1/items/games/${game.slug}`, "GET");
-    expect(before.status).toBe(200);
-    const original = await before.json();
-    expect(original.itch_project_url ?? null).toBeNull();
-    const [pending] = await queueFor(moderator.token, outcity);
+    expect(rejected.status).toBe(400);
+    expect(await rejected.json()).toMatchObject({
+      name: "ValidationError",
+      status_code: 400,
+    });
+    expect(await queueFor(reviewer.token, outcity)).toEqual([]);
+    expect(
+      (await request(submissionsPath, "POST", actor.token, confirmation))
+        .status,
+    ).toBe(201);
+    const [pending] = await queueFor(reviewer.token, outcity);
     const path = `${queuePath}/${pending.id}`;
-    const body = {
-      ...approve("Outcity itch.io Demo", "demo"),
-      target_game_slug: game.slug,
-    };
-    const hidden = await createUnclaimedGame("Private link target");
-    await prisma.game.update({
-      where: { id: hidden.id },
-      data: { status: "PRIVATE" },
+    const review = approve(original.title, "demo");
+    const invalid = await request(path, "PATCH", reviewer.token, {
+      ...review,
+      target_game_slug: original.slug,
     });
-    for (const target of [hidden.slug, "no-such-target"]) {
-      const failed = await request(path, "PATCH", moderator.token, {
-        ...body,
-        target_game_slug: target,
-      });
-      expect(failed.status).toBe(404);
-      expect(await failed.json()).toMatchObject({
-        name: "NotFoundError",
-        status_code: 404,
-      });
-    }
-    expect(await queueFor(moderator.token, outcity)).toEqual([pending]);
-    const result = await request(path, "PATCH", moderator.token, body);
-    expect(result.status).toBe(200);
-    expect(await result.json()).toEqual({
-      id: pending.id,
-      status: "APPROVED",
-      game_slug: game.slug,
+    expect(invalid.status).toBe(400);
+    expect(await invalid.json()).toMatchObject({
+      name: "ValidationError",
+      status_code: 400,
     });
-    const after = await request(
-      `/api/v1/items/games/${game.slug}?locale=en`,
-      "GET",
+    expect(await queueFor(reviewer.token, outcity)).toEqual([pending]);
+    expect((await request(path, "PATCH", reviewer.token, review)).status).toBe(
+      200,
     );
-    expect(after.status).toBe(200);
-    expect(await after.json()).toMatchObject({
-      id: game.id,
-      title: game.title,
-      slug: game.slug,
-      description: game.description,
-      steam_app_id: game.steam_app_id,
-      social_links: { steam },
-      media: game.media,
-      price: original.price,
-      base_price: original.base_price,
-      display_price: original.display_price,
-      purchase_mode: original.purchase_mode,
-      external_offer: original.external_offer,
-      claimable: original.claimable,
-      ownership_status: original.ownership_status,
-      itch_project_url: outcity,
-      itch_edition: "demo",
+    const imported = await prisma.game.findUniqueOrThrow({
+      where: { itch_project_url: outcity },
     });
-    const localized = await request(
-      `/api/v1/items/games/${game.slug}?locale=pt-BR`,
-      "GET",
-    );
-    expect(localized.status).toBe(200);
-    expect(await localized.json()).toMatchObject({
-      ...portuguese,
-      id: game.id,
-      itch_project_url: outcity,
+    expect(imported.id).not.toBe(original.id);
+    expect(imported).toMatchObject({
+      title: "Outcity",
       itch_edition: "demo",
+      itch_catalog_only: true,
+      steam_app_id: null,
+      status: "ONLY_DISPLAY",
     });
     expect(
-      await prisma.game.count({ where: { title: "Outcity itch.io Demo" } }),
-    ).toBe(0);
-    const other = await createParticipant("activated");
-    const repeat = await submit(other.token, outcity, "My private suggestion");
-    expect(repeat.status).toBe(200);
-    expect(await repeat.json()).toMatchObject({
-      project_url: outcity,
-      title: "My private suggestion",
-      status: "APPROVED",
-      game_slug: game.slug,
-    });
-    await prisma.game.update({
-      where: { id: game.id },
-      data: { status: "INACTIVE" },
-    });
-    const hiddenRepeat = await submit(
-      other.token,
-      outcity,
-      "My private suggestion",
-    );
-    expect(hiddenRepeat.status).toBe(200);
-    expect(await hiddenRepeat.json()).toMatchObject({
-      title: "My private suggestion",
-      project_url: outcity,
-      status: "APPROVED",
-      game_slug: null,
-    });
-    const history = await request(submissionsPath, "GET", other.token);
-    expect((await history.json()).submissions).toEqual([
-      {
-        id: expect.any(String),
-        title: "My private suggestion",
-        project_url: outcity,
-        suggested_game_slug: null,
-        status: "APPROVED",
-        game_slug: null,
-      },
-    ]);
-    expect(await queueFor(moderator.token, outcity)).toEqual([]);
-    const publicPage = await request(`/api/v1/items/games/${game.slug}`, "GET");
-    expect(publicPage.status).toBe(404);
+      await prisma.game.findUniqueOrThrow({ where: { id: original.id } }),
+    ).toEqual(original);
   });
 
-  test("reviewing an incomplete linked entry fills its gaps in place and preserves its English title, translation, edition and other store data", async () => {
+  test("a repeat of an already published URL gives a private receipt without filling gaps, including after the game becomes hidden", async () => {
     const actor = await createParticipant("activated");
     const reviewer = await createParticipant("admin");
-    const url = "https://angus-studio.itch.io/flappy-paper";
-    const game = await createUnclaimedGame("Existing editorial title");
-    await prisma.game.update({
-      where: { id: game.id },
+    const url = "https://fixture.itch.io/already-imported";
+    const seed = await createUnclaimedGame("Existing editorial title");
+    const original = await prisma.game.update({
+      where: { id: seed.id },
       data: {
         itch_project_url: url,
-        itch_edition: "full",
-        itch_catalog_only: true,
+        itch_edition: "demo",
         description: "",
         developer_name: "",
-        social_links: { website: "https://example.test/kept" },
         media: { screenshots: ["retained.png"] },
         localizations: {
           create: {
@@ -638,105 +565,171 @@ describe("Private itch.io submission and catalog review", () => {
             source: "STEAM",
             title: "Título existente",
             description: "Resumo editorial",
-            detailed_description: "Texto detalhado",
+            detailed_description: "Texto editorial",
           },
         },
       },
+      include: { localizations: true },
     });
-    await prisma.itchSubmission.create({
-      data: { project_url: url, status: "APPROVED", game_id: game.id },
-    });
-    expect((await submit(actor.token, url, "Flappy Paper")).status).toBe(201);
-    const [item] = await queueFor(reviewer.token, url);
-    expect(item).toMatchObject({
-      linked_game_slug: game.slug,
-      metadata: { title: "Flappy Paper" },
-    });
-    expect(
-      (await prisma.game.findUniqueOrThrow({ where: { id: game.id } }))
-        .description,
-    ).toBe("");
-    const result = await request(
-      `${queuePath}/${item.id}`,
-      "PATCH",
-      reviewer.token,
-      { ...approve("Flappy Paper"), target_game_slug: game.slug },
+    const visible = await submit(
+      actor.token,
+      url + "/?utm_source=fixture",
+      "My private suggestion",
     );
-    expect(result.status).toBe(200);
-    expect(await result.json()).toMatchObject({
-      game_slug: game.slug,
+    expect(visible.status).toBe(200);
+    const receipt = await visible.json();
+    expect(receipt).toMatchObject({
+      project_url: url,
+      title: "My private suggestion",
       status: "APPROVED",
+      game_slug: original.slug,
     });
+    expect(receipt).not.toHaveProperty("kind", "enrichment");
+    expect(await queueFor(reviewer.token, url)).toEqual([]);
+    expect(
+      await prisma.game.findUniqueOrThrow({
+        where: { id: seed.id },
+        include: { localizations: true },
+      }),
+    ).toEqual(original);
+    const hidden = await prisma.game.update({
+      where: { id: seed.id },
+      data: { status: "PRIVATE" },
+      include: { localizations: true },
+    });
+    const other = await createParticipant("activated");
+    const repeat = await submit(
+      other.token,
+      url,
+      "Other person's private title",
+    );
+    expect(repeat.status).toBe(200);
+    const own = await repeat.json();
+    expect(own).toMatchObject({
+      project_url: url,
+      title: "Other person's private title",
+      status: "APPROVED",
+      game_slug: null,
+    });
+    expect(JSON.stringify(own)).not.toContain(original.slug);
+    expect(JSON.stringify(own)).not.toContain(original.title);
+    const history = await request(submissionsPath, "GET", actor.token);
+    expect(await history.json()).toEqual({
+      submissions: [{ ...receipt, game_slug: null }],
+    });
+    expect(await queueFor(reviewer.token, url)).toEqual([]);
     expect(await prisma.game.count({ where: { itch_project_url: url } })).toBe(
       1,
     );
-    const stored = await prisma.game.findUniqueOrThrow({
-      where: { id: game.id },
-      include: { localizations: true },
-    });
-    expect(stored).toMatchObject({
-      title: game.title,
-      description: fixtureSummary,
-      developer_name: "Fixture studio",
-      itch_edition: "full",
-      media: { screenshots: ["retained.png"], banner: fixtureCover },
-      social_links: { website: "https://example.test/kept" },
-    });
     expect(
-      stored.localizations.find((row) => row.locale === "pt-BR"),
-    ).toMatchObject({
-      source: "STEAM",
-      title: "Título existente",
-      description: "Resumo editorial",
-    });
-    expect((await submit(actor.token, url, "Flappy Paper")).status).toBe(200);
-    expect(await queueFor(reviewer.token, url)).toEqual([]);
+      await prisma.game.findUniqueOrThrow({
+        where: { id: seed.id },
+        include: { localizations: true },
+      }),
+    ).toEqual(hidden);
   });
 
-  test("two simultaneous reviews cannot overwrite a game's existing itch.io edition or partly approve the losing review", async () => {
-    const user = await createParticipant("activated");
-    const moderator = await createParticipant("admin");
-    const game = await createUnclaimedGame("Concurrent link target");
-    const urls = [
-      "https://example-studio.itch.io/first-edition",
-      "https://example-studio.itch.io/second-edition",
-    ];
-    const items = await Promise.all(
-      urls.map(async (url) => {
-        const response = await submit(user.token, url, game.title, game.slug);
-        expect(response.status).toBe(201);
-        const [item] = await queueFor(moderator.token, url);
-        return item;
-      }),
-    );
-    const reviews = await Promise.all(
-      items.map((item) =>
-        request(`${queuePath}/${item.id}`, "PATCH", moderator.token, {
-          ...approve(game.title),
-          target_game_slug: game.slug,
+  test.each(["link suggestion", "enrichment"] as const)(
+    "a legacy %s remains identifiable for rejection and cannot create or change a game",
+    async (kind) => {
+      const actor = await createParticipant("activated");
+      const reviewer = await createParticipant("admin");
+      const enrichment = kind === "enrichment";
+      const url = `https://fixture.itch.io/legacy-${enrichment ? "enrichment" : "link"}`;
+      const target = await createUnclaimedGame(
+        enrichment ? "Historical catalog game" : "Suggested destination",
+      );
+      const original = enrichment
+        ? await prisma.game.update({
+            where: { id: target.id },
+            data: { itch_project_url: url, itch_edition: "full" },
+          })
+        : target;
+      const s = await prisma.itchSubmission.create({
+        data: {
+          project_url: url,
+          status: enrichment ? "APPROVED" : "PENDING",
+          game_id: enrichment ? target.id : null,
+          enrichment_status: enrichment ? "PENDING" : null,
+          metadata: {
+            ...projectSnapshot(url, "Historical suggestion"),
+            discovery: "verified",
+            listing_evidence_url: "https://itch.io/games/tag-adventure",
+          },
+          proposed_edition: "full",
+        },
+      });
+      if (enrichment) {
+        await prisma.itchSubmissionReceipt.create({
+          data: {
+            submission_id: s.id,
+            user_id: actor.id,
+            suggested_title: "Original published suggestion",
+          },
+        });
+      }
+      const legacy = await prisma.itchSubmissionReceipt.create({
+        data: {
+          submission_id: s.id,
+          user_id: actor.id,
+          suggested_title: "Historical suggestion",
+          suggested_game_slug: target.slug,
+          enrichment,
+        },
+      });
+      const pending = await queueFor(reviewer.token, url);
+      expect(pending).toEqual([
+        expect.objectContaining({ id: s.id, legacy_target: true }),
+      ]);
+      const path = `${queuePath}/${s.id}`;
+      const approval = await request(
+        path,
+        "PATCH",
+        reviewer.token,
+        approve("New title"),
+      );
+      expect(approval.status).toBe(409);
+      expect(await approval.json()).toMatchObject({
+        name: "ConflictError",
+        status_code: 409,
+      });
+      const rejected = await request(path, "PATCH", reviewer.token, {
+        decision: "reject",
+        reason: "Historical request to change an existing game.",
+      });
+      expect(rejected.status).toBe(200);
+      expect(await queueFor(reviewer.token, url)).toEqual([]);
+      const history = await request(submissionsPath, "GET", actor.token);
+      const { submissions } = await history.json();
+      expect(submissions).toHaveLength(enrichment ? 2 : 1);
+      expect(submissions).toContainEqual(
+        expect.objectContaining({
+          id: legacy.id,
+          status: "REJECTED",
+          game_slug: null,
         }),
-      ),
-    );
-    expect(reviews.map((response) => response.status).sort()).toEqual([
-      200, 409,
-    ]);
-    const winner =
-      items[reviews.findIndex((response) => response.status === 200)];
-    const loser =
-      items[reviews.findIndex((response) => response.status === 409)];
-    const published = await request(`/api/v1/items/games/${game.slug}`, "GET");
-    expect(await published.json()).toMatchObject({
-      id: game.id,
-      itch_project_url: winner.project_url,
-    });
-    expect(await queueFor(moderator.token, winner.project_url)).toEqual([]);
-    expect(await queueFor(moderator.token, loser.project_url)).toEqual([loser]);
-    expect(
-      await prisma.game.count({
-        where: { itch_project_url: loser.project_url },
-      }),
-    ).toBe(0);
-  });
+      );
+      if (enrichment)
+        expect(submissions).toContainEqual(
+          expect.objectContaining({
+            title: "Original published suggestion",
+            status: "APPROVED",
+            game_slug: original.slug,
+          }),
+        );
+      expect(
+        await prisma.game.findUniqueOrThrow({ where: { id: original.id } }),
+      ).toEqual(original);
+      expect(
+        await prisma.game.count({ where: { itch_project_url: url } }),
+      ).toBe(enrichment ? 1 : 0);
+      expect(
+        await prisma.adminActionLog.count({
+          where: { target_id: s.id, action: "itch_submission:approve" },
+        }),
+      ).toBe(0);
+    },
+  );
 
   test("the rolling itch.io quota counts repeated confirmations, isolates providers and serializes concurrent requests at the limit", async () => {
     const user = await createParticipant("activated");

@@ -7,12 +7,6 @@ const title = z
   .min(1)
   .max(255)
   .regex(/^[^\p{Cc}]+$/u);
-const gameSlug = z
-  .string()
-  .trim()
-  .min(1)
-  .max(255)
-  .regex(/^[a-z0-9_-]+$/);
 const edition = z.enum(["demo", "full"]);
 const cover = z
   .string()
@@ -31,26 +25,52 @@ const projectUrl = z
     return z.NEVER;
   });
 
-function isBrowseEvidence(value: string) {
-  try {
-    const url = new URL(value);
-    return (
-      url.origin === "https://itch.io" &&
-      !url.username &&
-      !url.password &&
-      !url.hash &&
-      !url.search &&
-      !/[\s\\]/.test(value) &&
-      /^\/games(?:\/[a-z0-9_-]+)*(?:\.xml)?\/?$/.test(url.pathname)
-    );
-  } catch {
-    return false;
-  }
-}
+export const itchDescriptionLimits = {
+  blocks: 48,
+  images: 8,
+  paragraph: 1500,
+  text: 12000,
+} as const;
+const inlineText = (max: number) =>
+  z
+    .string()
+    .trim()
+    .min(1)
+    .max(max)
+    .regex(/^[^\p{Cc}\u202a-\u202e\u2066-\u2069]+$/u);
+export const itchDescriptionSchema = z
+  .array(
+    z.discriminatedUnion("type", [
+      z.strictObject({
+        type: z.literal("paragraph"),
+        text: inlineText(itchDescriptionLimits.paragraph),
+      }),
+      z.strictObject({
+        type: z.literal("image"),
+        url: cover,
+        alt: inlineText(255).optional(),
+      }),
+    ]),
+  )
+  .min(1)
+  .max(itchDescriptionLimits.blocks)
+  .refine(
+    (blocks) =>
+      blocks.filter((block) => block.type === "image").length <=
+        itchDescriptionLimits.images &&
+      blocks.reduce(
+        (size, block) =>
+          size + (block.type === "paragraph" ? block.text.length : 0),
+        0,
+      ) <= itchDescriptionLimits.text,
+  );
+export type ItchDescription = z.infer<typeof itchDescriptionSchema>;
 
-export const itchMetadataSchema = z.strictObject({
+// Old server snapshots contain Browse fields. Only direct project metadata leaves this boundary.
+export const itchMetadataSchema = z.object({
   project_url: projectUrl,
   title: title.nullable(),
+  rich_description: itchDescriptionSchema.optional(),
   summary: z.string().trim().min(1).max(2000).nullable(),
   studio: title.nullable(),
   cover_url: cover.nullable(),
@@ -62,30 +82,9 @@ export const itchMetadataSchema = z.strictObject({
     .optional(),
   classification: z.enum(["game", "other", "unknown"]),
   edition: edition.nullable(),
-  discovery: z.enum(["verified", "unverified"]),
-  listing_evidence_url: z
-    .string()
-    .max(2048)
-    .refine(isBrowseEvidence)
-    .nullable(),
   captured_at: z.iso.datetime(),
 });
 export type ItchMetadata = z.infer<typeof itchMetadataSchema>;
-
-export function isItchMetadataFresh(metadata: ItchMetadata, now = Date.now()) {
-  const age = now - Date.parse(metadata.captured_at);
-  return age >= 0 && age < 24 * 60 * 60 * 1000;
-}
-
-export function hasItchListingEvidence(metadata: ItchMetadata) {
-  return (
-    metadata.discovery === "verified" &&
-    Boolean(
-      metadata.listing_evidence_url &&
-      isBrowseEvidence(metadata.listing_evidence_url),
-    )
-  );
-}
 
 export const itchPreviewInputSchema = z.strictObject({
   project_url: projectUrl,
@@ -99,7 +98,6 @@ export type ItchPreviewResult = z.infer<typeof itchPreviewResultSchema>;
 export const itchSubmissionInputSchema = z.strictObject({
   preview_id: z.uuid(),
   edition,
-  suggested_game_slug: gameSlug.optional(),
 });
 
 export const itchReviewInputSchema = z.discriminatedUnion("decision", [
@@ -116,8 +114,8 @@ export const itchReviewInputSchema = z.discriminatedUnion("decision", [
     edition,
     description_origin: z.enum(["source", "editorial"]),
     reuse_basis: z.enum(["creator_permission", "license"]),
+    include_source_body: z.literal(true).optional(),
     rights_note: z.string().trim().max(1000).optional(),
-    target_game_slug: gameSlug.optional(),
   }),
   z.strictObject({
     decision: z.literal("reject"),
@@ -134,6 +132,8 @@ const privateReference = z.object({
 });
 
 export const itchReviewItemSchema = privateReference.extend({
+  legacy_target: z.boolean().optional(),
+  needs_source_refresh: z.boolean().optional(),
   metadata: itchMetadataSchema.nullable(),
   edition: edition.nullable(),
   linked_game_slug: z.string().nullable(),

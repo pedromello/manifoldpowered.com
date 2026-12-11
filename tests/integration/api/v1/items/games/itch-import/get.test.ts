@@ -48,6 +48,22 @@ test("private history and the moderation queue paginate with stable ordering and
     };
   }
 
+  const receipts = await prisma.itchSubmissionReceipt.findMany({
+    where: { submission_id: { in: [cases[0].id, cases[26].id] } },
+    select: { id: true, user_id: true },
+  });
+  for (const receipt of receipts) {
+    const response = await fetch(
+      `${webserver.getOrigin()}${ownPath}?receipt_id=${receipt.id}`,
+      { headers: { Cookie: `session_id=${session.token}` } },
+    );
+    expect(response.status).toBe(200);
+    const { submissions } = await response.json();
+    expect(submissions.map((item: { id: string }) => item.id)).toEqual(
+      receipt.user_id === owner.id ? [receipt.id] : [],
+    );
+  }
+
   const own = cases
     .slice(0, 26)
     .reverse()

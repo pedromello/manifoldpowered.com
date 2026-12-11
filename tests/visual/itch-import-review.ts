@@ -9,6 +9,7 @@ import {
   type BrowserContext,
   type Locator,
   type Page,
+  type Request,
 } from "playwright-core";
 import { z } from "zod";
 import { isItchCoverUrl } from "lib/itch";
@@ -44,19 +45,31 @@ assert.notEqual(
 );
 
 const mode = z
-  .enum(["fixture", "live", "live-entry"])
+  .enum(["fixture", "live", "live-entry", "live-newton"])
   .parse(
     process.env.ITCH_VISUAL_MODE ||
       (process.env.ITCH_VISUAL_LIVE_FLAPPY === "1" ? "live" : "fixture"),
   );
 const live = mode !== "fixture";
 const runId = randomUUID();
+const liveNewton = mode === "live-newton";
 const source = live
-  ? "https://angus-studio.itch.io/flappy-paper"
-  : `https://manifold-fixtures.itch.io/${runId}`;
-const title = live ? "Flappy Paper" : "Paper Circuit";
+  ? "https://angus-studio.itch.io/" +
+    (liveNewton ? "newtons-soccer" : "flappy-paper")
+  : `https://manifold-fixtures.itch.io/paper-circuit-${runId}`;
+const title = live
+  ? liveNewton
+    ? "Newton's Soccer — Alpha Version"
+    : "Flappy Paper"
+  : "Paper Circuit · " + runId.slice(0, 6);
+const declined = {
+  source: `https://manifold-fixtures.itch.io/signal-garden-${runId}`,
+  title: "Signal Garden · " + runId.slice(0, 6),
+};
+const included = { source, title };
+type Project = typeof included;
 const studio = live ? "Angus Game Studio" : "Manifold Browser Fixtures";
-const edition = live ? "full" : "demo"; // Explicit contributor input in this local scenario.
+const edition = live ? "full" : "demo"; // Synthetic contributor choice in the fixture run.
 const fixtureCover =
   "https://img.itch.zone/aW1nLzEyMzQ1Ni5wbmc=/315x250%23c/test.png";
 const unavailableCover = fixtureCover.replace("/test.png", "/unavailable.png");
@@ -65,11 +78,14 @@ const captureDir = process.env.ITCH_VISUAL_CAPTURE_DIR
   : null;
 const importPath = "/api/v1/items/games/itch-import";
 const reviewPath = "/api/v1/backoffice/itch-submissions";
-const slug =
-  new URL(source).pathname.slice(1, 175).toLowerCase() +
-  "-itch-" +
-  createHash("sha256").update(source).digest("hex").slice(0, 16);
-const itemPath = "/pt-BR/item/" + slug;
+function slugFor(source: string) {
+  return (
+    new URL(source).pathname.slice(1, 175).toLowerCase() +
+    "-itch-" +
+    createHash("sha256").update(source).digest("hex").slice(0, 16)
+  );
+}
+const itemPath = "/pt-BR/item/" + slugFor(source);
 const viewport = { width: 1440, height: 900 };
 const logEntries: object[] = [];
 
@@ -134,6 +150,8 @@ async function context(browser: Browser, token?: string) {
 }
 
 async function screenshot(page: Page, name: string, controls: Locator[]) {
+  const viewport = page.viewportSize();
+  assert.ok(viewport);
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
   const positions = await Promise.all(
     controls.map(async (control) => {
@@ -206,12 +224,16 @@ async function decodedCover(cover: Locator) {
   return width;
 }
 
-async function submit(page: Page, expectedCode: 201 | 200) {
-  const initial = expectedCode === 201;
-  if (!initial)
-    await page
-      .getByLabel("URL do projeto no itch.io")
-      .fill(source + "/?utm_source=browser");
+async function submit(
+  page: Page,
+  expectedCode: 201 | 200,
+  project: Project = included,
+) {
+  const { source, title } = project;
+  const initial = expectedCode === 201 && project === included;
+  await page
+    .getByLabel("URL do projeto no itch.io")
+    .fill(expectedCode === 201 ? source : source + "/?utm_source=browser");
   const [previewResponse] = await Promise.all([
     page.waitForResponse(
       (res) =>
@@ -282,7 +304,7 @@ async function submit(page: Page, expectedCode: 201 | 200) {
       studio,
       platforms: metadata.platforms,
       downloadPlatforms: metadata.download_platforms ?? [],
-      discovery: metadata.discovery,
+      classification: metadata.classification,
       summary: metadata.summary,
       decodedCoverWidth: coverWidth,
       contributorEdition: edition,
@@ -301,18 +323,32 @@ async function submit(page: Page, expectedCode: 201 | 200) {
   assert.equal(receipt.project_url, source);
   assert.equal(receipt.status, "PENDING");
   assert.equal(receipt.game_slug, null);
-  const message = initial
-    ? "Jogo importado com sucesso. Ele ainda não está público. Assim que a moderação aprovar, ele aparecerá no catálogo."
-    : "Este jogo já foi importado e aguarda a revisão da moderação.";
+  const message =
+    expectedCode === 201
+      ? "Jogo importado com sucesso. Ele ainda não está público. Assim que a moderação aprovar, ele aparecerá no catálogo."
+      : "Este jogo já foi importado e aguarda a revisão da moderação.";
   const notice = page.getByRole("status").getByText(message, { exact: true });
   await notice.waitFor();
+  const panel = page.getByRole("region", { name: "Recibo privado" });
+  await panel.getByText(title, { exact: true }).waitFor();
+  await panel.getByText(source, { exact: true }).waitFor();
+  const pending = panel.getByText("Pendente", { exact: true });
+  await pending.waitFor();
+  const home = page.getByRole("link", { name: "Início", exact: true });
+  const another = page.getByRole("link", {
+    name: "Importar outro",
+    exact: true,
+  });
+  assert.equal(await home.getAttribute("href"), "/pt-BR/store");
+  assert.equal(await another.getAttribute("href"), "/pt-BR/games/itch-import");
+  await page.waitForURL(
+    (url) => url.searchParams.get("receipt") === receipt.id,
+  );
   if (initial) {
-    const pending = page
-      .getByRole("region", { name: "Seus envios" })
-      .getByText("Pendente", { exact: true });
-    await pending.waitFor();
-    await notice.scrollIntoViewIfNeeded();
-    await screenshot(page, "04-recibo.png", [notice, pending]);
+    await screenshot(page, "04-recibo.png", [panel, home, another]);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await screenshot(page, "04-recibo-mobile.png", [panel, home, another]);
+    await page.setViewportSize(viewport);
   }
   record("private-receipt", {
     http: expectedCode,
@@ -330,7 +366,11 @@ const catalogSchema = z.object({
 async function verifyPublicVisibility(
   anonymous: BrowserContext,
   published: boolean,
+  project: Project = included,
 ) {
+  const { source, title } = project;
+  const slug = slugFor(source);
+  const itemPath = "/pt-BR/item/" + slug;
   const expectedCount = published ? 1 : 0;
   const statuses = await Promise.all(
     [itemPath, "/api/v1/items/games/" + slug + "?locale=pt-BR"].map(
@@ -360,12 +400,6 @@ async function verifyPublicVisibility(
     const matches = catalog.games.filter(
       (game) => game.title === title && game.slug === slug,
     ).length;
-    if (captureDir || live)
-      assert.equal(
-        catalog.pagination.total,
-        expectedCount,
-        "Use an empty, isolated capture database.",
-      );
     assert.equal(
       matches,
       expectedCount,
@@ -375,6 +409,7 @@ async function verifyPublicVisibility(
   }
   record("anonymous-visibility", {
     published,
+    title,
     itemPath,
     pageHttp: statuses[0],
     apiHttp: statuses[1],
@@ -382,107 +417,152 @@ async function verifyPublicVisibility(
   });
 }
 
-async function review(reviewer: BrowserContext, metadata: ItchMetadata) {
-  assert.equal(
-    metadata.discovery,
-    "verified",
-    "Publication requires verified listing evidence from the source.",
-  );
+async function review(
+  reviewer: BrowserContext,
+  metadata: ItchMetadata,
+  rejected: boolean,
+) {
+  assert.equal(metadata.classification, "game");
   const page = await enterFromStore(
     reviewer,
-    "Envios do itch.io",
-    "/pt-BR/backoffice/itch-imports",
+    "Administração",
+    "/pt-BR/backoffice/games",
   );
-  const card = page
-    .getByRole("article")
-    .filter({ has: page.getByRole("heading", { name: title, exact: true }) });
-  const editionField = card.getByRole("combobox", {
+  const tab = page.getByRole("button", { name: /^Pendentes?$/i });
+  await tab.click();
+  const row = (name: string) => page.getByRole("row").filter({ hasText: name });
+  const approvedRow = row(title);
+  const approve = approvedRow.getByRole("button", {
+    name: "Ver detalhes",
+    exact: true,
+  });
+  await approve.waitFor();
+  const rejectRow = row(declined.title);
+  if (rejected) await rejectRow.waitFor();
+  await screenshot(page, "05-fila.png", [
+    tab,
+    approvedRow,
+    ...(rejected ? [rejectRow] : []),
+  ]);
+  await approve.click();
+  const dialog = page.getByRole("dialog");
+  await dialog
+    .getByRole("heading", { name: title, exact: true })
+    .first()
+    .waitFor();
+  const sourceLink = dialog.getByRole("link", { name: /Abrir no itch\.io/ });
+  assert.equal(await sourceLink.getAttribute("href"), source);
+  assert.equal(await sourceLink.getAttribute("target"), "_blank");
+  const editionField = dialog.getByRole("combobox", {
     name: "Edição no itch.io",
   });
+  assert.equal(await editionField.inputValue(), edition);
+  assert.equal(await dialog.locator('[name="title"]').inputValue(), title);
   assert.equal(
-    await editionField.inputValue(),
-    edition,
-    "The reviewer must receive the contributor's edition.",
-  );
-  assert.equal(await card.locator('[name="title"]').inputValue(), title);
-  assert.equal(
-    await card.locator('[name="description"]').inputValue(),
+    await dialog.locator('[name="description"]').inputValue(),
     metadata.summary,
   );
-  const basis = card.locator('[name="reuse_basis"]');
-  assert.equal(await basis.inputValue(), "");
-  await basis.selectOption("creator_permission");
-  assert.equal(await card.locator('[name="rights_note"]').inputValue(), "");
-  const publish = card.getByRole("button", {
-    name: "Publicar vínculo no catálogo",
+  const basis = dialog.locator('[name="reuse_basis"]');
+  const publish = dialog.getByRole("button", {
+    name: "Aprovar jogo",
+    exact: true,
   });
-  const reject = card.getByRole("button", { name: "Rejeitar", exact: true });
-  const cover = card.getByRole("img", { name: "Capa do projeto no itch.io" });
+  assert.equal(await basis.inputValue(), "");
+  assert.ok(
+    (await publish.isDisabled()) ||
+      (await basis.evaluate(
+        (field: HTMLSelectElement) => field.validity.valueMissing,
+      )),
+  );
+  let prematureDecisions = 0;
+  const watchDecision = (request: Request) => {
+    if (
+      request.method() === "PATCH" &&
+      new URL(request.url()).pathname.startsWith(reviewPath + "/")
+    )
+      prematureDecisions++;
+  };
+  page.on("request", watchDecision);
+  if (await publish.isEnabled()) {
+    await publish.click();
+    assert.equal(
+      await basis.evaluate((field: HTMLSelectElement) => field.checkValidity()),
+      false,
+    );
+    assert.equal(
+      await basis.evaluate((field) => field === document.activeElement),
+      true,
+    );
+  }
+  assert.equal(prematureDecisions, 0);
+  page.off("request", watchDecision);
+  await basis.selectOption("creator_permission");
+  const cover = dialog.getByRole("img", { name: "Capa do projeto no itch.io" });
   if (!live) {
-    const editFields = card.getByText("Editar os dados da ficha", {
-      exact: true,
-    });
-    await editFields.click();
-    const coverInput = card.locator('[name="cover_url"]');
+    const edit = dialog.getByText("Editar os dados da ficha", { exact: true });
+    await edit.click();
+    const coverInput = dialog.locator('[name="cover_url"]');
     await coverInput.fill(unavailableCover);
-    await card
+    await dialog
       .getByText("Não foi possível carregar a imagem de capa.", { exact: true })
       .waitFor();
     assert.ok(await publish.isDisabled());
     await coverInput.fill(fixtureCover);
     await decodedCover(cover);
-    await editFields.click();
-    record("moderator-cover-failure", {
-      publicationBlocked: true,
-      corrected: true,
-    });
+    await edit.click();
   }
   await decodedCover(cover);
   assert.ok(await publish.isEnabled());
   await publish.scrollIntoViewIfNeeded();
-  await screenshot(page, "05-moderacao.png", [
-    editionField,
-    basis,
-    reject,
-    publish,
-  ]);
-  const [response] = await Promise.all([
+  await screenshot(page, "05-aprovacao.png", [basis, publish]);
+  const expectDecision = (method: "approve" | "reject") =>
     page.waitForResponse(
       (res) =>
         res.request().method() === "PATCH" &&
-        new URL(res.url()).pathname.startsWith(reviewPath + "/"),
-    ),
-    publish.click(),
-  ]);
+        new URL(res.url()).pathname.startsWith(reviewPath + "/") &&
+        res.request().postDataJSON()?.decision === method,
+    );
+  const approval = expectDecision("approve");
+  await publish.click();
+  record("approval-clicked");
+  const response = await approval;
   assert.equal(response.status(), 200);
-  record("moderation-response", { http: response.status() });
-  await page
-    .getByText("Vínculo publicado no catálogo.", { exact: true })
-    .waitFor();
+  record("approval-response", { http: response.status() });
+  await approvedRow.waitFor({ state: "detached", timeout: 15000 });
   record("moderation", {
     http: response.status(),
     status: "APPROVED",
-    editionPrefilled: edition,
-    titlePrefilled: true,
-    descriptionPrefilled: true,
-    reuseBasis: "creator_permission",
+    edition,
+    rights: "creator_permission",
   });
-}
-
-async function exercise(browser: Browser) {
-  if (captureDir || live) {
-    assert.equal(
-      await prisma.game.count(),
-      0,
-      "Use a fresh local capture database without previously published games.",
-    );
-    assert.equal(
-      await prisma.itchSubmission.count(),
-      0,
-      "Use a fresh local capture database without earlier submissions.",
-    );
-    record("isolated-database", { games: 0, submissions: 0 });
+  if (rejected) {
+    await rejectRow
+      .getByRole("button", { name: "Rejeitar", exact: true })
+      .click();
+    const rejectDialog = page.getByRole("dialog");
+    const confirm = rejectDialog.getByRole("button", {
+      name: "Rejeitar jogo",
+      exact: true,
+    });
+    assert.ok(await confirm.isDisabled());
+    await rejectDialog
+      .getByRole("textbox")
+      .fill("Fixture: source material is outside the approved catalog scope.");
+    const [decision] = await Promise.all([
+      expectDecision("reject"),
+      confirm.click(),
+    ]);
+    assert.equal(decision.status(), 200);
+    record("rejection-response", { http: decision.status() });
+    await rejectRow.waitFor({ state: "detached" });
+    record("moderation", {
+      title: declined.title,
+      http: decision.status(),
+      status: "REJECTED",
+    });
   }
+}
+async function exercise(browser: Browser) {
   const submitter = await context(browser, await account("submitter"));
   const page = await enterFromStore(
     submitter,
@@ -490,6 +570,12 @@ async function exercise(browser: Browser) {
     "/pt-BR/games/itch-import",
     true,
   );
+  const homeLink = page.getByRole("link", {
+    name: "Voltar ao Manifold",
+    exact: true,
+  });
+  await page.getByRole("banner").waitFor();
+  assert.equal(await homeLink.getAttribute("href"), "/pt-BR/store");
   const urlField = page.getByLabel("URL do projeto no itch.io");
   await urlField.fill(source);
   assert.equal(
@@ -512,33 +598,105 @@ async function exercise(browser: Browser) {
     });
     return;
   }
+  if (liveNewton) {
+    const [response] = await Promise.all([
+      page.waitForResponse(
+        (res) =>
+          new URL(res.url()).pathname === importPath + "/preview" &&
+          res.request().method() === "POST",
+      ),
+      page.getByRole("button", { name: "Ver prévia do projeto" }).click(),
+    ]);
+    if (response.ok()) {
+      const { metadata } = itchPreviewResultSchema.parse(await response.json());
+      assert.equal(metadata.project_url, source);
+      assert.equal(metadata.title, title);
+      await page.getByRole("heading", { name: title }).waitFor();
+      record("real-source-preview", {
+        http: response.status(),
+        title,
+        classification: metadata.classification,
+        confirmed: false,
+      });
+    } else {
+      const error = page.getByRole("main").getByRole("alert");
+      await error.waitFor();
+      await screenshot(page, "03-fonte-indisponivel.png", [urlField, error]);
+      record("real-source-unavailable", {
+        http: response.status(),
+        confirmed: false,
+      });
+    }
+    return;
+  }
   const first = await submit(page, 201);
+  const receiptUrl = page.url();
   await page.reload({ waitUntil: "domcontentloaded" });
+  const panel = page.getByRole("region", { name: "Recibo privado" });
+  await panel.getByText("Pendente", { exact: true }).waitFor();
+  await page.getByRole("link", { name: "Início", exact: true }).click();
+  await page.waitForURL(new URL("/pt-BR/store", origin).href);
+  await page.getByRole("button", { name: "Menu do usuário" }).first().click();
+  await page
+    .getByRole("link", { name: "Importar do itch.io", exact: true })
+    .click();
   const own = page
     .getByRole("region", { name: "Seus envios" })
     .getByRole("listitem")
     .filter({ hasText: title });
-  await own.getByText("Pendente", { exact: true }).waitFor();
-  const duplicate = await submit(page, 200);
+  await own.getByRole("link", { name: title, exact: true }).click();
   assert.equal(
-    duplicate.receipt.id,
+    new URL(page.url()).searchParams.get("receipt"),
     first.receipt.id,
-    "The same contributor must receive the original private receipt.",
   );
+  await page.getByRole("link", { name: "Importar outro", exact: true }).click();
+  const duplicate = await submit(page, 200);
+  assert.equal(duplicate.receipt.id, first.receipt.id);
   record("duplicate", { sameReceipt: true, persistedAfterReload: true });
+  let declinedReceipt: string | null = null;
+  if (!live) {
+    await page
+      .getByRole("link", { name: "Importar outro", exact: true })
+      .click();
+    await submit(page, 201, declined);
+    declinedReceipt = page.url();
+  }
   const anonymous = await context(browser);
   await verifyPublicVisibility(anonymous, false);
+  if (declinedReceipt) await verifyPublicVisibility(anonymous, false, declined);
   const reviewer = await context(browser, await account("reviewer"));
-  await review(reviewer, first.metadata);
+  await review(reviewer, first.metadata, Boolean(declinedReceipt));
   await verifyPublicVisibility(anonymous, true);
-  await page.reload({ waitUntil: "domcontentloaded" });
-  await own.getByText("Aprovado", { exact: true }).waitFor();
+  if (declinedReceipt) {
+    await verifyPublicVisibility(anonymous, false, declined);
+    await page.goto(declinedReceipt, { waitUntil: "domcontentloaded" });
+    await panel.getByText("Rejeitado", { exact: true }).waitFor();
+    assert.equal(await panel.getByRole("link").count(), 0);
+  }
+  await page.goto(receiptUrl, { waitUntil: "domcontentloaded" });
+  await panel.getByText("Aprovado", { exact: true }).waitFor();
   assert.equal(
-    await own
+    await panel
       .getByRole("link", { name: "Ver ficha no catálogo" })
       .getAttribute("href"),
     itemPath,
   );
+  const catalogue = await anonymous.newPage();
+  await catalogue.goto("/pt-BR/search?q=" + encodeURIComponent(title), {
+    waitUntil: "domcontentloaded",
+  });
+  await catalogue.getByText("Título (A–Z)", { exact: true }).click();
+  await catalogue.waitForURL(
+    (url) => url.searchParams.get("order") === "title_asc",
+  );
+  const catalogLink = catalogue.locator('a[href="' + itemPath + '"]');
+  await catalogLink.first().waitFor();
+  assert.equal(await catalogLink.count(), 1);
+  record("anonymous-az-page", {
+    itemPath,
+    visibleLinks: 1,
+    order: "title_asc",
+  });
   const item = await anonymous.newPage();
   const response = await item.goto(itemPath, { waitUntil: "domcontentloaded" });
   assert.equal(response?.status(), 200);
@@ -592,7 +750,7 @@ try {
   if (captureDir) await mkdir(captureDir, { recursive: true });
   record("run", { mode, locale: "pt-BR", captureDir, source, viewport });
   await exercise(browser);
-  record("completed", { fullFlow: mode !== "live-entry" });
+  record("completed", { fullFlow: mode === "fixture" || mode === "live" });
 } catch (error) {
   record("failed", {
     reason: error instanceof Error ? error.message : String(error),

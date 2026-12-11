@@ -1,5 +1,6 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import { createRouter } from "next-connect";
+import { z } from "zod";
 import { itchSubmissionInputSchema } from "contracts/itch-submissions";
 import controller from "infra/controller";
 import {
@@ -10,6 +11,7 @@ import {
 } from "infra/itch_submission_controller";
 import authorization from "models/authorization";
 import {
+  findOwnItchReceipt,
   listOwnItchSubmissions,
   submitItchProject,
 } from "models/itch_submissions";
@@ -24,6 +26,15 @@ export default createRouter<NextApiRequest, NextApiResponse>()
 
 async function getHandler(req: NextApiRequest, res: NextApiResponse) {
   const actor = req.context.user;
+  if (req.query.receipt_id !== undefined) {
+    const id = parseItchInput(z.uuid(), req.query.receipt_id);
+    const receipt = await findOwnItchReceipt(actor.id, id);
+    return res.status(200).json({
+      submissions: receipt
+        ? [authorization.filterOutput(actor, permission, receipt)]
+        : [],
+    });
+  }
   const page = itchSubmissionPage(req.query);
   const receipts = await listOwnItchSubmissions(actor.id, page);
   return res

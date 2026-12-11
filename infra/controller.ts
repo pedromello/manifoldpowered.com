@@ -146,14 +146,21 @@ function injectAnonymousUser(req: NextApiRequest) {
   req.context = { ...req.context, user: anonymousUser };
 }
 
-function canRequest(feature: string) {
+function canRequest(feature: string, ...alternativeFeatures: string[]) {
+  const features = [feature, ...alternativeFeatures];
   // Returning a middleware that checks if the user has the required feature
   return (req: NextApiRequest, res: NextApiResponse, next: NextHandler) => {
     const userTryingToRequest = req.context?.user;
-    if (!authorization.can(userTryingToRequest, feature)) {
+    if (
+      !features.some((allowed) =>
+        authorization.can(userTryingToRequest, allowed),
+      )
+    ) {
       throw new ForbiddenError({
         message: "You do not have permission to perform this action",
-        action: "Verify your user has the following features: " + feature,
+        action:
+          "Verify your user has the following features: " +
+          features.join(" or "),
       });
     }
     return next();

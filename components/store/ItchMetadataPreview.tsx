@@ -1,3 +1,4 @@
+import { ItchDescription } from "components/store/ItchDescription";
 import { GameArtwork } from "components/store/GameArtwork";
 import { useState } from "react";
 import type { ItchMetadata } from "contracts/itch-submissions";
@@ -106,18 +107,12 @@ export function ItchMetadataPreview({
             {declaredPlatforms.join(", ")}
           </p>
         )}
+        <ItchDescription blocks={metadata.rich_description} />
         {missing.length > 0 && (
           <p className="text-sm text-white/65">
             {t("Missing from the source: {fields}.", {
               fields: missing.join(", "),
             })}
-          </p>
-        )}
-        {metadata.discovery === "unverified" && (
-          <p className="text-sm text-amber-200">
-            {t(
-              "Public listing on itch.io could not be verified. The submission will stay private until listing is confirmed.",
-            )}
           </p>
         )}
         {metadata.classification !== "game" && (

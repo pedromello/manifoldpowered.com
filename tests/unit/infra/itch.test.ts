@@ -10,26 +10,23 @@ const fixture = (name: string) =>
   );
 
 const url = "https://angus-studio.itch.io/flappy-paper";
-const browse = "https://itch.io/games/genre-adventure/tag-paper";
 const cover = "https://img.itch.zone/aW1nLzEyMzQ1Ni5wbmc=/315x250%23c/test.png";
 const html = (body: string, init: ResponseInit = {}) =>
   new Response(body, { headers: { "content-type": "text/html" }, ...init });
 
-function transport(project: string, listing = fixture("browse")) {
+function transport(project: string, expectedUrl = url) {
   return jest.fn(async (location: string, init: RequestInit) => {
     expect(init).toMatchObject({
       method: "GET",
       redirect: "error",
       credentials: "omit",
     });
-    if (location === url) return html(project);
-    if (!location.startsWith("https://itch.io/games"))
-      throw new Error("Unexpected origin");
-    return html(listing);
+    expect(location).toBe(expectedUrl);
+    return html(project);
   });
 }
 
-test("reads public project metadata and verifies its exact game card in a derived Games Browse page", async () => {
+test("reads the sharing metadata with a single GET of the canonical project URL", async () => {
   const request = transport(fixture("project"));
   const result = await fetchItchMetadata(url + "?utm_source=catalog", request);
   expect(result).toEqual({
@@ -41,14 +38,21 @@ test("reads public project metadata and verifies its exact game card in a derive
     platforms: ["HTML5", "Windows", "macOS"],
     classification: "game",
     edition: null,
-    discovery: "verified",
-    listing_evidence_url: browse,
     captured_at: expect.any(String),
   });
-  expect(request.mock.calls.map(([location]) => location)).toEqual([
-    url,
-    browse,
-  ]);
+  expect(request.mock.calls.map(([location]) => location)).toEqual([url]);
+});
+
+test("prefills the catalog-length excerpt when the project supplies a longer description", async () => {
+  const opening = "A".repeat(299);
+  const project = fixture("project").replace(
+    "Fly a paper between the trees!",
+    opening + "🌲 The forest continues.",
+  );
+  const request = transport(project);
+  const snapshot = await fetchItchMetadata(url, request);
+  expect(snapshot.summary).toBe(opening);
+  expect(request).toHaveBeenCalledTimes(1);
 });
 
 test("does not search for non-game assets", async () => {
@@ -59,33 +63,8 @@ test("does not search for non-game assets", async () => {
   );
   expect(result).toMatchObject({
     classification: "other",
-    discovery: "unverified",
-    listing_evidence_url: null,
   });
   expect(request).toHaveBeenCalledTimes(1);
-});
-
-test.each([
-  ["off-grid anchor", '<a href="' + url + '">Flappy Paper</a>'],
-  [
-    "same name, other project",
-    fixture("browse").replace(url, "https://someone-else.itch.io/flappy-paper"),
-  ],
-  ["different project ID", fixture("browse").replace("123456", "54321")],
-  [
-    "ambiguous title links",
-    fixture("browse").replace(
-      /<\/a\s*>/,
-      '</a><a class="title game_link" href="' + url + '">Different name</a>',
-    ),
-  ],
-])("keeps an unverified %s private", async (_label, listing) => {
-  const request = transport(fixture("project"), listing);
-  await expect(fetchItchMetadata(url, request)).resolves.toMatchObject({
-    discovery: "unverified",
-    listing_evidence_url: null,
-  });
-  expect(request.mock.calls.length).toBeLessThanOrEqual(4);
 });
 
 test("ignores creator HTML, unsafe metadata and unrecognized optional fields", async () => {
@@ -97,13 +76,12 @@ test("ignores creator HTML, unsafe metadata and unrecognized optional fields", a
       "Play the game.",
       '<a href="http://other.example/">other</a><div class="game_info_panel_widget"></div>',
     );
-  const result = await fetchItchMetadata(url, transport(body, ""));
+  const result = await fetchItchMetadata(url, transport(body));
   expect(result).toMatchObject({
     summary: null,
     cover_url: null,
     studio: "Angus Game Studio",
     platforms: ["HTML5", "Windows"],
-    discovery: "unverified",
   });
 });
 
@@ -122,6 +100,32 @@ test.each([
         headers: { "content-type": "text/html", "x-robots-tag": "noindex" },
       }),
     "NotFoundError",
+  ],
+  [
+    "login form",
+    () =>
+      html('<form action="https://itch.io/login?return_to=project"></form>'),
+    "NotFoundError",
+  ],
+  [
+    "document exclusion",
+    () =>
+      html(
+        fixture("project").replace(
+          "<head>",
+          '<head><meta name="robots" content="NOINDEX, follow">',
+        ),
+      ),
+    "NotFoundError",
+  ],
+  ["rate limit", () => html("", { status: 429 }), "ServiceError"],
+  [
+    "declared size exceeds the limit",
+    () =>
+      html(fixture("project"), {
+        headers: { "content-type": "text/html", "content-length": "524289" },
+      }),
+    "ServiceError",
   ],
   ["unrelated page", () => html("<h1>Not a project</h1>"), "ServiceError"],
   [
@@ -161,16 +165,6 @@ test("never fetches an invalid or non-project URL", async () => {
   expect(request).not.toHaveBeenCalled();
 });
 
-test("retains private metadata when the official discovery service is unavailable", async () => {
-  const request = async (location: string) =>
-    location === url ? html(fixture("project")) : html("", { status: 503 });
-  await expect(fetchItchMetadata(url, request)).resolves.toMatchObject({
-    title: "Flappy Paper",
-    discovery: "unverified",
-    listing_evidence_url: null,
-  });
-});
-
 test.each([
   cover.replace("https:", "http:"),
   cover.replace("img.itch.zone", "img.itch.zone.other.example"),
@@ -196,8 +190,6 @@ test("leaves fields absent without inventing a creator, image, tagline, platform
     cover_url: null,
     classification: "unknown",
     edition: null,
-    discovery: "unverified",
-    listing_evidence_url: null,
   });
   expect(request).toHaveBeenCalledTimes(1);
 });
@@ -210,7 +202,6 @@ test("keeps conflicting game and asset categories private", async () => {
   const request = transport(project);
   await expect(fetchItchMetadata(url, request)).resolves.toMatchObject({
     classification: "unknown",
-    discovery: "unverified",
   });
   expect(request).toHaveBeenCalledTimes(1);
 });
@@ -230,12 +221,9 @@ test("never visits a location from an untrusted taxonomy link", async () => {
     /https:\/\/itch\.io\/games\/tag-[a-z0-9-]+/g,
     "https://external.example/download",
   );
-  const request = transport(project, "");
+  const request = transport(project);
   await fetchItchMetadata(url, request);
-  expect(request.mock.calls.map(([location]) => location)).toEqual([
-    url,
-    "https://itch.io/games/genre-adventure",
-  ]);
+  expect(request.mock.calls.map(([location]) => location)).toEqual([url]);
 });
 
 test.each([
@@ -306,10 +294,7 @@ test("distinguishes browser play from upload-specific Windows and macOS badges w
     download_platforms: ["Windows", "macOS"],
     edition: null,
   });
-  expect(request.mock.calls.map(([location]) => location)).toEqual([
-    url,
-    browse,
-  ]);
+  expect(request.mock.calls.map(([location]) => location)).toEqual([url]);
 });
 
 test("ignores file names, icons outside upload rows, creator HTML and ambiguous upload badges", async () => {
@@ -326,4 +311,115 @@ test("ignores file names, icons outside upload rows, creator HTML and ambiguous 
   expect(result.platforms).toEqual(["HTML5", "Windows", "macOS"]);
   expect(result).not.toHaveProperty("download_platforms");
   expect(result.edition).toBeNull();
+});
+
+test("reads Newton's Soccer directly without consulting its tags, creator, builds, or listing", async () => {
+  const reference = "https://angus-studio.itch.io/newtons-soccer";
+  // Synthetic document based on the title, creator and platform shown on the public page.
+  const project = fixture("project")
+    .replaceAll(url, reference)
+    .replaceAll("Flappy Paper", "Newton's Soccer — Alpha Version")
+    .replace("Fly a paper between the trees!", "Use gravity to score.")
+    .replace("genre-adventure", "genre-sports")
+    .replace(">Adventure<", ">Sports<")
+    .replace(
+      '<a href="https://itch.io/games/platform-windows">Windows</a>,',
+      "",
+    )
+    .replace('<a href="https://itch.io/games/platform-osx">macOS</a>', "")
+    .replace(
+      "Play the game.",
+      '<a href="https://example.test/build.zip">Download</a><iframe src="https://example.test/embed"></iframe>',
+    );
+  const request = transport(project, reference);
+  const result = await fetchItchMetadata(reference, request);
+  expect(result).toMatchObject({
+    project_url: reference,
+    title: "Newton's Soccer — Alpha Version",
+    studio: "Angus Game Studio",
+    platforms: ["HTML5"],
+    classification: "game",
+    edition: null,
+  });
+  expect(result).not.toHaveProperty("discovery");
+  expect(result).not.toHaveProperty("listing_evidence_url");
+  expect(request.mock.calls.map(([location]) => location)).toEqual([reference]);
+});
+
+test.each([
+  "Unlisted",
+  "Restricted",
+  "Private",
+  "Draft",
+  "Unlisted in search & browse",
+])("rejects an explicit project visibility of %s", async (visibility) => {
+  const markup = fixture("project").replace(
+    "<table>",
+    "<table><tr><td>Visibility</td><td><strong>" +
+      visibility +
+      "</strong></td></tr>",
+  );
+  await expect(fetchItchMetadata(url, transport(markup))).rejects.toMatchObject(
+    { name: "NotFoundError" },
+  );
+});
+
+test("ignores access claims, noindex and password inputs in creator descriptions or comments", async () => {
+  const player =
+    '<meta name="robots" content="noindex"><input type="password"><table><tr><td>Visibility</td><td>Unlisted</td></tr></table>';
+  const markup = fixture("project")
+    .replace("Play the game.", player)
+    .replace(
+      "</body>",
+      '<div class="game_comments_widget">' +
+        player +
+        '</div><a href="https://itch.io/login">Log in to comment</a></body>',
+    );
+  await expect(
+    fetchItchMetadata(url, transport(markup)),
+  ).resolves.toMatchObject({ title: "Flappy Paper", classification: "game" });
+});
+
+test.each([401, 403, 404, 410, 451])(
+  "does not inspect a blocked project or its links after HTTP %i",
+  async (status) => {
+    const request = jest.fn(async () => html(fixture("project"), { status }));
+    await expect(fetchItchMetadata(url, request)).rejects.toMatchObject({
+      name: "NotFoundError",
+    });
+    expect(request).toHaveBeenCalledTimes(1);
+  },
+);
+
+test("rejects a mismatched final response URL even without a redirect flag", async () => {
+  const response = html(fixture("project"));
+  Object.defineProperty(response, "url", {
+    value: "https://other.itch.io/not-this-game",
+  });
+  const request = jest.fn(async () => response);
+  await expect(fetchItchMetadata(url, request)).rejects.toMatchObject({
+    name: "ServiceError",
+  });
+  expect(request).toHaveBeenCalledTimes(1);
+});
+
+test("rejects an otherwise valid document after its shared deadline expires", async () => {
+  const abort = new AbortController();
+  const timeout = jest
+    .spyOn(AbortSignal, "timeout")
+    .mockReturnValue(abort.signal);
+  try {
+    const request = jest.fn(async (_location: string, init: RequestInit) => {
+      expect(init.signal).toBe(abort.signal);
+      abort.abort();
+      return html(fixture("project"));
+    });
+    await expect(fetchItchMetadata(url, request)).rejects.toMatchObject({
+      name: "ServiceError",
+    });
+    expect(timeout).toHaveBeenCalledWith(8000);
+    expect(request).toHaveBeenCalledTimes(1);
+  } finally {
+    timeout.mockRestore();
+  }
 });

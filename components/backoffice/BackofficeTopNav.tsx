@@ -36,12 +36,6 @@ const NAV_ITEMS = [
   { href: "/backoffice/analytics", label: "Store clicks", icon: BarChart3 },
   { href: "/backoffice/games", label: "Games", icon: Gamepad2 },
   {
-    href: "/backoffice/itch-imports",
-    label: "itch.io submissions",
-    icon: Link2,
-    permission: "review:itch_submission:any",
-  },
-  {
     href: "/backoffice/ownership-claims",
     label: "Ownership claims",
     icon: Scale,
@@ -64,7 +58,7 @@ export function BackofficeTopNav({
 }) {
   const router = useRouter();
   const { t } = useI18n();
-  const home = isAdmin ? "/backoffice" : "/backoffice/itch-imports";
+  const home = isAdmin ? "/backoffice" : "/backoffice/games";
   const roleLabel = isAdmin ? t("Admin") : t("Catalog review");
 
   async function handleSignOut() {
@@ -81,8 +75,12 @@ export function BackofficeTopNav({
     );
   }
 
-  const links = NAV_ITEMS.filter((item) =>
-    "permission" in item ? features.includes(item.permission) : isAdmin,
+  const links = NAV_ITEMS.filter(
+    (item) =>
+      isAdmin ||
+      (item.href === "/backoffice/games" &&
+        (features.includes("read:game:any") ||
+          features.includes("review:itch_submission:any"))),
   ).map(({ href, label, icon: Icon }) => (
     <Link
       key={href}

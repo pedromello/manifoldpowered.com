@@ -98,6 +98,7 @@ export type GameApi = {
  */
 export type GameDetailApi = GameApi & {
   meta_tags: {
+    itch_description?: import("contracts/itch-submissions").ItchDescription;
     features?: import("lib/game_features").GameFeatures;
     category?: string;
     rating?: string;

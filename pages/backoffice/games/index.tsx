@@ -1,8 +1,18 @@
 import { useState } from "react";
 import Head from "next/head";
-import useSWR, { mutate } from "swr";
-import { CheckCircle2, XCircle, Loader2, Search } from "lucide-react";
-import { BackofficeLayout } from "components/backoffice/BackofficeLayout";
+import useSWR from "swr";
+import { fetchJson } from "lib/api-client";
+import type {
+  PendingGameItem,
+  PendingGamesResponse,
+} from "contracts/pending-games";
+import { ItchGameReview } from "components/backoffice/ItchGameReview";
+import { GameDecisionDialog } from "components/backoffice/GameDecisionDialog";
+import { CheckCircle2, Eye, XCircle, Loader2, Search } from "lucide-react";
+import {
+  BackofficeLayout,
+  useBackofficeAccess,
+} from "components/backoffice/BackofficeLayout";
 import { PriceRefreshPanel } from "components/backoffice/PriceRefreshPanel";
 import { useI18n } from "lib/i18n";
 
@@ -10,7 +20,7 @@ interface BackofficeGame {
   id: string;
   slug: string;
   title: string;
-  developer_name: string;
+  developer_name: string | null;
   status: "ACTIVE" | "ONLY_DISPLAY" | "INACTIVE" | "PRIVATE";
   created_at: string;
 }
@@ -27,29 +37,79 @@ const STATUS_TABS = [
   { value: "", label: "All" },
 ] as const;
 
-const fetcher = (url: string) => fetch(url).then((res) => res.json());
+type GameRow =
+  | (BackofficeGame & { kind: "game" })
+  | (Extract<PendingGameItem, { kind: "itch" }> & { status: "PRIVATE" });
 
 export default function BackofficeGamesPage() {
   const { locale, t, translateError } = useI18n();
+  const { user } = useBackofficeAccess();
+  const canReadGames = user?.features.includes("read:game:any");
+  const canUpdateGames = user?.features.includes("update:game:status:any");
+  const canReviewItch = user?.features.includes("review:itch_submission:any");
+  const [itchReview, setItchReview] = useState<GameRow | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [status, setStatus] = useState<string>("PRIVATE");
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [rejectTarget, setRejectTarget] = useState<BackofficeGame | null>(null);
+  const [rejectTarget, setRejectTarget] = useState<GameRow | null>(null);
   const [rejectReason, setRejectReason] = useState("");
+  const [rejecting, setRejecting] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
   const queryParams = new URLSearchParams();
-  if (status) queryParams.set("status", status);
+  if (status && status !== "PRIVATE") queryParams.set("status", status);
   if (query.trim()) queryParams.set("q", query.trim());
   queryParams.set("page", String(page));
   queryParams.set("limit", "20");
 
-  const key = `/api/v1/backoffice/games?${queryParams.toString()}`;
-  const { data, isLoading, error } = useSWR<GamesResponse>(key, fetcher);
-
-  const games = data?.games ?? [];
+  const pending = status === "PRIVATE";
+  const key = pending
+    ? "/api/v1/backoffice/games/pending"
+    : "/api/v1/backoffice/games";
+  const url = `${key}?${queryParams}`;
+  const { data, isLoading, error, mutate } = useSWR(
+    user && (pending ? canReadGames || canReviewItch : canReadGames)
+      ? ([url, user.id] as const)
+      : null,
+    async ([path]) => {
+      if (pending) {
+        const { items, pagination } =
+          await fetchJson<PendingGamesResponse>(path);
+        const games: GameRow[] = items.map((item) => ({
+          ...item,
+          developer_name: item.developer_name ?? null,
+          status: "PRIVATE",
+        }));
+        return { games, pagination };
+      }
+      const { games, pagination } = await fetchJson<GamesResponse>(path);
+      return {
+        games: games.map((game) => ({ ...game, kind: "game" as const })),
+        pagination,
+      };
+    },
+    {
+      onSuccess({ pagination }) {
+        if (page > Math.max(1, pagination.pages))
+          setPage(Math.max(1, pagination.pages));
+      },
+    },
+  );
+  const games: GameRow[] = data?.games ?? [];
   const pagination = data?.pagination;
+  const selectable = games.filter(
+    (game) => game.kind === "game" && canUpdateGames,
+  );
+  const selectedGames = selectable.filter((game) => selected.has(game.id));
+  function closeReview() {
+    setItchReview(null);
+  }
+  function closeRejection() {
+    setRejectTarget(null);
+    setRejectReason("");
+  }
 
   function toggleSelected(id: string) {
     setSelected((prev) => {
@@ -61,10 +121,10 @@ export default function BackofficeGamesPage() {
   }
 
   function toggleSelectAll() {
-    setSelected((prev) =>
-      prev.size === games.length
+    setSelected(
+      selectedGames.length === selectable.length
         ? new Set()
-        : new Set(games.map((game) => game.id)),
+        : new Set(selectable.map((game) => game.id)),
     );
   }
 
@@ -80,38 +140,48 @@ export default function BackofficeGamesPage() {
       setActionError(translateError(body?.message, "Failed to approve game."));
       return;
     }
-    mutate(key);
+    void mutate();
   }
 
   async function submitReject() {
-    if (!rejectTarget || !rejectReason.trim()) return;
+    if (rejecting || !rejectTarget || !rejectReason.trim()) return;
     setActionError(null);
-    const response = await fetch(
-      `/api/v1/backoffice/games/${rejectTarget.slug}/status`,
-      {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          status: "PRIVATE",
-          reason: rejectReason.trim(),
-        }),
-      },
-    );
-    if (!response.ok) {
-      const body = await response.json().catch(() => null);
-      setActionError(translateError(body?.message, "Failed to reject game."));
-      return;
+    setRejecting(true);
+    try {
+      const response = await fetch(
+        rejectTarget.kind === "itch"
+          ? `/api/v1/backoffice/itch-submissions/${rejectTarget.id}`
+          : `/api/v1/backoffice/games/${encodeURIComponent(rejectTarget.slug)}/status`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(
+            rejectTarget.kind === "itch"
+              ? { decision: "reject", reason: rejectReason.trim() }
+              : { status: "PRIVATE", reason: rejectReason.trim() },
+          ),
+        },
+      );
+      if (!response.ok) {
+        const body = await response.json().catch(() => null);
+        setActionError(translateError(body?.message, "Failed to reject game."));
+        return;
+      }
+      closeRejection();
+      setNotice(t("Game rejected."));
+      void mutate();
+    } catch {
+      setActionError(t("Failed to reject game."));
+    } finally {
+      setRejecting(false);
     }
-    setRejectTarget(null);
-    setRejectReason("");
-    mutate(key);
   }
 
   async function bulkApprove() {
-    if (selected.size === 0) return;
-    const slugs = games
-      .filter((game) => selected.has(game.id))
-      .map((game) => game.slug);
+    if (!selectedGames.length) return;
+    const slugs = selectedGames.flatMap((game) =>
+      game.kind === "game" ? [game.slug] : [],
+    );
     const confirmed = window.confirm(
       `${t(
         slugs.length === 1 ? "Approve {count} game?" : "Approve {count} games?",
@@ -136,7 +206,7 @@ export default function BackofficeGamesPage() {
       return;
     }
     setSelected(new Set());
-    mutate(key);
+    void mutate();
   }
 
   return (
@@ -148,17 +218,22 @@ export default function BackofficeGamesPage() {
       <div className="flex flex-col gap-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <h1 className="text-3xl font-black">{t("Games")}</h1>
-          {selected.size > 0 && (
+          {selectedGames.length > 0 && (
             <button
               onClick={bulkApprove}
               className="rounded-xl bg-gradient-to-r from-violet-500 to-fuchsia-500 px-4 py-2 text-sm font-black uppercase tracking-wider text-white transition hover:brightness-110"
             >
-              {t("Approve Selected ({count})", { count: selected.size })}
+              {t("Approve Selected ({count})", { count: selectedGames.length })}
             </button>
           )}
         </div>
 
-        <PriceRefreshPanel />
+        {canReadGames && <PriceRefreshPanel />}
+        {notice && (
+          <p role="status" className="text-sm text-emerald-300">
+            {notice}
+          </p>
+        )}
 
         {actionError && (
           <div className="px-4 py-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-sm font-bold">
@@ -168,7 +243,9 @@ export default function BackofficeGamesPage() {
 
         <div className="flex flex-wrap items-center gap-3">
           <div className="flex items-center gap-1 bg-white/5 border border-white/10 rounded-xl p-1">
-            {STATUS_TABS.map((tab) => (
+            {STATUS_TABS.filter(
+              (tab) => canReadGames || tab.value === "PRIVATE",
+            ).map((tab) => (
               <button
                 key={tab.value}
                 onClick={() => {
@@ -198,6 +275,7 @@ export default function BackofficeGamesPage() {
               value={query}
               onChange={(e) => {
                 setQuery(e.target.value);
+                setSelected(new Set());
                 setPage(1);
               }}
               className="w-full rounded-xl border border-white/10 bg-white/5 pl-9 pr-4 py-2 text-sm font-bold text-white placeholder:text-white/30 outline-none focus:bg-white/10 focus:border-white/20"
@@ -212,7 +290,11 @@ export default function BackofficeGamesPage() {
                 <th className="px-4 py-3 text-left w-10">
                   <input
                     type="checkbox"
-                    checked={games.length > 0 && selected.size === games.length}
+                    disabled={!selectable.length}
+                    checked={
+                      selectedGames.length > 0 &&
+                      selectedGames.length === selectable.length
+                    }
                     onChange={toggleSelectAll}
                     aria-label={t("Select all games")}
                   />
@@ -251,20 +333,32 @@ export default function BackofficeGamesPage() {
                 </tr>
               ) : (
                 games.map((game) => (
-                  <tr key={game.id} className="border-t border-white/5">
+                  <tr
+                    key={`${game.kind}:${game.id}`}
+                    className="border-t border-white/5"
+                  >
                     <td className="px-4 py-3">
-                      <input
-                        type="checkbox"
-                        checked={selected.has(game.id)}
-                        onChange={() => toggleSelected(game.id)}
-                        aria-label={t("Select {title}", { title: game.title })}
-                      />
+                      {game.kind === "game" && canUpdateGames && (
+                        <input
+                          type="checkbox"
+                          checked={selected.has(game.id)}
+                          onChange={() => toggleSelected(game.id)}
+                          aria-label={t("Select {title}", {
+                            title: game.title,
+                          })}
+                        />
+                      )}
                     </td>
                     <td className="px-4 py-3 font-bold text-white">
                       {game.title}
+                      {game.kind === "itch" && (
+                        <span className="ml-2 text-xs font-semibold text-violet-300">
+                          itch.io
+                        </span>
+                      )}
                     </td>
                     <td className="px-4 py-3 text-white/60">
-                      {game.developer_name}
+                      {game.developer_name || "—"}
                     </td>
                     <td className="px-4 py-3">
                       <span
@@ -276,7 +370,7 @@ export default function BackofficeGamesPage() {
                               : "bg-white/10 text-white/50"
                         }`}
                       >
-                        {t(game.status)}
+                        {t(pending ? "Pending" : game.status)}
                       </span>
                     </td>
                     <td className="px-4 py-3 text-white/40">
@@ -284,22 +378,43 @@ export default function BackofficeGamesPage() {
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex items-center justify-end gap-2">
-                        {game.status !== "ACTIVE" && (
+                        {(game.kind === "itch"
+                          ? canReviewItch
+                          : canUpdateGames && game.status !== "ACTIVE") && (
                           <button
-                            onClick={() => approveGame(game.slug)}
+                            onClick={() => {
+                              setNotice(null);
+                              setActionError(null);
+                              if (game.kind === "itch") setItchReview(game);
+                              else void approveGame(game.slug);
+                            }}
                             className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20 text-xs font-black uppercase tracking-wider transition-colors"
                           >
-                            <CheckCircle2 size={14} />
-                            {t("Approve")}
+                            {game.kind === "itch" ? (
+                              <Eye size={14} />
+                            ) : (
+                              <CheckCircle2 size={14} />
+                            )}
+                            {t(
+                              game.kind === "itch" ? "View details" : "Approve",
+                            )}
                           </button>
                         )}
-                        <button
-                          onClick={() => setRejectTarget(game)}
-                          className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-rose-500/10 text-rose-300 hover:bg-rose-500/20 text-xs font-black uppercase tracking-wider transition-colors"
-                        >
-                          <XCircle size={14} />
-                          {t("Reject")}
-                        </button>
+                        {(game.kind === "itch"
+                          ? canReviewItch
+                          : canUpdateGames) && (
+                          <button
+                            onClick={() => {
+                              setActionError(null);
+                              setNotice(null);
+                              setRejectTarget(game);
+                            }}
+                            className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-rose-500/10 text-rose-300 hover:bg-rose-500/20 text-xs font-black uppercase tracking-wider transition-colors"
+                          >
+                            <XCircle size={14} />
+                            {t("Reject")}
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -335,44 +450,66 @@ export default function BackofficeGamesPage() {
         )}
       </div>
 
+      {itchReview && user && (
+        <GameDecisionDialog title={itchReview.title} onClose={closeReview}>
+          <ItchGameReview
+            id={itchReview.id}
+            userId={user.id}
+            onApproved={() => {
+              setItchReview((current) =>
+                current?.id === itchReview.id ? null : current,
+              );
+              setNotice(t("Catalog entry published."));
+              void mutate();
+            }}
+          />
+        </GameDecisionDialog>
+      )}
       {rejectTarget && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 backdrop-blur-sm px-4">
-          <div className="w-full max-w-md rounded-xl border border-white/[0.08] bg-[#14101c] p-6 shadow-2xl">
-            <h2 className="text-xl font-black mb-1">
-              {t("Reject {title}", { title: `“${rejectTarget.title}”` })}
-            </h2>
-            <p className="text-sm text-white/50 font-bold mb-4">
-              {t(
-                "This makes the game private again. The Studio will see this reason.",
-              )}
-            </p>
-            <textarea
-              value={rejectReason}
-              onChange={(e) => setRejectReason(e.target.value)}
-              placeholder={t("Why is this game being rejected?")}
-              rows={4}
-              className="w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-sm font-bold text-white placeholder:text-white/30 outline-none focus:bg-white/10 focus:border-white/20 resize-none"
-            />
-            <div className="flex justify-end gap-3 mt-4">
-              <button
-                onClick={() => {
-                  setRejectTarget(null);
-                  setRejectReason("");
-                }}
-                className="px-4 py-2 rounded-xl text-white/60 hover:text-white font-bold text-sm"
-              >
-                {t("Cancel")}
-              </button>
-              <button
-                onClick={submitReject}
-                disabled={!rejectReason.trim()}
-                className="px-4 py-2 rounded-xl bg-rose-500 text-black font-black text-sm uppercase tracking-wider hover:bg-rose-400 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-              >
-                {t("Reject Game")}
-              </button>
-            </div>
+        <GameDecisionDialog
+          title={t("Reject {title}", { title: rejectTarget.title })}
+          busy={rejecting}
+          onClose={closeRejection}
+        >
+          <p className="text-sm text-white/50 font-bold mb-4">
+            {t(
+              rejectTarget.kind === "itch"
+                ? "This submission will remain private."
+                : "This makes the game private again. The Studio will see this reason.",
+            )}
+          </p>
+          <textarea
+            value={rejectReason}
+            disabled={rejecting}
+            onChange={(e) => setRejectReason(e.target.value)}
+            aria-label={t("Rejection reason")}
+            maxLength={rejectTarget.kind === "itch" ? 1000 : undefined}
+            placeholder={t("Why is this game being rejected?")}
+            rows={4}
+            className="w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-sm font-bold text-white placeholder:text-white/30 outline-none focus:bg-white/10 focus:border-white/20 resize-none"
+          />
+          <div className="flex justify-end gap-3 mt-4">
+            <button
+              onClick={closeRejection}
+              disabled={rejecting}
+              className="px-4 py-2 rounded-xl text-white/60 hover:text-white font-bold text-sm"
+            >
+              {t("Cancel")}
+            </button>
+            <button
+              onClick={submitReject}
+              disabled={rejecting || !rejectReason.trim()}
+              className="px-4 py-2 rounded-xl bg-rose-500 text-black font-black text-sm uppercase tracking-wider hover:bg-rose-400 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+            >
+              {t("Reject Game")}
+            </button>
           </div>
-        </div>
+          {actionError && (
+            <p role="alert" className="text-rose-300">
+              {actionError}
+            </p>
+          )}
+        </GameDecisionDialog>
       )}
     </>
   );

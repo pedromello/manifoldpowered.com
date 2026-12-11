@@ -185,14 +185,15 @@ export function UserMenu({
                 {t("Backoffice")}
               </Link>
             ) : (
-              user?.features?.includes("review:itch_submission:any") && (
+              (user?.features?.includes("review:itch_submission:any") ||
+                user?.features?.includes("read:game:any")) && (
                 <Link
-                  href="/backoffice/itch-imports"
+                  href="/backoffice/games"
                   onClick={() => setIsOpen(false)}
                   className="flex items-center gap-3 px-4 py-2.5 text-sm font-bold text-white/80 hover:bg-white/5"
                 >
                   <Shield size={16} className="text-indigo-400" />
-                  {t("itch.io submissions")}
+                  {t("Backoffice")}
                 </Link>
               )
             )}

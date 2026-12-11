@@ -10,6 +10,7 @@ import { GameStatus, Prisma, ReviewScore } from "generated/prisma/client";
 import studioModel from "models/studio";
 import gameLocalization from "models/game_localization";
 import { catalogOnlySource } from "models/catalog_only_game";
+import auditLog from "models/audit_log";
 import steamInfra, { SteamAppDetailsData } from "infra/steam";
 import {
   highResolutionSteamHeaderImage,
@@ -1323,9 +1324,13 @@ async function findCurationCatalogPage({
   };
 }
 
-async function setStatus(id: string, status: GameStatus) {
+async function setStatus(
+  id: string,
+  status: GameStatus,
+  tx: Prisma.TransactionClient = prisma,
+) {
   if (status === "ACTIVE") {
-    const existing = await prisma.game.findUnique({ where: { id } });
+    const existing = await tx.game.findUnique({ where: { id } });
     const source = catalogOnlySource(existing);
     if (source)
       throw new ValidationError({
@@ -1333,13 +1338,58 @@ async function setStatus(id: string, status: GameStatus) {
         action: "Keep this game as display-only or hide it.",
       });
   }
-  return await prisma.game.update({
+  return await tx.game.update({
     where: {
       id,
     },
     data: {
       status,
     },
+  });
+}
+
+export async function moderateGameStatuses(
+  slugs: string[],
+  status: GameStatus,
+  actorId: string,
+  reason?: string,
+) {
+  return prisma.$transaction(async (tx) => {
+    // The two queue row types have separate decision endpoints. Even a game
+    // whose slug equals a pending proposal ID must not receive that decision.
+    const proposals = await tx.itchSubmission.findMany({
+      where: {
+        id: { in: slugs },
+        OR: [{ status: "PENDING" }, { enrichment_status: "PENDING" }],
+      },
+      select: { id: true },
+    });
+    const games = await tx.game.findMany({
+      where: {
+        slug: { in: slugs, notIn: proposals.map((proposal) => proposal.id) },
+      },
+      select: { id: true, slug: true },
+    });
+    const ids = new Map(games.map((game) => [game.slug, game.id]));
+    const missing = slugs.filter((slug) => !ids.has(slug));
+    if (missing.length) return { missing, games: [] };
+
+    const updatedGames = [];
+    for (const slug of slugs) {
+      const updated = await setStatus(ids.get(slug)!, status, tx);
+      await auditLog.record(
+        {
+          admin_user_id: actorId,
+          action: "game:status:update",
+          target_type: "game",
+          target_id: updated.id,
+          reason,
+        },
+        tx,
+      );
+      updatedGames.push(updated);
+    }
+    return { missing, games: updatedGames };
   });
 }
 

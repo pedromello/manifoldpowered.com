@@ -8,7 +8,6 @@ import {
   reviewItchSubmission,
   submitItchProject,
 } from "models/itch_submissions";
-import { createUnclaimedGame } from "tests/integration/_helpers/game_ownership_claim";
 import orchestrator from "tests/orchestrator";
 
 beforeAll(async () => {
@@ -16,7 +15,7 @@ beforeAll(async () => {
   await orchestrator.clearDatabaseRows();
 });
 
-function listedGame(project_url: string): ItchMetadata {
+function projectPage(project_url: string): ItchMetadata {
   return {
     project_url,
     title: "Source revision fixture",
@@ -26,16 +25,14 @@ function listedGame(project_url: string): ItchMetadata {
     platforms: [],
     classification: "game",
     edition: "full",
-    discovery: "verified",
-    listing_evidence_url: "https://itch.io/games/tag-puzzle",
     captured_at: new Date().toISOString(),
   };
 }
 
-test("a newer restriction prevents a late refresh or earlier preview from restoring listing evidence", async () => {
+test("a newer restriction prevents a late refresh or earlier preview from restoring the direct source", async () => {
   const reviewer = await orchestrator.createAdminUser();
   const project_url = "https://fixture.itch.io/source-revision";
-  const source = listedGame(project_url);
+  const source = projectPage(project_url);
   const preview = await prepareItchPreview(
     reviewer.id,
     project_url,
@@ -83,10 +80,7 @@ test("a newer restriction prevents a late refresh or earlier preview from restor
   }
   await submitItchProject(reviewer.id, input);
   const [after] = await listPendingItchSubmissions();
-  expect(after.metadata).toMatchObject({
-    discovery: "unverified",
-    listing_evidence_url: null,
-  });
+  expect(after.needs_source_refresh).toBe(true);
   await expect(
     reviewItchSubmission(pending.id, reviewer.id, approve),
   ).rejects.toBeInstanceOf(ValidationError);
@@ -95,70 +89,86 @@ test("a newer restriction prevents a late refresh or earlier preview from restor
   ).toBe(0);
 });
 
-test.each(["approve", "reject"] as const)(
-  "a repeat after %s keeps the private enrichment receipt and the original catalog link",
-  async (decision) => {
-    const actor = await orchestrator.createAdminUser();
-    const source = listedGame(`https://fixture.itch.io/enrichment-${decision}`);
-    const game = await createUnclaimedGame(`Existing game ${decision}`);
-    await prisma.game.update({
-      where: { id: game.id },
-      data: { itch_project_url: source.project_url, itch_edition: "full" },
-    });
-    const original = await prisma.itchSubmission.create({
-      data: {
-        status: "APPROVED",
-        game_id: game.id,
-        project_url: source.project_url,
+test("direct refresh recovers a pending proposal without historical source data", async () => {
+  const reviewer = await orchestrator.createAdminUser();
+  const url = "https://fixture.itch.io/legacy-source";
+  const record = await prisma.itchSubmission.create({
+    data: { project_url: url },
+  });
+  await prisma.itchSubmissionReceipt.create({
+    data: {
+      user_id: reviewer.id,
+      submission_id: record.id,
+      suggested_title: "Legacy",
+    },
+  });
+  const source = projectPage(url);
+  const duplicate = await prepareItchPreview(
+    reviewer.id,
+    url,
+    async () => source,
+  );
+  await submitItchProject(reviewer.id, {
+    preview_id: duplicate.preview_id,
+    edition: "full",
+  });
+  const fromQueue = (await listPendingItchSubmissions()).find(
+    (row) => row.id === record.id,
+  );
+  expect(fromQueue).toMatchObject({
+    metadata: null,
+    needs_source_refresh: true,
+  });
+  const refreshed = await refreshItchReviewMetadata(
+    record.id,
+    reviewer.id,
+    async () => source,
+  );
+  expect(refreshed).toMatchObject({
+    metadata: source,
+    needs_source_refresh: false,
+  });
+  expect(await prisma.game.count({ where: { itch_project_url: url } })).toBe(0);
+});
+
+test("old direct snapshots with obsolete Browse fields retain their source and can be reviewed", async () => {
+  const reviewer = await orchestrator.createAdminUser();
+  const url = "https://fixture.itch.io/old-source";
+  const source = {
+    ...projectPage(url),
+    captured_at: "2020-01-01T00:00:00.000Z",
+  };
+  const record = await prisma.itchSubmission.create({
+    data: {
+      project_url: url,
+      metadata: {
+        ...source,
+        discovery: "unverified",
+        listing_evidence_url: null,
       },
-    });
-    const preview = await prepareItchPreview(
-      actor.id,
-      source.project_url,
-      async () => source,
-    );
-    const input = { preview_id: preview.preview_id, edition: "full" as const };
-    const first = await submitItchProject(actor.id, input);
-    expect(first).toMatchObject({
-      created: true,
-      receipt: { kind: "enrichment", status: "PENDING" },
-    });
-    await reviewItchSubmission(
-      original.id,
-      actor.id,
-      decision === "reject"
-        ? {
-            decision: "reject",
-            reason: "Reuse permission was not established.",
-          }
-        : {
-            decision: "approve",
-            title: source.title!,
-            description: source.summary!,
-            cover_url: source.cover_url!,
-            edition: "full",
-            description_origin: "source",
-            reuse_basis: "license",
-            target_game_slug: game.slug,
-          },
-    );
-    const repeated = await submitItchProject(actor.id, input);
-    expect(repeated).toMatchObject({
-      created: false,
-      receipt: {
-        id: first.receipt.id,
-        kind: "enrichment",
-        status: decision === "reject" ? "REJECTED" : "APPROVED",
-      },
-    });
-    const stored = await prisma.itchSubmission.findUniqueOrThrow({
-      where: { id: original.id },
-    });
-    expect(stored).toMatchObject({ status: "APPROVED", game_id: game.id });
-    expect(
-      await prisma.itchSubmissionReceipt.count({
-        where: { submission_id: original.id, user_id: actor.id },
-      }),
-    ).toBe(1);
-  },
-);
+      proposed_edition: "full",
+    },
+  });
+  await prisma.itchSubmissionReceipt.create({
+    data: {
+      user_id: reviewer.id,
+      submission_id: record.id,
+      suggested_title: "Old source",
+    },
+  });
+  const fromQueue = (await listPendingItchSubmissions()).find(
+    (row) => row.id === record.id,
+  );
+  expect(fromQueue?.metadata).toEqual(source);
+  expect(fromQueue?.needs_source_refresh).toBe(false);
+  const decision = await reviewItchSubmission(record.id, reviewer.id, {
+    decision: "approve",
+    title: source.title!,
+    description: source.summary!,
+    cover_url: source.cover_url!,
+    edition: "full",
+    description_origin: "source",
+    reuse_basis: "license",
+  });
+  expect(decision.status).toBe("APPROVED");
+});
