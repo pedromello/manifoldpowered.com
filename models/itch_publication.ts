@@ -1,4 +1,4 @@
-import type { ItchDescription } from "contracts/itch-submissions";
+import type { ItchDescription, ItchMetadata } from "contracts/itch-submissions";
 import { createHash } from "node:crypto";
 import { Prisma } from "generated/prisma/client";
 import { ConflictError, ValidationError } from "infra/errors";
@@ -11,6 +11,7 @@ export interface ReviewedItchMetadata {
   edition: "demo" | "full";
   creator?: string | null;
   platforms?: string[];
+  gallery?: ItchMetadata["gallery"];
   rich_description?: ItchDescription;
 }
 
@@ -60,7 +61,11 @@ export async function publishItchMetadata(
             ? { itch_description: metadata.rich_description }
             : {}),
         },
-        media: { banner: metadata.cover_url, screenshots: [], videos: [] },
+        media: {
+          banner: metadata.cover_url,
+          screenshots: metadata.gallery?.screenshots ?? [],
+          videos: metadata.gallery?.videos ?? [],
+        },
         status: "ONLY_DISPLAY",
         price: 0,
       },

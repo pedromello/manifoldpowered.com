@@ -95,6 +95,7 @@ function ReviewForm({
     const parsed = itchReviewInputSchema.safeParse({
       ...Object.fromEntries(fields),
       decision: "approve",
+      include_gallery: fields.has("include_gallery") || undefined,
       include_source_body: fields.has("include_source_body") || undefined,
     });
     if (!parsed.success) {
@@ -307,6 +308,18 @@ function ReviewForm({
                     <option value="license">{t("Reuse license")}</option>
                   </select>
                 </label>
+                {metadata.gallery && (
+                  <label className="flex items-start gap-2">
+                    <input
+                      type="checkbox"
+                      name="include_gallery"
+                      className="mt-1"
+                    />
+                    {t(
+                      "I have permission to include the project gallery in the catalog.",
+                    )}
+                  </label>
+                )}
                 {Boolean(metadata.rich_description?.length) && (
                   <label className="flex items-start gap-2">
                     <input

@@ -38,7 +38,7 @@ export function isItchCoverUrl(value: string): boolean {
   return (
     /^[A-Za-z0-9_-]{4,300}(?:={1,2}|(?:%3d){1,2})?$/i.test(imageId) &&
     /^(?:original|\d{1,4}x\d{1,4}(?:%23cb?|!)?)$/i.test(size) &&
-    /^(?:[A-Za-z0-9_+-]|%(?:2b|3d)){1,100}\.(?:png|jpe?g|gif|webp)$/i.test(
+    /^(?:[A-Za-z0-9_+-]|%(?:2b|2f|3d)){1,100}\.(?:png|jpe?g|gif|webp)$/i.test(
       filename,
     )
   );
