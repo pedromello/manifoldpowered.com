@@ -1219,8 +1219,7 @@ export const ptBR: Record<string, string> = {
     "Jogo importado com sucesso. Ele ainda não está público. Assim que a moderação aprovar, ele aparecerá no catálogo.",
   "This game has already been imported and is awaiting moderation review.":
     "Este jogo já foi importado e aguarda a revisão da moderação.",
-  "This project is already linked in the catalog.":
-    "Este projeto já está vinculado ao catálogo.",
+  "This game is in the catalog.": "Este jogo está no catálogo.",
   "This project was approved. The catalog entry is currently unavailable.":
     "Este projeto foi aprovado. A ficha está indisponível no momento.",
   "Moderation declined this submission.": "A moderação recusou este envio.",

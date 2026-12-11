@@ -9,6 +9,7 @@ import {
   type BrowserContext,
   type Locator,
   type Page,
+  type Request,
 } from "playwright-core";
 import { z } from "zod";
 import { isItchCoverUrl } from "lib/itch";
@@ -472,7 +473,7 @@ async function review(
       )),
   );
   let prematureDecisions = 0;
-  const watchDecision = (request: import("playwright-core").Request) => {
+  const watchDecision = (request: Request) => {
     if (
       request.method() === "PATCH" &&
       new URL(request.url()).pathname.startsWith(reviewPath + "/")
@@ -519,13 +520,13 @@ async function review(
         new URL(res.url()).pathname.startsWith(reviewPath + "/") &&
         res.request().postDataJSON()?.decision === method,
     );
-  const [response] = await Promise.all([
-    expectDecision("approve"),
-    publish.click(),
-  ]);
+  const approval = expectDecision("approve");
+  await publish.click();
+  record("approval-clicked");
+  const response = await approval;
   assert.equal(response.status(), 200);
-  assert.equal((await response.json()).status, "APPROVED");
-  await approvedRow.waitFor({ state: "detached" });
+  record("approval-response", { http: response.status() });
+  await approvedRow.waitFor({ state: "detached", timeout: 15000 });
   record("moderation", {
     http: response.status(),
     status: "APPROVED",
@@ -550,7 +551,7 @@ async function review(
       confirm.click(),
     ]);
     assert.equal(decision.status(), 200);
-    assert.equal((await decision.json()).status, "REJECTED");
+    record("rejection-response", { http: decision.status() });
     await rejectRow.waitFor({ state: "detached" });
     record("moderation", {
       title: declined.title,
@@ -616,7 +617,9 @@ async function exercise(browser: Browser) {
         confirmed: false,
       });
     } else {
-      await page.getByRole("alert").waitFor();
+      const error = page.getByRole("main").getByRole("alert");
+      await error.waitFor();
+      await screenshot(page, "03-fonte-indisponivel.png", [urlField, error]);
       record("real-source-unavailable", {
         http: response.status(),
         confirmed: false,

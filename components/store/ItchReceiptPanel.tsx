@@ -30,7 +30,7 @@ export function ItchReceiptPanel({
     }
     if (status === "APPROVED")
       return game_slug
-        ? t("This project is already linked in the catalog.")
+        ? t("This game is in the catalog.")
         : t(
             "This project was approved. The catalog entry is currently unavailable.",
           );
