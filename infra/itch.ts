@@ -2,6 +2,7 @@ import { parse, type DefaultTreeAdapterTypes } from "parse5";
 import { NotFoundError, ServiceError, ValidationError } from "infra/errors";
 import { isItchCoverUrl, parseItchProjectUrl } from "lib/itch";
 import {
+  maxItchScreenshots,
   itchDescriptionLimits,
   type ItchDescription,
   type ItchMetadata,
@@ -226,6 +227,59 @@ function uploadPlatforms(dom: Element[]): DownloadPlatform[] {
 const categoryLink =
   /^https:\/\/itch\.io\/(games|game-assets|tools|comics|books|soundtracks|physical-games|game-mods|other)(?:\/([a-z0-9-]{1,80}))?\/?$/;
 
+/** Read only itch's gallery widgets. Never import embed HTML or request metadata URLs. */
+function projectGallery(dom: Element[]): ItchMetadata["gallery"] {
+  const column = unique(
+    dom.filter(
+      (node) => hasClass(node, "right_col") && ancestor(node, "view_game_page"),
+    ),
+  );
+  if (!column) return;
+  const widgets = column.childNodes.filter(isElement);
+  const list = unique(
+    widgets.filter((node) => hasClass(node, "screenshot_list")),
+  );
+  const screenshots = new Set<string>();
+  for (const link of list?.childNodes.filter(isElement) ?? []) {
+    if (
+      link.tagName !== "a" ||
+      !link.childNodes
+        .filter(isElement)
+        .some(
+          (child) => child.tagName === "img" && hasClass(child, "screenshot"),
+        )
+    )
+      continue;
+    const url = attr(link, "href");
+    if (isItchCoverUrl(url)) screenshots.add(url);
+    if (screenshots.size === maxItchScreenshots) break;
+  }
+
+  const video = unique(widgets.filter((node) => hasClass(node, "video_embed")));
+  const player =
+    video &&
+    unique(
+      elements(video).filter((node) => hasClass(node, "video_embed_widget")),
+    );
+  const frame =
+    player &&
+    unique(
+      player.childNodes
+        .filter(isElement)
+        .filter((node) => node.tagName === "iframe"),
+    );
+  const id =
+    frame &&
+    /^(?:https:)?\/\/(?:www\.)?youtube(?:-nocookie)?\.com\/embed\/([\w-]{11})(?:[?#]|$)/.exec(
+      attr(frame, "src"),
+    )?.[1];
+  if (!screenshots.size && !id) return;
+  return {
+    screenshots: [...screenshots],
+    videos: id ? ["https://www.youtube.com/watch?v=" + id] : [],
+  };
+}
+
 const paragraphTags = new Set([
   "div",
   "p",
@@ -441,11 +495,13 @@ function projectPage(html: string, projectUrl: string): ItchMetadata {
     plain(fallbackTitle, 255);
   const cover = meta("og:image");
   const downloads = uploadPlatforms(dom);
+  const gallery = classification === "game" ? projectGallery(dom) : undefined;
   const body =
     classification === "game" ? readDescription(unique(descriptions)) : [];
   return {
     project_url: projectUrl,
     captured_at: new Date().toISOString(),
+    ...(gallery ? { gallery } : {}),
     ...(body.length ? { rich_description: body } : {}),
     title,
     studio,

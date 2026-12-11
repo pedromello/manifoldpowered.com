@@ -423,3 +423,30 @@ test("rejects an otherwise valid document after its shared deadline expires", as
     timeout.mockRestore();
   }
 });
+
+test("imports the trailer and ordered original screenshots only from the official sidebar", async () => {
+  const first = cover.replace("test.png", "Shot%2F.png");
+  const shot = (src: string) =>
+    `<a href="${src}"><img class="screenshot" src="thumbnail"></a>`;
+  const sidebar = `<div class="right_col column">
+    <div class="video_embed"><div class="video_embed_widget"><iframe src="//www.youtube.com/embed/abcdefghijk?start=10"></iframe></div></div>
+    <div class="screenshot_list">${shot(first)}${shot(cover)}${shot(first)}${shot("https://example.org/file.png")}</div></div>`;
+  const page = fixture("project").replace(
+    "</body>",
+    `<div class="view_game_page"><div class="user_formatted">${sidebar}</div>${sidebar}</div></body>`,
+  );
+  const request = transport(page);
+  const metadata = await fetchItchMetadata(url, request);
+  expect(metadata.gallery).toEqual({
+    screenshots: [first, cover],
+    videos: ["https://www.youtube.com/watch?v=abcdefghijk"],
+  });
+  expect(request).toHaveBeenCalledTimes(1);
+  const unsupported = await fetchItchMetadata(
+    url,
+    transport(
+      page.replaceAll("www.youtube.com", "www.youtube.com.example.org"),
+    ),
+  );
+  expect(unsupported.gallery?.videos).toEqual([]);
+});

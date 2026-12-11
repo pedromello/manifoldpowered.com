@@ -1,3 +1,4 @@
+import { MediaGallery } from "components/store/MediaGallery";
 import { ItchDescription } from "components/store/ItchDescription";
 import { GameArtwork } from "components/store/GameArtwork";
 import { useState } from "react";
@@ -106,6 +107,13 @@ export function ItchMetadataPreview({
             <strong>{t("Platforms listed on itch.io")}</strong> ·{" "}
             {declaredPlatforms.join(", ")}
           </p>
+        )}
+        {metadata.gallery && (
+          <MediaGallery
+            images={metadata.gallery.screenshots}
+            videos={metadata.gallery.videos}
+            gameTitle={title ?? t("Game")}
+          />
         )}
         <ItchDescription blocks={metadata.rich_description} />
         {missing.length > 0 && (

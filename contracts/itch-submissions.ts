@@ -67,10 +67,23 @@ export const itchDescriptionSchema = z
 export type ItchDescription = z.infer<typeof itchDescriptionSchema>;
 
 // Old server snapshots contain Browse fields. Only direct project metadata leaves this boundary.
+export const maxItchScreenshots = 20;
 export const itchMetadataSchema = z.object({
   project_url: projectUrl,
   title: title.nullable(),
   rich_description: itchDescriptionSchema.optional(),
+  gallery: z
+    .strictObject({
+      screenshots: z.array(cover).max(maxItchScreenshots),
+      videos: z
+        .array(
+          z
+            .string()
+            .regex(/^https:\/\/www\.youtube\.com\/watch\?v=[a-zA-Z0-9_-]{11}$/),
+        )
+        .max(1),
+    })
+    .optional(),
   summary: z.string().trim().min(1).max(2000).nullable(),
   studio: title.nullable(),
   cover_url: cover.nullable(),
@@ -114,6 +127,7 @@ export const itchReviewInputSchema = z.discriminatedUnion("decision", [
     edition,
     description_origin: z.enum(["source", "editorial"]),
     reuse_basis: z.enum(["creator_permission", "license"]),
+    include_gallery: z.literal(true).optional(),
     include_source_body: z.literal(true).optional(),
     rights_note: z.string().trim().max(1000).optional(),
   }),

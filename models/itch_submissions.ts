@@ -380,6 +380,7 @@ export async function reviewItchSubmission(
       observed = metadata;
       game = await publishItchMetadata(tx, s.project_url, {
         ...decision,
+        gallery: decision.include_gallery ? metadata.gallery : undefined,
         rich_description: decision.include_source_body
           ? metadata.rich_description
           : undefined,

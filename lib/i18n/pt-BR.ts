@@ -336,6 +336,8 @@ export const ptBR: Record<string, string> = {
   Back: "Voltar",
   "Back to {name}": "Voltar para {name}",
   "Back to library": "Voltar à biblioteca",
+  "I have permission to include the project gallery in the catalog.":
+    "Tenho permissão para incluir a galeria do projeto no catálogo.",
   "View details": "Ver detalhes",
   "Open on itch.io": "Abrir no itch.io",
   "I have permission to publish the full project description and its inline images. Include them in the catalog.":
