@@ -353,7 +353,7 @@ export default function BackofficeGamesPage() {
                       {game.title}
                       {game.kind === "itch" && (
                         <span className="ml-2 text-xs font-semibold text-violet-300">
-                          itch.io
+                          {game.is_refresh ? t("itch.io · Update") : "itch.io"}
                         </span>
                       )}
                     </td>

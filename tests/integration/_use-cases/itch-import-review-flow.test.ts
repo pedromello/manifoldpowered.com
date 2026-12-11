@@ -782,3 +782,123 @@ describe("Private itch.io submission and catalog review", () => {
     ).toBe(1);
   });
 });
+
+test("reviewed refresh keeps the original public game and each private decision", async () => {
+  const actor = await createParticipant("activated");
+  const moderator = await createParticipant("admin");
+  const url = "https://fixture.itch.io/refresh";
+  const initial = await submit(actor.token, url, "First edition");
+  const originalReceipt = await initial.json();
+  const [original] = await queueFor(moderator.token, url);
+  const decide = (id: string, body: unknown, token = moderator.token) =>
+    request(queuePath + "/" + id, "PATCH", token, body);
+  expect((await decide(original.id, approve("First edition"))).status).toBe(
+    200,
+  );
+  const game = () =>
+    prisma.game.findUniqueOrThrow({
+      where: { itch_project_url: url },
+      include: { localizations: true },
+    });
+  const before = await game();
+  const gallery = {
+    screenshots: [fixtureCover],
+    videos: ["https://www.youtube.com/watch?v=abcdefghijk"],
+  };
+  const rich_description = [
+    { type: "paragraph" as const, text: "Updated text" },
+    { type: "image" as const, url: fixtureCover },
+  ];
+  const update = async (id = before.id) => {
+    const draft = await preview(actor.token, url, "New edition", {
+      gallery,
+      rich_description,
+      studio: "New studio",
+      platforms: ["Linux"],
+    });
+    return request(submissionsPath, "POST", actor.token, {
+      preview_id: draft.preview_id,
+      edition: "demo",
+      refresh_game_id: id,
+    });
+  };
+  expect((await update(actor.id)).status).toBe(409);
+  const attempts = await Promise.all([update(), update()]);
+  expect(attempts.map((r) => r.status).sort()).toEqual([200, 201]);
+  const receipt = await attempts[0].json();
+  expect(receipt).toMatchObject({
+    kind: "enrichment",
+    status: "PENDING",
+    game_slug: before.slug,
+  });
+  expect(await attempts[1].json()).toEqual(receipt);
+  const pending = await queueFor(moderator.token, url);
+  expect(pending).toHaveLength(1);
+  expect(pending[0]).toMatchObject({
+    is_refresh: true,
+    legacy_target: false,
+    linked_game_slug: before.slug,
+  });
+  expect(
+    (await decide(pending[0].id, approve("Unauthorized"), actor.token)).status,
+  ).toBe(403);
+  expect(await game()).toEqual(before);
+  expect(
+    (
+      await decide(pending[0].id, {
+        decision: "reject",
+        reason: "Test revision",
+      })
+    ).status,
+  ).toBe(200);
+  expect(await game()).toEqual(before);
+  expect((await update()).status).toBe(201);
+  const [revision] = await queueFor(moderator.token, url);
+  expect(revision.id).not.toBe(pending[0].id);
+  const approval = {
+    ...approve("New edition", "demo"),
+    include_gallery: true,
+    include_source_body: true,
+  };
+  expect((await decide(revision.id, approval)).status).toBe(200);
+  expect((await decide(revision.id, approval)).status).toBe(409);
+  expect(await game()).toMatchObject({
+    id: before.id,
+    slug: before.slug,
+    status: before.status,
+    title: "New edition",
+    developer_name: "New studio",
+    itch_edition: "demo",
+    media: gallery,
+    meta_tags: { platforms: ["Linux"], itch_description: rich_description },
+    localizations: [{ locale: "pt-BR", title: "New edition" }],
+  });
+  const repeated = await submit(actor.token, url, "Same project");
+  expect(repeated.status).toBe(200);
+  expect(await repeated.json()).toMatchObject({
+    id: originalReceipt.id,
+    status: "APPROVED",
+  });
+  expect((await update()).status).toBe(201);
+  const [stale] = await queueFor(moderator.token, url);
+  await prisma.game.update({
+    where: { id: before.id },
+    data: { status: "PRIVATE" },
+  });
+  expect((await decide(stale.id, approval)).status).toBe(409);
+  expect((await game()).status).toBe("PRIVATE");
+  expect(
+    (await decide(stale.id, { decision: "reject", reason: "No longer public" }))
+      .status,
+  ).toBe(200);
+  const history = await (
+    await request(submissionsPath, "GET", actor.token)
+  ).json();
+  expect(history.submissions).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ id: originalReceipt.id, status: "APPROVED" }),
+      expect.objectContaining({ id: receipt.id, status: "REJECTED" }),
+      expect.objectContaining({ kind: "enrichment", status: "APPROVED" }),
+    ]),
+  );
+});

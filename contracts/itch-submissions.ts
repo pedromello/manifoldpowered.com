@@ -110,6 +110,7 @@ export type ItchPreviewResult = z.infer<typeof itchPreviewResultSchema>;
 
 export const itchSubmissionInputSchema = z.strictObject({
   preview_id: z.uuid(),
+  refresh_game_id: z.uuid().optional(),
   edition,
 });
 
@@ -146,6 +147,7 @@ const privateReference = z.object({
 });
 
 export const itchReviewItemSchema = privateReference.extend({
+  is_refresh: z.boolean().optional(),
   legacy_target: z.boolean().optional(),
   needs_source_refresh: z.boolean().optional(),
   metadata: itchMetadataSchema.nullable(),

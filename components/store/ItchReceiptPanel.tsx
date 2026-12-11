@@ -20,6 +20,10 @@ export function ItchReceiptPanel({
   const { title, project_url, status, game_slug, kind } = receipt;
   function message() {
     if (kind === "enrichment") {
+      if (status === "PENDING" && created !== false)
+        return t(
+          "Update submitted for review. The current game stays public until approval.",
+        );
       if (status === "PENDING")
         return t(
           "An update for this catalog entry is already awaiting moderation.",

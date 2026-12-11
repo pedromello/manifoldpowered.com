@@ -740,6 +740,46 @@ async function exercise(browser: Browser) {
     editionBadge: await badge.innerText(),
     decodedCoverWidth: publishedCoverWidth,
   });
+  if (!live) {
+    assert.equal(await item.getByText("Atualizar do itch.io").count(), 0);
+    await page.goto(itemPath, { waitUntil: "domcontentloaded" });
+    await page.getByRole("link", { name: "Atualizar do itch.io" }).click();
+    await page
+      .getByRole("button", { name: "Ver prévia da atualização" })
+      .click();
+    const send = page.getByRole("button", {
+      name: "Enviar atualização para revisão",
+    });
+    await send.waitFor();
+    assert.equal(
+      await page.getByLabel("Edição no itch.io").inputValue(),
+      edition,
+    );
+    await send.click();
+    await page
+      .getByText(
+        "Atualização enviada para revisão. A ficha atual continua pública até a aprovação.",
+      )
+      .waitFor();
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page
+      .getByText(
+        "Atualização enviada para revisão. A ficha atual continua pública até a aprovação.",
+      )
+      .waitFor();
+    await item.reload({ waitUntil: "domcontentloaded" });
+    await heading.waitFor();
+    const queue = await reviewer.newPage();
+    await queue.goto("/pt-BR/backoffice/games", {
+      waitUntil: "domcontentloaded",
+    });
+    await queue.getByRole("button", { name: /^Pendentes?$/i }).click();
+    const row = queue.getByRole("row").filter({ hasText: title });
+    await row.getByText("itch.io · Atualização").waitFor();
+    await row.getByRole("button", { name: "Ver detalhes" }).click();
+    await queue.getByText(/Atualização da ficha · /).waitFor();
+    record("pending-update", { itemPath, edition });
+  }
 }
 
 const browser = await chromium.launch({

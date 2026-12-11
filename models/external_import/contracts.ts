@@ -61,7 +61,10 @@ export type ImportOutcome =
   | "CACHED_FAILURE"
   | "CACHE_HIT";
 
-/** A strategy knows a source's reference and catalog format, never its persistence or scheduling. */
+/** A strategy owns source parsing and normalization, never persistence or scheduling.
+ * Every provider also needs game-page refresh and its publication workflow.
+ * See docs/store-import-checklist.md for the required end-to-end checks.
+ */
 export interface StoreImportStrategy<Reference, Snapshot = StoreSnapshot> {
   parseReference(input: string): Reference;
   fetchSnapshot(reference: Reference, audit: ImportAudit): Promise<Snapshot>;

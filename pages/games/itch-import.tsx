@@ -35,11 +35,13 @@ export default function ItchImportPage() {
   const { t } = useI18n();
   const router = useRouter();
   const viewingReceipt = router.query.receipt !== undefined;
+  const updating = router.query.refresh !== undefined;
+  const title = updating ? t("Update from itch.io") : t("Import from itch.io");
   return (
     <ExternalImportLayout
       permission="import:itch_game"
-      title={t("Import from itch.io")}
-      heading={t("Import from itch.io")}
+      title={title}
+      heading={title}
       navigation={
         !viewingReceipt && (
           <Link
@@ -54,9 +56,13 @@ export default function ItchImportPage() {
       description={
         viewingReceipt
           ? undefined
-          : t(
-              "Paste the itch.io project link to preview its details and select the edition for the catalog.",
-            )
+          : updating
+            ? t(
+                "Preview the latest project details. The current game stays public until moderation approves the update.",
+              )
+            : t(
+                "Paste the itch.io project link to preview its details and select the edition for the catalog.",
+              )
       }
     >
       {(userId) => <ItchSubmissions key={userId} userId={userId} />}
@@ -162,7 +168,7 @@ function ItchSubmissions({ userId }: { userId: string }) {
           </div>
         </>
       ) : (
-        <ProjectImportForm onConfirmed={onConfirmed} />
+        <ProjectImportForm key={router.asPath} onConfirmed={onConfirmed} />
       )}
       <section
         aria-labelledby="itch-history"
@@ -231,7 +237,13 @@ function ProjectImportForm({
   onConfirmed: (result: Confirmation) => Promise<void>;
 }) {
   const { t, translateError } = useI18n();
-  const [url, setUrl] = useState("");
+  const { query } = useRouter();
+  const updating = query.refresh !== undefined;
+  const [url, setUrl] = useState(
+    updating && typeof query.url === "string"
+      ? (parseItchProjectUrl(query.url) ?? "")
+      : "",
+  );
   const [edition, setEdition] = useState<"demo" | "full" | "">("");
   const request = useRef<AbortController | null>(null);
   useEffect(() => () => request.current?.abort(), []);
@@ -280,7 +292,11 @@ function ProjectImportForm({
       const snapshot = itchPreviewResultSchema.parse(await response.json());
       if (!controller.signal.aborted) {
         setUrl(canonical);
-        setEdition(snapshot.metadata.edition ?? "");
+        setEdition(
+          updating && (query.edition === "demo" || query.edition === "full")
+            ? query.edition
+            : (snapshot.metadata.edition ?? ""),
+        );
         setPreview(snapshot);
       }
     } catch {
@@ -310,7 +326,11 @@ function ProjectImportForm({
       const response = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ preview_id: preview.preview_id, edition }),
+        body: JSON.stringify({
+          preview_id: preview.preview_id,
+          edition,
+          refresh_game_id: query.refresh,
+        }),
         signal: controller.signal,
       });
       if (!response.ok) {
@@ -381,7 +401,11 @@ function ProjectImportForm({
               }
               onClick={confirm}
             >
-              {busy ? t("Sending...") : t("Confirm import")}
+              {busy
+                ? t("Sending...")
+                : updating
+                  ? t("Submit update for review")
+                  : t("Confirm import")}
             </button>
             <button
               type="button"
@@ -392,10 +416,22 @@ function ProjectImportForm({
                 setError(null);
               }}
             >
-              {t("Change project link")}
+              {updating ? t("Back") : t("Change project link")}
             </button>
           </div>
         </section>
+      ) : updating ? (
+        <form onSubmit={showPreview} className="space-y-4">
+          <p className="break-all text-sm">{url}</p>
+          {error && (
+            <p role="alert" className="text-rose-300">
+              {error}
+            </p>
+          )}
+          <button className={buttonClass} disabled={busy} type="submit">
+            {busy ? t("Loading...") : t("Preview update")}
+          </button>
+        </form>
       ) : (
         <ExternalImportReferenceForm
           label={t("itch.io project URL")}

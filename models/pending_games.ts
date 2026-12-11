@@ -11,6 +11,7 @@ export const pendingGamesQuery = z.strictObject({
 
 interface QueueRow {
   kind: "game" | "itch";
+  is_refresh: boolean;
   id: string;
   slug: string | null;
   project_url: string | null;
@@ -26,14 +27,14 @@ export async function listPendingGames(
   const sources: Prisma.Sql[] = [];
   if (scopes.games) {
     sources.push(Prisma.sql`
-      SELECT 'game' AS kind, id, slug, NULL::text AS project_url, title, developer_name, created_at
+      SELECT 'game' AS kind, false AS is_refresh, id, slug, NULL::text AS project_url, title, developer_name, created_at
       FROM games WHERE status = 'PRIVATE'
       ${q ? Prisma.sql`AND strpos(lower(concat_ws(' ', title, description, slug, developer_name)), lower(${q})) > 0` : Prisma.empty}
     `);
   }
   if (scopes.itch) {
     sources.push(Prisma.sql`
-      SELECT 'itch' AS kind, id, NULL::text AS slug, project_url, title, metadata->>'studio' AS developer_name, created_at
+      SELECT 'itch' AS kind, is_refresh, id, NULL::text AS slug, project_url, title, metadata->>'studio' AS developer_name, created_at
       FROM (${pendingItchReviewsQuery}) AS proposals
       ${q ? Prisma.sql`WHERE strpos(lower(concat_ws(' ', title, project_url, metadata->>'studio')), lower(${q})) > 0` : Prisma.empty}
     `);
@@ -54,8 +55,9 @@ export async function listPendingGames(
     { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
   );
   return {
-    items: rows.map((row) => ({
+    items: rows.map(({ is_refresh, ...row }) => ({
       ...row,
+      ...(is_refresh ? { is_refresh: true as const } : {}),
       created_at: row.created_at.toISOString(),
     })),
     pagination: { page, limit, total, pages: Math.ceil(total / limit) },

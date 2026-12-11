@@ -32,3 +32,9 @@ A contributor chooses the itch.io edition and receives a private receipt. Approv
 Use the versioned migrations in a dedicated local database. The browser regression exercises the account menu, project preview, receipt, pending games queue and anonymous catalog.
 
 Run the local server against a dedicated database. For the synthetic browser regression only, start Next with `NODE_OPTIONS="--require=$PWD/tests/visual/itch-fixture-transport.cjs"`. Set `MANIFOLD_PREVIEW_ORIGIN`, `POSTGRES_HOST` and `POSTGRES_DB` to the same loopback server/database when running `npm run test:itch-browser`. Set `CHROMIUM_PATH` if using an installed Chromium, and optionally set `ITCH_VISUAL_CAPTURE_DIR` to save screenshots. Set `ITCH_VISUAL_MODE=live-newton` to preview Newton's Soccer from its real project URL without confirming a submission. The synthetic transport only answers the generated fixture project's routes.
+
+## Updating an imported game
+
+On a public, unmanaged itch.io catalog entry, an account with import permission can choose **Update from itch.io → Preview update → Submit update for review**. Check the edition, which defaults to the current catalog value. A normal import of the same URL still returns the original receipt. An explicit update has its own receipt and appears under **Games → Pending** as an update. Repeated requests share one pending decision without replacing the submitted snapshot.
+
+The server verifies the existing game ID, canonical project URL and catalog-only status on submission and again on approval. The current page remains public during review and after rejection. Approval updates that same entry and its Portuguese fallback, preserving its slug, relationships and manual translations. Confirm reuse separately for the rich description and gallery. Unselected optional content and missing media are retained. Historical link suggestions cannot authorize updates.

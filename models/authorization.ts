@@ -835,7 +835,13 @@ function filterOutput(user: Partial<User>, feature: string, resource: unknown) {
       nintendo_nsuid: gameOutput.nintendo_nsuid,
       playstation_product_id: gameOutput.playstation_product_id,
       ...(itchUrl
-        ? { itch_project_url: itchUrl, itch_edition: gameOutput.itch_edition }
+        ? {
+            itch_project_url: itchUrl,
+            itch_edition: gameOutput.itch_edition,
+            ...(gameOutput.itch_catalog_only && !gameOutput.studio_id
+              ? { itch_refreshable: true }
+              : {}),
+          }
         : {}),
       claimable:
         !catalogOnly &&

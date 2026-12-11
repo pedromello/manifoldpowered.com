@@ -118,7 +118,6 @@ test.each([
       ),
     "NotFoundError",
   ],
-  ["rate limit", () => html("", { status: 429 }), "ServiceError"],
   [
     "declared size exceeds the limit",
     () =>
@@ -154,6 +153,16 @@ test.each([
 ] as const)("stops on %s", async (_label, response, name) => {
   const request = jest.fn(async () => response());
   await expect(fetchItchMetadata(url, request)).rejects.toMatchObject({ name });
+  expect(request).toHaveBeenCalledTimes(1);
+});
+
+test("reports upstream rate limiting without retrying the project", async () => {
+  const request = jest.fn(async () => html("", { status: 429 }));
+  await expect(fetchItchMetadata(url, request)).rejects.toMatchObject({
+    name: "ServiceError",
+    message:
+      "itch.io is temporarily limiting requests. Please try again later.",
+  });
   expect(request).toHaveBeenCalledTimes(1);
 });
 

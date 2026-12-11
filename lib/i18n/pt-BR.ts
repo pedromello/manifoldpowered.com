@@ -1,4 +1,15 @@
 export const ptBR: Record<string, string> = {
+  "itch.io · Update": "itch.io · Atualização",
+  "Update from itch.io": "Atualizar do itch.io",
+  "Preview the latest project details. The current game stays public until moderation approves the update.":
+    "Confira os dados mais recentes do projeto. A ficha atual continua pública até a moderação aprovar a atualização.",
+  "Preview update": "Ver prévia da atualização",
+  "Submit update for review": "Enviar atualização para revisão",
+  "Update submitted for review. The current game stays public until approval.":
+    "Atualização enviada para revisão. A ficha atual continua pública até a aprovação.",
+  "Catalog update · {slug}": "Atualização da ficha · {slug}",
+  "This catalog entry cannot be updated from this itch.io project.":
+    "Não é possível atualizar esta ficha com esse projeto do itch.io.",
   "Official clicks: {official}; affiliate clicks: {affiliate}":
     "Cliques em lojas oficiais: {official}; cliques afiliados: {affiliate}",
   Brazil: "Brasil",
@@ -342,6 +353,9 @@ export const ptBR: Record<string, string> = {
   "Open on itch.io": "Abrir no itch.io",
   "I have permission to publish the full project description and its inline images. Include them in the catalog.":
     "Tenho permissão para publicar a descrição completa do projeto e as imagens que ela contém. Incluir no catálogo.",
+  "Approve update": "Aprovar atualização",
+  "itch.io is temporarily limiting requests. Please try again later.":
+    "O itch.io está limitando as consultas temporariamente. Tente novamente mais tarde.",
   "Approve game": "Aprovar jogo",
   "Game rejected.": "Jogo rejeitado.",
   "Catalog entry published.": "Ficha publicada no catálogo.",
