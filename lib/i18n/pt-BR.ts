@@ -336,6 +336,14 @@ export const ptBR: Record<string, string> = {
   Back: "Voltar",
   "Back to {name}": "Voltar para {name}",
   "Back to library": "Voltar à biblioteca",
+  "Approve game": "Aprovar jogo",
+  "Game rejected.": "Jogo rejeitado.",
+  "Catalog entry published.": "Ficha publicada no catálogo.",
+  "This submission will remain private.": "Este envio continuará privado.",
+  "This older submission targets an existing game. You can keep it pending or reject it.":
+    "Este envio antigo indica um jogo existente. Você pode mantê-lo pendente ou rejeitá-lo.",
+  "Refresh the project page to confirm that it is an accessible game.":
+    "Atualize os dados da página do projeto para confirmar que o jogo está acessível.",
   "Back to Manifold": "Voltar ao Manifold",
   Backoffice: "Administração",
   "Back to Store": "Voltar à loja",
@@ -1111,6 +1119,13 @@ export const ptBR: Record<string, string> = {
   "Import from Steam": "Importar da Steam",
   "Import from Steam | Manifold": "Importar da Steam | Manifold",
   "Import from itch.io": "Importar do itch.io",
+  Home: "Início",
+  "Import another": "Importar outro",
+  "Private receipt": "Recibo privado",
+  "Could not load this receipt.": "Não foi possível carregar este recibo.",
+  "This receipt is unavailable.": "Este recibo está indisponível.",
+  "Your submission is private and awaiting moderation.":
+    "Seu envio está privado e aguarda a revisão da moderação.",
   "The game already has a public catalog entry. Your proposed changes are awaiting moderation.":
     "O jogo já tem uma ficha pública no catálogo. As alterações propostas aguardam a revisão da moderação.",
   "An update for this catalog entry is already awaiting moderation.":

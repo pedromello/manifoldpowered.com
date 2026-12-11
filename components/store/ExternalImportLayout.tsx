@@ -10,7 +10,7 @@ interface Props {
   permission: string;
   title: string;
   heading: string;
-  description: string;
+  description?: string;
   navigation?: ReactNode;
   children: (userId: string) => ReactNode;
 }
@@ -50,7 +50,7 @@ export function ExternalImportLayout({
         <div className="mx-auto max-w-lg rounded-2xl border border-white/10 bg-white/5 p-8">
           {navigation}
           <h1 className="text-3xl font-black">{heading}</h1>
-          <p className="my-5 text-white/65">{description}</p>
+          {description && <p className="my-5 text-white/65">{description}</p>}
           {isLoading || needsLogin ? (
             <Loader2
               className="animate-spin text-white/40"

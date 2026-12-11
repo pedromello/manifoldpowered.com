@@ -6,6 +6,11 @@ module.exports = {
   async redirects() {
     return [
       {
+        source: "/backoffice/itch-imports",
+        destination: "/backoffice/games",
+        permanent: false,
+      },
+      {
         source: "/favicon.ico",
         destination: "/images/brand/manifold-ico.ico",
         permanent: true,

@@ -15,7 +15,7 @@ export type ItchTransport = (
 function unavailable() {
   return new NotFoundError({
     message: "This itch.io project is unavailable for sharing.",
-    action: "Choose a publicly listed project with an accessible project page.",
+    action: "Choose a public itch.io project that is available for sharing.",
   });
 }
 function invalidResponse(cause?: unknown) {
@@ -27,6 +27,7 @@ function invalidResponse(cause?: unknown) {
 }
 
 const maxDocumentBytes = 512 * 1024;
+const lookupTimeoutMs = 8000;
 const noIndex = /\b(?:noindex|none)\b/i;
 
 /** Both the headers and the decoded body share the caller's deadline. */
@@ -43,20 +44,22 @@ async function getHtml(
     headers: { Accept: "text/html", "Accept-Language": "en" },
     signal,
   });
-  const body = response.body;
-  if (
-    [401, 403, 404, 410].includes(response.status) ||
-    noIndex.test(response.headers.get("x-robots-tag") ?? "")
-  ) {
-    await body?.cancel().catch(() => undefined);
-    throw unavailable();
-  }
-  if (!body) throw invalidResponse();
-  const reader = body.getReader();
+  const reader = response.body?.getReader();
+  const cancel = () => {
+    void reader?.cancel().catch(() => undefined);
+  };
+  signal.addEventListener("abort", cancel, { once: true });
   try {
+    signal.throwIfAborted();
+    if (response.redirected || (response.url && response.url !== url))
+      throw invalidResponse();
     if (
-      response.redirected ||
-      (response.url && response.url !== url) ||
+      [401, 403, 404, 410, 451].includes(response.status) ||
+      noIndex.test(response.headers.get("x-robots-tag") ?? "")
+    )
+      throw unavailable();
+    if (
+      !reader ||
       response.status !== 200 ||
       !/^text\/html\s*(?:;|$)/i.test(
         response.headers.get("content-type") ?? "",
@@ -70,14 +73,16 @@ async function getHtml(
     let bytes = 0;
     for (;;) {
       const result = await reader.read();
+      signal.throwIfAborted();
       if (result.done) return chunks.join("") + decoder.decode();
       bytes += result.value.byteLength;
       if (bytes > maxDocumentBytes) throw invalidResponse();
       chunks.push(decoder.decode(result.value, { stream: true }));
     }
   } finally {
-    await reader.cancel().catch(() => undefined);
-    reader.releaseLock();
+    signal.removeEventListener("abort", cancel);
+    cancel();
+    reader?.releaseLock();
   }
 }
 
@@ -141,23 +146,6 @@ function textContent(element: Element) {
 }
 function unique<T>(values: T[]): T | null {
   return values.length === 1 ? values[0] : null;
-}
-
-interface ProjectPage {
-  metadata: Pick<
-    ItchMetadata,
-    | "title"
-    | "summary"
-    | "studio"
-    | "cover_url"
-    | "platforms"
-    | "download_platforms"
-    | "classification"
-    | "edition"
-  >;
-  id: string;
-  genres: string[];
-  tags: string[];
 }
 
 const platformNames = new Set([
@@ -231,7 +219,7 @@ function uploadPlatforms(dom: Element[]): DownloadPlatform[] {
 const categoryLink =
   /^https:\/\/itch\.io\/(games|game-assets|tools|comics|books|soundtracks|physical-games|game-mods|other)(?:\/([a-z0-9-]{1,80}))?\/?$/;
 
-function projectPage(html: string, projectUrl: string): ProjectPage {
+function projectPage(html: string, projectUrl: string): ItchMetadata {
   const dom = elements(parse(html));
   const head = dom.find((node) => node.tagName === "head");
   if (!head) throw invalidResponse();
@@ -252,7 +240,10 @@ function projectPage(html: string, projectUrl: string): ProjectPage {
     ) ||
     dom.some(
       (n) =>
-        n.tagName === "input" && attr(n, "type").toLowerCase() === "password",
+        (n.tagName === "input" &&
+          attr(n, "type").toLowerCase() === "password") ||
+        (n.tagName === "form" &&
+          /^(?:https:\/\/itch\.io)?\/login(?:[?#]|$)/.test(attr(n, "action"))),
     )
   )
     throw unavailable();
@@ -291,6 +282,15 @@ function projectPage(html: string, projectUrl: string): ProjectPage {
       .filter((n) => n.tagName === "td");
     if (cells.length === 2) {
       const heading = textContent(cells[0]).trim();
+      if (
+        ["Visibility", "Access", "Access control"].includes(heading) &&
+        [cells[1], ...elements(cells[1])].some((node) =>
+          /^(?:private|draft|restricted|password[- ]protected|unlisted(?: in search (?:&|and) browse)?)$/i.test(
+            textContent(node).trim(),
+          ),
+        )
+      )
+        throw unavailable();
       if (rows.has(heading)) throw invalidResponse();
       rows.set(
         heading,
@@ -310,12 +310,6 @@ function projectPage(html: string, projectUrl: string): ProjectPage {
       : categories.has("games")
         ? "game"
         : "other";
-  const slugs = (heading: string, prefix: string) =>
-    linksFor(heading)
-      .map((parts) => parts[2] || "")
-      .filter((value) => value.startsWith(prefix))
-      .map((value) => value.slice(prefix.length))
-      .filter((s) => /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(s));
   const titleNode = unique(
     dom.filter((n) => n.tagName === "h1" && hasClass(n, "game_title")),
   );
@@ -337,74 +331,26 @@ function projectPage(html: string, projectUrl: string): ProjectPage {
   const cover = meta("og:image");
   const downloads = uploadPlatforms(dom);
   return {
-    id,
-    genres: slugs("Genre", "genre-"),
-    tags: slugs("Tags", "tag-"),
-    metadata: {
-      title,
-      studio,
-      summary: plain(meta("og:description") ?? "", 300),
-      cover_url: cover && isItchCoverUrl(cover) ? cover : null,
-      platforms: [
-        ...new Set(
-          (rows.get("Platforms") ?? [])
-            .map((n) => textContent(n).trim())
-            .filter((value) => platformNames.has(value)),
-        ),
-      ],
-      ...(downloads.length ? { download_platforms: downloads } : {}),
-      classification,
-      edition:
-        title && /(?:\[demo\]|\(demo\)|[-–—]\s+(?:free\s+)?demo)$/i.test(title)
-          ? "demo"
-          : null,
-    },
+    project_url: projectUrl,
+    captured_at: new Date().toISOString(),
+    title,
+    studio,
+    summary: plain(meta("og:description") ?? "", 300),
+    cover_url: cover && isItchCoverUrl(cover) ? cover : null,
+    platforms: [
+      ...new Set(
+        (rows.get("Platforms") ?? [])
+          .map((n) => textContent(n).trim())
+          .filter((value) => platformNames.has(value)),
+      ),
+    ],
+    ...(downloads.length ? { download_platforms: downloads } : {}),
+    classification,
+    edition:
+      title && /(?:\[demo\]|\(demo\)|[-–—]\s+(?:free\s+)?demo)$/i.test(title)
+        ? "demo"
+        : null,
   };
-}
-
-function browseCandidates(page: ProjectPage, projectUrl: string): string[] {
-  const titleWords = new Set(
-    new URL(projectUrl).pathname.slice(1).split(/[-_]/),
-  );
-  // A tag in the project's slug is often more selective than generic tags such as "2D".
-  const tags = Array.from(new Set(page.tags)).sort(
-    (a, b) => Number(titleWords.has(b)) - Number(titleWords.has(a)),
-  );
-  const base = "https://itch.io/games";
-  const genre = page.genres[0];
-  const prefix = genre ? base + "/genre-" + genre : base;
-  return [
-    ...new Set([
-      ...tags.slice(0, 2).map((tag) => prefix + "/tag-" + tag),
-      prefix,
-    ]),
-  ];
-}
-
-/** Count only the title of the grid's own game card, with the same provider project ID. */
-function browseCard(
-  html: string,
-  projectUrl: string,
-  id: string,
-): Element | null {
-  const grid = unique(
-    elements(parse(html)).filter((n) => hasClass(n, "browse_game_grid")),
-  );
-  if (!grid) return null;
-  const cards = elements(grid).filter(
-    (n) => hasClass(n, "game_cell") && attr(n, "data-game_id") === id,
-  );
-  const card = unique(cards);
-  if (!card) return null;
-  const link = unique(
-    elements(card).filter(
-      (n) =>
-        n.tagName === "a" && hasClass(n, "title") && hasClass(n, "game_link"),
-    ),
-  );
-  return link && parseItchProjectUrl(attr(link, "href")) === projectUrl
-    ? card
-    : null;
 }
 
 export async function readItchMetadata(
@@ -416,46 +362,17 @@ export async function readItchMetadata(
       message: "Invalid itch.io project reference.",
       action: "Use the canonical public itch.io project URL.",
     });
-  const signal = AbortSignal.timeout(8000);
-  let page: ProjectPage;
+  const deadline = performance.now() + lookupTimeoutMs;
+  const signal = AbortSignal.timeout(lookupTimeoutMs);
   try {
-    page = projectPage(await getHtml(projectUrl, request, signal), projectUrl);
+    const html = await getHtml(projectUrl, request, signal);
+    const metadata = projectPage(html, projectUrl);
+    signal.throwIfAborted();
+    if (performance.now() >= deadline) throw invalidResponse();
+    return metadata;
   } catch (error) {
     if (error instanceof NotFoundError || error instanceof ServiceError)
       throw error;
     throw invalidResponse(error);
   }
-  const snapshot: ItchMetadata = {
-    project_url: projectUrl,
-    ...page.metadata,
-    discovery: "unverified",
-    listing_evidence_url: null,
-    captured_at: new Date().toISOString(),
-  };
-  if (snapshot.classification !== "game") return snapshot;
-  for (const candidate of browseCandidates(page, projectUrl)) {
-    try {
-      const card = browseCard(
-        await getHtml(candidate, request, signal),
-        projectUrl,
-        page.id,
-      );
-      if (card) {
-        const summary = unique(
-          elements(card).filter((n) => hasClass(n, "game_text")),
-        );
-        if (summary)
-          snapshot.summary =
-            plain(textContent(summary), 300) ?? snapshot.summary;
-        return {
-          ...snapshot,
-          discovery: "verified",
-          listing_evidence_url: candidate,
-        };
-      }
-    } catch {
-      break;
-    }
-  }
-  return snapshot;
 }

@@ -113,13 +113,6 @@ export function ItchMetadataPreview({
             })}
           </p>
         )}
-        {metadata.discovery === "unverified" && (
-          <p className="text-sm text-amber-200">
-            {t(
-              "Public listing on itch.io could not be verified. The submission will stay private until listing is confirmed.",
-            )}
-          </p>
-        )}
         {metadata.classification !== "game" && (
           <p className="text-sm text-amber-200">
             {metadata.classification === "other"

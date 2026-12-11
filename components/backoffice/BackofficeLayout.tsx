@@ -39,8 +39,9 @@ export function BackofficeLayout({ children }: { children: ReactNode }) {
   const { user, isLoading, isLoggedOut, isAdmin } = useBackofficeAccess();
   const canOpenPage =
     isAdmin ||
-    (router.pathname === "/backoffice/itch-imports" &&
-      user?.features.includes("review:itch_submission:any"));
+    (router.pathname === "/backoffice/games" &&
+      (user?.features.includes("read:game:any") ||
+        user?.features.includes("review:itch_submission:any")));
 
   useEffect(() => {
     if (isLoading) return;

@@ -1,4 +1,5 @@
 import orchestrator from "tests/orchestrator";
+import { prisma } from "infra/database";
 import webserver from "infra/webserver";
 import auditLog from "models/audit_log";
 
@@ -58,6 +59,31 @@ describe("PATCH /api/v1/backoffice/games/[slug]/status", () => {
   });
 
   describe("Authenticated admin user", () => {
+    test("an itch proposal ID cannot publish a game even when its slug matches", async () => {
+      const admin = await orchestrator.createAdminUser();
+      const token = (await orchestrator.createSession(admin.id)).token;
+      const proposal = await prisma.itchSubmission.create({
+        data: { project_url: "https://fixture.itch.io/typed-target" },
+      });
+      const game = await orchestrator.createGame(admin.id);
+      await prisma.game.update({
+        where: { id: game.id },
+        data: { slug: proposal.id },
+      });
+      const response = await patchStatus(
+        proposal.id,
+        { status: "ACTIVE" },
+        token,
+      );
+      expect(response.status).toBe(404);
+      expect(
+        await prisma.game.findUnique({ where: { id: game.id } }),
+      ).toMatchObject({ status: "PRIVATE" });
+      expect(
+        await prisma.itchSubmission.findUnique({ where: { id: proposal.id } }),
+      ).toMatchObject({ status: "PENDING", game_id: null });
+    });
+
     test("Approving a game (ACTIVE) does not require a reason", async () => {
       const owner = await orchestrator.createUser();
       await orchestrator.activateUser(owner.id);

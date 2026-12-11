@@ -16,10 +16,9 @@ const fixtures = join(__dirname, "../fixtures/itch-metadata");
 const upstream = globalThis.fetch;
 const uniqueId = "[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}";
 const project = new RegExp(
-  "^https://manifold-fixtures\\.itch\\.io/(" + uniqueId + ")$",
-);
-const browse = new RegExp(
-  "^https://itch\\.io/games/genre-adventure/tag-manifold-(" + uniqueId + ")$",
+  "^https://manifold-fixtures\\.itch\\.io/(paper-circuit|signal-garden)-(" +
+    uniqueId +
+    ")$",
 );
 
 globalThis.fetch = async function fixtureFetch(input, options) {
@@ -29,22 +28,30 @@ globalThis.fetch = async function fixtureFetch(input, options) {
       : input instanceof URL
         ? input.href
         : input.url;
-  const projectMatch = project.exec(url);
-  const id = (projectMatch || browse.exec(url))?.[1];
-  if (!id) return upstream(input, options);
-  const template = readFileSync(
-    join(fixtures, projectMatch ? "project.html" : "browse.html"),
-    "utf8",
-  );
+  const match = project.exec(url);
+  if (!match) {
+    if (url.startsWith("https://itch.io/"))
+      throw new Error(
+        "The direct project preview must not request a discovery page.",
+      );
+    return upstream(input, options);
+  }
+  const [, name, id] = match;
+  const title =
+    (name === "paper-circuit" ? "Paper Circuit" : "Signal Garden") +
+    " · " +
+    id.slice(0, 6);
+  const summary =
+    name === "paper-circuit"
+      ? "Guide a paper plane along a winding woodland course."
+      : "Build a garden of musical signals.";
+  const template = readFileSync(join(fixtures, "project.html"), "utf8");
   const html = template
-    .replaceAll(
-      "angus-studio.itch.io/flappy-paper",
-      "manifold-fixtures.itch.io/" + id,
-    )
+    .replaceAll("https://angus-studio.itch.io/flappy-paper", url)
     .replaceAll("angus-studio.itch.io", "manifold-fixtures.itch.io")
-    .replaceAll("Flappy Paper", "Paper Circuit")
+    .replaceAll("Flappy Paper", title)
     .replaceAll("Angus Game Studio", "Manifold Browser Fixtures")
-    .replaceAll(/tag-[a-z0-9-]+/g, "tag-manifold-" + id);
+    .replace("Fly a paper between the trees!", summary);
   const response = new Response(html, {
     headers: { "Content-Type": "text/html; charset=utf-8" },
   });

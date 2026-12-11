@@ -28,6 +28,10 @@ import {
   itchReviewItemSchema,
 } from "contracts/itch-submissions";
 import { createHash } from "node:crypto";
+import {
+  pendingCatalogGameSchema,
+  pendingItchGameSchema,
+} from "contracts/pending-games";
 import { purchaseModeForGame, steamPageForGame } from "lib/game-purchase-mode";
 import { parseItchProjectUrl } from "lib/itch";
 import { catalogOnlySource } from "models/catalog_only_game";
@@ -598,6 +602,13 @@ function storeManagementCapabilities(
 function filterOutput(user: Partial<User>, feature: string, resource: unknown) {
   validateUser(user);
   validateFeature(feature);
+
+  if (typeof resource === "object" && resource !== null && "kind" in resource) {
+    if (feature === "read:game:any" && resource.kind === "game")
+      return pendingCatalogGameSchema.parse(resource);
+    if (feature === "review:itch_submission:any" && resource.kind === "itch")
+      return pendingItchGameSchema.parse(resource);
+  }
 
   if (feature === "import:itch_game") {
     return typeof resource === "object" &&
