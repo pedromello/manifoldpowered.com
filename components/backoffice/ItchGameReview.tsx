@@ -1,4 +1,6 @@
 import { useCallback, useState, type FormEvent } from "react";
+import { ExternalLink } from "lucide-react";
+import { parseItchProjectUrl } from "lib/itch";
 import useSWR from "swr";
 import { ItchMetadataPreview } from "components/store/ItchMetadataPreview";
 import {
@@ -93,6 +95,7 @@ function ReviewForm({
     const parsed = itchReviewInputSchema.safeParse({
       ...Object.fromEntries(fields),
       decision: "approve",
+      include_source_body: fields.has("include_source_body") || undefined,
     });
     if (!parsed.success) {
       const name = String(parsed.error.issues[0]?.path[0] ?? "");
@@ -139,14 +142,40 @@ function ReviewForm({
 
   return (
     <div className="space-y-3">
-      <a
-        href={item.project_url}
-        target="_blank"
-        rel="noreferrer"
-        className="block break-all text-sm text-violet-300 underline"
-      >
-        {item.project_url}
-      </a>
+      {parseItchProjectUrl(item.project_url) === item.project_url && (
+        <a
+          href={item.project_url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="block rounded-lg border border-violet-400/40 px-3 py-2 text-violet-200 hover:bg-violet-400/10 focus-visible:outline"
+        >
+          <span className="flex items-center gap-2 font-semibold">
+            {t("Open on itch.io")} <ExternalLink size={15} aria-hidden />
+          </span>
+          <span className="select-text break-all text-sm underline">
+            {item.project_url}
+          </span>
+        </a>
+      )}
+      {metadata && !blocked && (
+        <label className="block">
+          {t("Edition on itch.io")}
+          <select
+            className={field}
+            name="edition"
+            form={`approval-${item.id}`}
+            disabled={busy}
+            required
+            defaultValue={item.edition ?? metadata.edition ?? ""}
+          >
+            <option disabled value="">
+              {t("Select an edition")}
+            </option>
+            <option value="demo">{t("Demo")}</option>
+            <option value="full">{t("Full game")}</option>
+          </select>
+        </label>
+      )}
       {metadata && (
         <ItchMetadataPreview
           metadata={metadata}
@@ -154,7 +183,11 @@ function ReviewForm({
           onCoverStatus={onCoverStatus}
         />
       )}
-      <form key={metadata?.captured_at} onSubmit={submit}>
+      <form
+        id={`approval-${item.id}`}
+        key={metadata?.captured_at}
+        onSubmit={submit}
+      >
         <fieldset
           disabled={busy}
           className="space-y-4 border-t border-white/10 pt-4 text-sm"
@@ -183,21 +216,6 @@ function ReviewForm({
           ) : (
             metadata && (
               <>
-                <label className="block">
-                  {t("Edition on itch.io")}
-                  <select
-                    className={field}
-                    name="edition"
-                    required
-                    defaultValue={item.edition ?? metadata.edition ?? ""}
-                  >
-                    <option disabled value="">
-                      {t("Select an edition")}
-                    </option>
-                    <option value="demo">{t("Demo")}</option>
-                    <option value="full">{t("Full game")}</option>
-                  </select>
-                </label>
                 <details
                   className="space-y-4"
                   open={
@@ -289,6 +307,18 @@ function ReviewForm({
                     <option value="license">{t("Reuse license")}</option>
                   </select>
                 </label>
+                {Boolean(metadata.rich_description?.length) && (
+                  <label className="flex items-start gap-2">
+                    <input
+                      type="checkbox"
+                      name="include_source_body"
+                      className="mt-1"
+                    />
+                    {t(
+                      "I have permission to publish the full project description and its inline images. Include them in the catalog.",
+                    )}
+                  </label>
+                )}
                 <label className="block">
                   {t("Permission or license reference (optional)")}
                   <input

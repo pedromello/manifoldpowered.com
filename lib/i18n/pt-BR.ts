@@ -336,6 +336,10 @@ export const ptBR: Record<string, string> = {
   Back: "Voltar",
   "Back to {name}": "Voltar para {name}",
   "Back to library": "Voltar à biblioteca",
+  "View details": "Ver detalhes",
+  "Open on itch.io": "Abrir no itch.io",
+  "I have permission to publish the full project description and its inline images. Include them in the catalog.":
+    "Tenho permissão para publicar a descrição completa do projeto e as imagens que ela contém. Incluir no catálogo.",
   "Approve game": "Aprovar jogo",
   "Game rejected.": "Jogo rejeitado.",
   "Catalog entry published.": "Ficha publicada no catálogo.",

@@ -8,7 +8,7 @@ import type {
 } from "contracts/pending-games";
 import { ItchGameReview } from "components/backoffice/ItchGameReview";
 import { GameDecisionDialog } from "components/backoffice/GameDecisionDialog";
-import { CheckCircle2, XCircle, Loader2, Search } from "lucide-react";
+import { CheckCircle2, Eye, XCircle, Loader2, Search } from "lucide-react";
 import {
   BackofficeLayout,
   useBackofficeAccess,
@@ -390,8 +390,14 @@ export default function BackofficeGamesPage() {
                             }}
                             className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20 text-xs font-black uppercase tracking-wider transition-colors"
                           >
-                            <CheckCircle2 size={14} />
-                            {t("Approve")}
+                            {game.kind === "itch" ? (
+                              <Eye size={14} />
+                            ) : (
+                              <CheckCircle2 size={14} />
+                            )}
+                            {t(
+                              game.kind === "itch" ? "View details" : "Approve",
+                            )}
                           </button>
                         )}
                         {(game.kind === "itch"

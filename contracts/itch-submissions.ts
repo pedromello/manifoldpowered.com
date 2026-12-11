@@ -25,10 +25,52 @@ const projectUrl = z
     return z.NEVER;
   });
 
+export const itchDescriptionLimits = {
+  blocks: 48,
+  images: 8,
+  paragraph: 1500,
+  text: 12000,
+} as const;
+const inlineText = (max: number) =>
+  z
+    .string()
+    .trim()
+    .min(1)
+    .max(max)
+    .regex(/^[^\p{Cc}\u202a-\u202e\u2066-\u2069]+$/u);
+export const itchDescriptionSchema = z
+  .array(
+    z.discriminatedUnion("type", [
+      z.strictObject({
+        type: z.literal("paragraph"),
+        text: inlineText(itchDescriptionLimits.paragraph),
+      }),
+      z.strictObject({
+        type: z.literal("image"),
+        url: cover,
+        alt: inlineText(255).optional(),
+      }),
+    ]),
+  )
+  .min(1)
+  .max(itchDescriptionLimits.blocks)
+  .refine(
+    (blocks) =>
+      blocks.filter((block) => block.type === "image").length <=
+        itchDescriptionLimits.images &&
+      blocks.reduce(
+        (size, block) =>
+          size + (block.type === "paragraph" ? block.text.length : 0),
+        0,
+      ) <= itchDescriptionLimits.text,
+  );
+export type ItchDescription = z.infer<typeof itchDescriptionSchema>;
+
 // Old server snapshots contain Browse fields. Only direct project metadata leaves this boundary.
 export const itchMetadataSchema = z.object({
   project_url: projectUrl,
   title: title.nullable(),
+  rich_description: itchDescriptionSchema.optional(),
   summary: z.string().trim().min(1).max(2000).nullable(),
   studio: title.nullable(),
   cover_url: cover.nullable(),
@@ -72,6 +114,7 @@ export const itchReviewInputSchema = z.discriminatedUnion("decision", [
     edition,
     description_origin: z.enum(["source", "editorial"]),
     reuse_basis: z.enum(["creator_permission", "license"]),
+    include_source_body: z.literal(true).optional(),
     rights_note: z.string().trim().max(1000).optional(),
   }),
   z.strictObject({

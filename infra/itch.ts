@@ -1,7 +1,11 @@
 import { parse, type DefaultTreeAdapterTypes } from "parse5";
 import { NotFoundError, ServiceError, ValidationError } from "infra/errors";
 import { isItchCoverUrl, parseItchProjectUrl } from "lib/itch";
-import type { ItchMetadata } from "contracts/itch-submissions";
+import {
+  itchDescriptionLimits,
+  type ItchDescription,
+  type ItchMetadata,
+} from "contracts/itch-submissions";
 
 type Element = DefaultTreeAdapterTypes.Element;
 type Parent = DefaultTreeAdapterTypes.ParentNode;
@@ -108,18 +112,21 @@ const userHtml = new Set([
 ]);
 
 /** Do not traverse project descriptions, comments, embedded pages or scripts. */
-function elements(root: Parent): Element[] {
+function elements(root: Parent, descriptions?: Element[]): Element[] {
   const found: Element[] = [];
   const stack: Node[] = [...root.childNodes].reverse();
   while (stack.length) {
     const node = stack.pop();
-    if (
-      !node ||
-      !isElement(node) ||
-      excludedTags.has(node.tagName) ||
-      classes(node).some((c) => userHtml.has(c))
-    )
+    if (!node || !isElement(node) || excludedTags.has(node.tagName)) continue;
+    if (classes(node).some((name) => userHtml.has(name))) {
+      if (
+        descriptions &&
+        hasClass(node, "formatted_description") &&
+        ancestor(node, "view_game_page")
+      )
+        descriptions.push(node);
       continue;
+    }
     found.push(node);
     for (let i = node.childNodes.length - 1; i >= 0; i--)
       stack.push(node.childNodes[i]);
@@ -219,8 +226,112 @@ function uploadPlatforms(dom: Element[]): DownloadPlatform[] {
 const categoryLink =
   /^https:\/\/itch\.io\/(games|game-assets|tools|comics|books|soundtracks|physical-games|game-mods|other)(?:\/([a-z0-9-]{1,80}))?\/?$/;
 
+const paragraphTags = new Set([
+  "div",
+  "p",
+  "li",
+  "ul",
+  "ol",
+  "figure",
+  "figcaption",
+  "blockquote",
+  "h1",
+  "h2",
+  "h3",
+  "h4",
+  "h5",
+  "h6",
+]);
+const inlineTags = new Set([
+  "a",
+  "b",
+  "strong",
+  "i",
+  "em",
+  "u",
+  "s",
+  "span",
+  "small",
+  "code",
+  "sup",
+  "sub",
+]);
+
+function readDescription(root: Element | null): ItchDescription {
+  if (!root) return [];
+  const limits = itchDescriptionLimits;
+  const blocks: ItchDescription = [];
+  let remaining = limits.text;
+  let images = 0;
+  let buffer = "";
+  const flush = () => {
+    const value = buffer
+      .replace(/\s+/gu, " ")
+      .trim()
+      .slice(0, remaining)
+      .replace(/[\uD800-\uDBFF]$/u, "")
+      .trimEnd();
+    buffer = "";
+    if (
+      value &&
+      blocks.length < limits.blocks &&
+      !/[\p{Cc}\u202a-\u202e\u2066-\u2069]/u.test(value)
+    ) {
+      blocks.push({ type: "paragraph", text: value });
+      remaining -= value.length;
+    }
+  };
+
+  // A null marker ends a paragraph. Iteration also bounds stack use on deeply nested markup.
+  const nodes: (Node | null)[] = [...root.childNodes].reverse();
+  while (nodes.length && blocks.length < limits.blocks) {
+    const node = nodes.pop();
+    if (!node) {
+      flush();
+      continue;
+    }
+    if (node.nodeName === "#text" && "value" in node) {
+      buffer += node.value.slice(
+        0,
+        Math.min(remaining, limits.paragraph) - buffer.length,
+      );
+      continue;
+    }
+    if (
+      !isElement(node) ||
+      node.namespaceURI !== root.namespaceURI ||
+      node.attrs.some((a) => a.name === "hidden")
+    )
+      continue;
+    if (node.tagName === "img") {
+      const url = attr(node, "src");
+      if (images < limits.images && isItchCoverUrl(url)) {
+        flush();
+        if (blocks.length >= limits.blocks) break;
+        const alt = plain(attr(node, "alt"), 255);
+        blocks.push({ type: "image", url, ...(alt ? { alt } : {}) });
+        images++;
+      }
+      continue;
+    }
+    if (node.tagName === "br") {
+      flush();
+      continue;
+    }
+    if (paragraphTags.has(node.tagName)) {
+      flush();
+      nodes.push(null);
+    } else if (!inlineTags.has(node.tagName)) continue;
+    for (let i = node.childNodes.length - 1; i >= 0; i--)
+      nodes.push(node.childNodes[i]);
+  }
+  flush();
+  return blocks;
+}
+
 function projectPage(html: string, projectUrl: string): ItchMetadata {
-  const dom = elements(parse(html));
+  const descriptions: Element[] = [];
+  const dom = elements(parse(html), descriptions);
   const head = dom.find((node) => node.tagName === "head");
   if (!head) throw invalidResponse();
   const metaTags = head.childNodes
@@ -330,9 +441,12 @@ function projectPage(html: string, projectUrl: string): ItchMetadata {
     plain(fallbackTitle, 255);
   const cover = meta("og:image");
   const downloads = uploadPlatforms(dom);
+  const body =
+    classification === "game" ? readDescription(unique(descriptions)) : [];
   return {
     project_url: projectUrl,
     captured_at: new Date().toISOString(),
+    ...(body.length ? { rich_description: body } : {}),
     title,
     studio,
     summary:

@@ -1,3 +1,4 @@
+import { ItchDescription } from "components/store/ItchDescription";
 import { GameArtwork } from "components/store/GameArtwork";
 import { useState } from "react";
 import type { ItchMetadata } from "contracts/itch-submissions";
@@ -106,6 +107,7 @@ export function ItchMetadataPreview({
             {declaredPlatforms.join(", ")}
           </p>
         )}
+        <ItchDescription blocks={metadata.rich_description} />
         {missing.length > 0 && (
           <p className="text-sm text-white/65">
             {t("Missing from the source: {fields}.", {

@@ -1,3 +1,4 @@
+import type { ItchDescription } from "contracts/itch-submissions";
 import { createHash } from "node:crypto";
 import { Prisma } from "generated/prisma/client";
 import { ConflictError, ValidationError } from "infra/errors";
@@ -10,6 +11,7 @@ export interface ReviewedItchMetadata {
   edition: "demo" | "full";
   creator?: string | null;
   platforms?: string[];
+  rich_description?: ItchDescription;
 }
 
 export async function publishItchMetadata(
@@ -50,9 +52,14 @@ export async function publishItchMetadata(
         localizations: { create: gameLocalization.portugueseFallback(copy) },
         slug: `${projectSlug}-itch-${sourceId}`,
         developer_name: metadata.creator ?? "",
-        meta_tags: metadata.platforms?.length
-          ? { platforms: metadata.platforms }
-          : undefined,
+        meta_tags: {
+          ...(metadata.platforms?.length
+            ? { platforms: metadata.platforms }
+            : {}),
+          ...(metadata.rich_description?.length
+            ? { itch_description: metadata.rich_description }
+            : {}),
+        },
         media: { banner: metadata.cover_url, screenshots: [], videos: [] },
         status: "ONLY_DISPLAY",
         price: 0,

@@ -433,7 +433,7 @@ async function review(
   const row = (name: string) => page.getByRole("row").filter({ hasText: name });
   const approvedRow = row(title);
   const approve = approvedRow.getByRole("button", {
-    name: "Aprovar",
+    name: "Ver detalhes",
     exact: true,
   });
   await approve.waitFor();
@@ -450,7 +450,9 @@ async function review(
     .getByRole("heading", { name: title, exact: true })
     .first()
     .waitFor();
-  await dialog.getByRole("link", { name: source, exact: true }).waitFor();
+  const sourceLink = dialog.getByRole("link", { name: /Abrir no itch\.io/ });
+  assert.equal(await sourceLink.getAttribute("href"), source);
+  assert.equal(await sourceLink.getAttribute("target"), "_blank");
   const editionField = dialog.getByRole("combobox", {
     name: "Edição no itch.io",
   });

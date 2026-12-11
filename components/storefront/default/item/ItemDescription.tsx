@@ -2,6 +2,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import rehypeRaw from "rehype-raw";
 
+import { ItchDescription } from "components/store/ItchDescription";
 import { MediaGallery } from "components/store/MediaGallery";
 import { OutletRatingBadge } from "components/store/OutletRatingBadge";
 import type { GameDetailApi, GameApi } from "components/store/types";
@@ -99,6 +100,14 @@ export function ItemDescription({
         </section>
       )}
 
+      {game.itch_project_url && game.meta_tags?.itch_description?.length ? (
+        <section className="rounded-xl border border-white/[0.08] bg-[#100c17] p-5 sm:p-8">
+          <h2 className="mb-5 text-2xl font-black text-white">
+            {t("About the game")}
+          </h2>
+          <ItchDescription blocks={game.meta_tags.itch_description} />
+        </section>
+      ) : null}
       {game.detailed_description && (
         <section className="markdown-content rounded-xl border border-white/[0.08] bg-[#100c17] p-5 sm:p-8">
           {store && outletReview && (
