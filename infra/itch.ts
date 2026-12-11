@@ -335,7 +335,11 @@ function projectPage(html: string, projectUrl: string): ItchMetadata {
     captured_at: new Date().toISOString(),
     title,
     studio,
-    summary: plain(meta("og:description") ?? "", 300),
+    summary:
+      plain(meta("og:description") ?? "", maxDocumentBytes)
+        ?.slice(0, 300)
+        .replace(/[\uD800-\uDBFF]$/u, "")
+        .trimEnd() || null,
     cover_url: cover && isItchCoverUrl(cover) ? cover : null,
     platforms: [
       ...new Set(

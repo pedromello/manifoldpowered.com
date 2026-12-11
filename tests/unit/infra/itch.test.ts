@@ -43,6 +43,18 @@ test("reads the sharing metadata with a single GET of the canonical project URL"
   expect(request.mock.calls.map(([location]) => location)).toEqual([url]);
 });
 
+test("prefills the catalog-length excerpt when the project supplies a longer description", async () => {
+  const opening = "A".repeat(299);
+  const project = fixture("project").replace(
+    "Fly a paper between the trees!",
+    opening + "🌲 The forest continues.",
+  );
+  const request = transport(project);
+  const snapshot = await fetchItchMetadata(url, request);
+  expect(snapshot.summary).toBe(opening);
+  expect(request).toHaveBeenCalledTimes(1);
+});
+
 test("does not search for non-game assets", async () => {
   const request = jest.fn(async () => html(fixture("asset")));
   const result = await fetchItchMetadata(
