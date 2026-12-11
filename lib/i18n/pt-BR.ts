@@ -336,6 +336,7 @@ export const ptBR: Record<string, string> = {
   Back: "Voltar",
   "Back to {name}": "Voltar para {name}",
   "Back to library": "Voltar à biblioteca",
+  "Back to Manifold": "Voltar ao Manifold",
   Backoffice: "Administração",
   "Back to Store": "Voltar à loja",
   "Back to Studios": "Voltar aos Studios",

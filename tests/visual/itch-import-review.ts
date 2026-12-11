@@ -490,6 +490,12 @@ async function exercise(browser: Browser) {
     "/pt-BR/games/itch-import",
     true,
   );
+  const homeLink = page.getByRole("link", {
+    name: "Voltar ao Manifold",
+    exact: true,
+  });
+  await page.getByRole("banner").waitFor();
+  assert.equal(await homeLink.getAttribute("href"), "/pt-BR/store");
   const urlField = page.getByLabel("URL do projeto no itch.io");
   await urlField.fill(source);
   assert.equal(
@@ -513,12 +519,19 @@ async function exercise(browser: Browser) {
     return;
   }
   const first = await submit(page, 201);
+  await homeLink.click();
+  await page.waitForURL(new URL("/pt-BR/store", origin).href);
+  await page.goto("/pt-BR/games/itch-import", {
+    waitUntil: "domcontentloaded",
+  });
   await page.reload({ waitUntil: "domcontentloaded" });
   const own = page
     .getByRole("region", { name: "Seus envios" })
     .getByRole("listitem")
     .filter({ hasText: title });
   await own.getByText("Pendente", { exact: true }).waitFor();
+  await page.getByRole("banner").waitFor();
+  assert.equal(await homeLink.getAttribute("href"), "/pt-BR/store");
   const duplicate = await submit(page, 200);
   assert.equal(
     duplicate.receipt.id,

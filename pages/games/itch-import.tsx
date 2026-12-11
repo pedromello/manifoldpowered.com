@@ -1,11 +1,19 @@
 import Link from "next/link";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { ArrowLeft } from "lucide-react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactElement,
+} from "react";
 import useSWR from "swr";
 import { Pagination } from "components/Pagination";
 import { ItchMetadataPreview } from "components/store/ItchMetadataPreview";
 import { ExternalImportReferenceForm } from "components/store/ExternalImportReferenceForm";
 import { parseItchProjectUrl } from "lib/itch";
 import { ExternalImportLayout } from "components/store/ExternalImportLayout";
+import { StoreHomeLayout } from "components/store/StoreHomeLayout";
 import { fetchJson } from "lib/api-client";
 import { useI18n } from "lib/i18n";
 import {
@@ -29,6 +37,15 @@ export default function ItchImportPage() {
       permission="import:itch_game"
       title={t("Import from itch.io")}
       heading={t("Import from itch.io")}
+      navigation={
+        <Link
+          href="/store"
+          className="mb-4 inline-flex items-center gap-2 text-sm font-semibold text-violet-300 hover:text-violet-200"
+        >
+          <ArrowLeft size={16} aria-hidden="true" />
+          {t("Back to Manifold")}
+        </Link>
+      }
       description={t(
         "Paste the itch.io project link to preview its details and select the edition for the catalog.",
       )}
@@ -37,6 +54,10 @@ export default function ItchImportPage() {
     </ExternalImportLayout>
   );
 }
+
+ItchImportPage.getLayout = function getLayout(page: ReactElement) {
+  return <StoreHomeLayout>{page}</StoreHomeLayout>;
+};
 
 function ItchSubmissionForm({ userId }: { userId: string }) {
   const { t, translateError } = useI18n();

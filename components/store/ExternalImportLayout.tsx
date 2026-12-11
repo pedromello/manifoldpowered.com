@@ -11,6 +11,7 @@ interface Props {
   title: string;
   heading: string;
   description: string;
+  navigation?: ReactNode;
   children: (userId: string) => ReactNode;
 }
 
@@ -19,6 +20,7 @@ export function ExternalImportLayout({
   title,
   heading,
   description,
+  navigation,
   children,
 }: Props) {
   const { t } = useI18n();
@@ -46,6 +48,7 @@ export function ExternalImportLayout({
       </Head>
       <main className="min-h-screen bg-[#1D0F3B] px-4 py-24 text-white">
         <div className="mx-auto max-w-lg rounded-2xl border border-white/10 bg-white/5 p-8">
+          {navigation}
           <h1 className="text-3xl font-black">{heading}</h1>
           <p className="my-5 text-white/65">{description}</p>
           {isLoading || needsLogin ? (
