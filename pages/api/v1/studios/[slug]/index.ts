@@ -14,7 +14,7 @@ export default createRouter<NextApiRequest, NextApiResponse>()
 async function getHandler(req: NextApiRequest, res: NextApiResponse) {
   const { slug } = req.query;
 
-  const foundStudio = await studio.findOneBySlug(slug as string);
+  const foundStudio = await studio.findOneBySlugWithMembers(slug as string);
 
   const secureOutputValues = authorization.filterOutput(
     req.context.user,
@@ -22,7 +22,10 @@ async function getHandler(req: NextApiRequest, res: NextApiResponse) {
     foundStudio,
   );
 
-  return res.status(200).json(secureOutputValues);
+  return res.status(200).json({
+    ...secureOutputValues,
+    can_edit: authorization.can(req.context.user, "update:studio", foundStudio),
+  });
 }
 
 async function patchHandler(req: NextApiRequest, res: NextApiResponse) {

@@ -51,7 +51,11 @@ describe("PATCH /api/v1/studios/[slug]", () => {
             "Content-Type": "application/json",
             Cookie: `session_id=${ownerSession.token}`,
           },
-          body: JSON.stringify({ name: "New Name", is_publisher: true }),
+          body: JSON.stringify({
+            name: "New Name",
+            logo_url: "https://example.com/studio.png",
+            is_publisher: true,
+          }),
         },
       );
 
@@ -60,6 +64,7 @@ describe("PATCH /api/v1/studios/[slug]", () => {
       const responseBody = await response.json();
       expect(responseBody.name).toBe("New Name");
       expect(responseBody.slug).toBe("new-name");
+      expect(responseBody.logo_url).toBe("https://example.com/studio.png");
       expect(responseBody.is_publisher).toBe(true);
       expect(responseBody.owner_id).toBe(owner.id);
     });
