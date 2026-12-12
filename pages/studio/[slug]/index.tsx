@@ -3,8 +3,16 @@ import Head from "next/head";
 import Link from "next/link";
 import { useRouter } from "next/router";
 import useSWR from "swr";
-import { useState } from "react";
-import { Loader2, Building2, Copy, Check, Gamepad2 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import {
+  Loader2,
+  Building2,
+  Copy,
+  Check,
+  Gamepad2,
+  Pencil,
+  X,
+} from "lucide-react";
 import { CreatorWorkspaceLayout } from "components/creator/CreatorWorkspaceLayout";
 import { ReviewSummary } from "components/store/ReviewSummary";
 import { type GameApi } from "components/store/types";
@@ -19,6 +27,7 @@ interface Studio {
   description: string | null;
   logo_url: string | null;
   is_publisher: boolean;
+  can_edit: boolean;
 }
 
 // No buyer field of any kind, matching the read:studio_sale filter branch. A
@@ -37,7 +46,11 @@ interface StudioSaleApi {
 
 type Tab = "games" | "sales";
 
-const fetcher = (url: string) => fetch(url).then((res) => res.json());
+const fetcher = (url: string) =>
+  fetch(url).then(async (res) => {
+    if (!res.ok) throw new Error("Failed to load studio.");
+    return res.json();
+  });
 
 const STATUS_STYLES: Record<string, string> = {
   ACTIVE: "bg-emerald-500/20 text-emerald-300",
@@ -51,11 +64,13 @@ export default function StudioPage() {
   const { t } = useI18n();
   const slug = router.query.slug as string | undefined;
   const [tab, setTab] = useState<Tab>("games");
+  const [isEditing, setIsEditing] = useState(false);
 
   const {
     data: studio,
     isLoading,
     error,
+    mutate,
   } = useSWR<Studio>(slug ? `/api/v1/studios/${slug}` : null, fetcher);
 
   const { data: gamesData, isLoading: isLoadingGames } = useSWR<{
@@ -110,18 +125,47 @@ export default function StudioPage() {
                 )}
               </div>
 
-              <Link
-                href="/games/steam-import"
-                className="shrink-0 rounded-xl bg-gradient-to-r from-violet-500 to-fuchsia-500 px-4 py-3 text-center text-sm font-black uppercase tracking-wider text-white transition hover:brightness-110"
-              >
-                {t("Import from Steam")}
-              </Link>
+              <div className="flex shrink-0 flex-wrap gap-3">
+                {studio.can_edit && (
+                  <button
+                    type="button"
+                    onClick={() => setIsEditing(true)}
+                    className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/20 px-4 py-3 text-sm font-black text-white transition hover:bg-white/10"
+                  >
+                    <Pencil size={16} />
+                    {t("Edit Studio")}
+                  </button>
+                )}
+                <Link
+                  href="/games/steam-import"
+                  className="rounded-xl bg-gradient-to-r from-violet-500 to-fuchsia-500 px-4 py-3 text-center text-sm font-black uppercase tracking-wider text-white transition hover:brightness-110"
+                >
+                  {t("Import from Steam")}
+                </Link>
+              </div>
             </div>
 
             {studio.description && (
               <p className="text-white/70 text-sm leading-relaxed">
                 {studio.description}
               </p>
+            )}
+
+            {isEditing && (
+              <EditStudioDialog
+                studio={studio}
+                onClose={() => setIsEditing(false)}
+                onSaved={async (updated) => {
+                  await mutate(
+                    { ...updated, can_edit: studio.can_edit },
+                    { revalidate: false },
+                  );
+                  setIsEditing(false);
+                  if (updated.slug !== studio.slug) {
+                    await router.replace(`/studio/${updated.slug}`);
+                  }
+                }}
+              />
             )}
 
             <div className="-mx-4 flex items-center gap-2 overflow-x-auto border-b border-white/10 px-4 sm:mx-0 sm:px-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
@@ -179,6 +223,167 @@ export default function StudioPage() {
         )}
       </div>
     </>
+  );
+}
+
+function EditStudioDialog({
+  studio,
+  onClose,
+  onSaved,
+}: {
+  studio: Studio;
+  onClose: () => void;
+  onSaved: (updated: Studio) => Promise<void>;
+}) {
+  const { t, translateError } = useI18n();
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const [name, setName] = useState(studio.name);
+  const [logoUrl, setLogoUrl] = useState(studio.logo_url ?? "");
+  const [imageFailed, setImageFailed] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    dialogRef.current?.showModal();
+  }, []);
+
+  async function save(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (saving) return;
+    const trimmedName = name.trim();
+    const trimmedLogoUrl = logoUrl.trim();
+    if (!trimmedName) {
+      setError(t("Studio name is required."));
+      return;
+    }
+    if (trimmedLogoUrl) {
+      try {
+        const url = new URL(trimmedLogoUrl);
+        if (url.protocol !== "https:" && url.protocol !== "http:")
+          throw new Error();
+      } catch {
+        setError(t("Enter a valid image URL."));
+        return;
+      }
+    }
+
+    setSaving(true);
+    setError(null);
+    try {
+      const response = await fetch(`/api/v1/studios/${studio.slug}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: trimmedName,
+          logo_url: trimmedLogoUrl || null,
+        }),
+      });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.message);
+      await onSaved(body);
+    } catch (cause) {
+      setError(
+        translateError(
+          cause instanceof Error ? cause.message : null,
+          "We couldn't update this Studio. Try again.",
+        ),
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <dialog
+      ref={dialogRef}
+      onClose={onClose}
+      className="m-auto w-[calc(100%-2rem)] max-w-lg rounded-2xl border border-white/10 bg-[#14101c] p-0 text-white shadow-2xl backdrop:bg-black/80"
+      aria-labelledby="edit-studio-title"
+    >
+      <form onSubmit={save} className="flex flex-col gap-5 p-6 sm:p-8">
+        <div className="flex items-center justify-between gap-4">
+          <h2 id="edit-studio-title" className="text-xl font-black">
+            {t("Edit Studio")}
+          </h2>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={t("Close")}
+            className="text-white/50 hover:text-white"
+          >
+            <X size={22} />
+          </button>
+        </div>
+        <label className="flex flex-col gap-2 text-sm font-bold">
+          {t("Studio name")}
+          <input
+            autoFocus
+            value={name}
+            maxLength={255}
+            required
+            onChange={(event) => setName(event.target.value)}
+            className="rounded-xl border border-white/15 bg-white/5 px-4 py-3 text-white outline-none focus:border-violet-400"
+          />
+        </label>
+        <label className="flex flex-col gap-2 text-sm font-bold">
+          {t("Studio image URL")}
+          <input
+            type="url"
+            value={logoUrl}
+            maxLength={2048}
+            placeholder="https://example.com/logo.png"
+            onChange={(event) => {
+              setLogoUrl(event.target.value);
+              setImageFailed(false);
+            }}
+            className="rounded-xl border border-white/15 bg-white/5 px-4 py-3 text-white outline-none focus:border-violet-400"
+          />
+        </label>
+        <div className="flex items-center gap-4 rounded-xl border border-white/10 bg-white/[0.03] p-3">
+          {logoUrl.trim() && !imageFailed ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={logoUrl.trim()}
+              alt={t("Studio image preview")}
+              onError={() => setImageFailed(true)}
+              className="h-16 w-16 rounded-xl border border-white/10 object-cover"
+            />
+          ) : (
+            <div className="flex h-16 w-16 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-white/30">
+              <Building2 size={28} />
+            </div>
+          )}
+          <span className="text-sm text-white/50">
+            {imageFailed
+              ? t("Image could not be loaded.")
+              : t("Studio image preview")}
+          </span>
+        </div>
+        {error && (
+          <p role="alert" className="text-sm text-rose-300">
+            {error}
+          </p>
+        )}
+        <div className="flex justify-end gap-3">
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={saving}
+            className="rounded-xl border border-white/20 px-4 py-3 text-sm font-bold hover:bg-white/10 disabled:opacity-50"
+          >
+            {t("Cancel")}
+          </button>
+          <button
+            type="submit"
+            disabled={saving}
+            className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-violet-500 to-fuchsia-500 px-4 py-3 text-sm font-black text-white hover:brightness-110 disabled:opacity-50"
+          >
+            {saving && <Loader2 size={16} className="animate-spin" />}
+            {t("Save changes")}
+          </button>
+        </div>
+      </form>
+    </dialog>
   );
 }
 

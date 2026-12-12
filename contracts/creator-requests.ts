@@ -38,7 +38,7 @@ export const nintendoImportRequestSchema = z
 export const studioSchema = z.object({
   name: z.string().min(1).max(255),
   description: z.string().max(1000).optional(),
-  logo_url: z.string().url().max(2048).optional(),
+  logo_url: z.string().url().max(2048).nullable().optional(),
   is_publisher: z.boolean().default(false),
 });
 export const httpsUrlSchema = z
