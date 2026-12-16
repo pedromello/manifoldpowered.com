@@ -12,6 +12,24 @@ type SourceFields = {
   playstation_product_id?: string | null;
 };
 
+export function canClaimGame(
+  game: SourceFields & {
+    status: string;
+    studio_id: string | null;
+    itch_edition?: string | null;
+    itch_project_url?: string | null;
+  },
+) {
+  return (
+    game.status === "ONLY_DISPLAY" &&
+    game.studio_id === null &&
+    !game.nintendo_nsuid &&
+    !game.playstation_product_id &&
+    (!game.itch_catalog_only ||
+      (game.itch_edition === "full" && !!game.itch_project_url))
+  );
+}
+
 export function catalogOnlySource(game: SourceFields | null) {
   if (game?.itch_catalog_only) return "itch.io";
   if (game?.playstation_product_id) return "PlayStation";

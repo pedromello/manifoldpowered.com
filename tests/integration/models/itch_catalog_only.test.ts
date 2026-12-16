@@ -3,6 +3,7 @@ import game from "models/game";
 import gameFile from "models/game_file";
 import gameRelease from "models/game_release";
 import library from "models/library";
+import claims from "models/game_ownership_claim";
 import {
   createClaimDirect,
   createUnclaimedGame,
@@ -68,6 +69,53 @@ test("an itch.io catalog entry stays informational when hidden and restored", as
       version: "1.0",
     }),
   ).rejects.toThrow("catalog-only");
+});
+
+test("only an approved full itch.io claim enables releases on the original game", async () => {
+  const owner = await orchestrator.createUser();
+  const reviewer = await orchestrator.createUser();
+  const studio = await orchestrator.createStudio(owner.id);
+  const entry = await createUnclaimedGame("Full catalog game");
+  const url = "https://example.itch.io/full-game";
+  const where = { id: entry.id };
+  await prisma.game.update({
+    where,
+    data: {
+      itch_catalog_only: true,
+      itch_project_url: url,
+      itch_edition: "full",
+    },
+  });
+  const claim = await createClaimDirect({
+    userId: owner.id,
+    studioId: studio.id,
+    studioName: studio.name,
+    gameId: entry.id,
+    gameTitle: entry.title,
+  });
+  const draft = () =>
+    gameRelease.createDraft({ game_id: entry.id, version: "1.0" });
+  await expect(draft()).rejects.toThrow("catalog-only");
+  const approve = () =>
+    claims.decide({
+      claimId: claim.id,
+      adminUserId: reviewer.id,
+      decision: "APPROVED",
+    });
+  await prisma.game.update({ where, data: { itch_edition: "demo" } });
+  await expect(approve()).rejects.toThrow("no longer eligible");
+  await prisma.game.update({ where, data: { itch_edition: "full" } });
+  await approve();
+  await expect(prisma.game.findUniqueOrThrow({ where })).resolves.toMatchObject(
+    {
+      slug: entry.slug,
+      studio_id: studio.id,
+      itch_project_url: url,
+      itch_catalog_only: false,
+      status: "ONLY_DISPLAY",
+    },
+  );
+  await expect(draft()).resolves.toMatchObject({ game_id: entry.id });
 });
 
 test("linking an itch.io edition retains an existing game's ownership claim eligibility", async () => {
