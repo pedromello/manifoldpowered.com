@@ -56,7 +56,7 @@ export default function PurchasesPage() {
         <div className="mx-auto max-w-5xl">
           <Link
             href="/library"
-            className="inline-flex items-center gap-2 text-sm font-semibold text-white/45 transition-colors hover:text-white"
+            className="inline-flex items-center gap-2 text-sm font-semibold text-white/75 transition-colors hover:text-white"
           >
             <ArrowLeft size={16} />
             {t("Back to library")}
@@ -70,7 +70,7 @@ export default function PurchasesPage() {
             <h1 className="mt-3 text-3xl font-black tracking-tight sm:text-4xl">
               {t("Purchase history")}
             </h1>
-            <p className="mt-3 max-w-2xl text-sm leading-6 text-white/45">
+            <p className="mt-3 max-w-2xl text-sm leading-6 text-white/75">
               {t(
                 "The amount, currency, date, and referring Outlet recorded for each purchase.",
               )}
@@ -82,7 +82,7 @@ export default function PurchasesPage() {
               <h2 className="text-xl font-bold">
                 {t("Log in to see your purchases")}
               </h2>
-              <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-white/45">
+              <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-white/75">
                 {t(
                   "Purchase history is private and attached to your Manifold account.",
                 )}
@@ -109,7 +109,7 @@ export default function PurchasesPage() {
               </button>
             </section>
           ) : isLoading ? (
-            <div className="flex items-center justify-center gap-3 py-24 text-sm font-semibold text-white/45">
+            <div className="flex items-center justify-center gap-3 py-24 text-sm font-semibold text-white/75">
               <Loader2 size={20} className="animate-spin" />
               {t("Loading purchase history")}
             </div>
@@ -149,7 +149,7 @@ export default function PurchasesPage() {
                             purchase.game_title
                           )}
                         </td>
-                        <td className="px-5 py-4 text-white/45">
+                        <td className="px-5 py-4 text-white/75">
                           {purchase.store_id ? (
                             <span className="inline-flex items-center gap-2">
                               <Store size={14} />
@@ -159,7 +159,7 @@ export default function PurchasesPage() {
                             "Manifold"
                           )}
                         </td>
-                        <td className="whitespace-nowrap px-5 py-4 text-white/45">
+                        <td className="whitespace-nowrap px-5 py-4 text-white/75">
                           {new Date(purchase.created_at).toLocaleDateString(
                             locale,
                           )}
@@ -191,21 +191,29 @@ export default function PurchasesPage() {
             </section>
           ) : (
             <section className="mt-8 flex flex-col items-center rounded-xl border border-white/[0.08] bg-[#14101c] px-6 py-14 text-center">
-              <PackageX size={34} className="text-white/25" />
+              <PackageX size={34} className="text-violet-300" />
               <h2 className="mt-5 text-xl font-bold">
                 {t("No purchases yet")}
               </h2>
-              <p className="mt-2 max-w-md text-sm leading-6 text-white/45">
+              <p className="mt-2 max-w-md text-sm leading-6 text-white/75">
                 {t(
                   "When you buy a game, the exact transaction will appear here.",
                 )}
               </p>
-              <Link
-                href="/store"
-                className="mt-6 rounded-lg border border-white/15 px-5 py-3 text-sm font-bold text-white/75 transition-colors hover:bg-white/[0.06] hover:text-white"
-              >
-                {t("Browse games")}
-              </Link>
+              <div className="mt-6 flex flex-wrap justify-center gap-3">
+                <Link
+                  href="/store"
+                  className="rounded-lg bg-linear-to-r from-fuchsia-600 to-violet-600 px-5 py-3 text-sm font-bold text-white hover:brightness-110"
+                >
+                  {t("Browse games")}
+                </Link>
+                <Link
+                  href="/store#outlets"
+                  className="rounded-lg border border-white/20 px-5 py-3 text-sm font-bold hover:bg-white/10"
+                >
+                  {t("Discover Outlets")}
+                </Link>
+              </div>
             </section>
           )}
         </div>

@@ -341,6 +341,32 @@ test("Mailcatcher ignores other recipients, old messages and wrong environments"
   );
 });
 
+test("Mailcatcher recognizes localized account activation emails", async () => {
+  const link =
+    "http://localhost:3000/pt-BR/signup/activate/11111111-1111-4111-8111-111111111111";
+  const requestedAt = "2026-10-13T12:00:02Z";
+  assert.equal(
+    await readVerificationEmail({
+      email: "a@example.test",
+      requestedAt,
+      origin: "http://localhost:3000",
+      kind: "activation",
+      fetch: async (url) =>
+        String(url).endsWith("/messages")
+          ? response([
+              {
+                id: 5,
+                recipients: ["<a@example.test>"],
+                subject: "Ative sua conta Manifold",
+                created_at: requestedAt,
+              },
+            ])
+          : new Response(link),
+    }),
+    link,
+  );
+});
+
 test("Mailcatcher UTC seconds and request watermarks exclude old codes in the same second", async () => {
   const previousTimezone = process.env.TZ;
   process.env.TZ = "America/Sao_Paulo";

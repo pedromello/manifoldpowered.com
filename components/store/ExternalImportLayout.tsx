@@ -1,3 +1,5 @@
+import Link from "next/link";
+import { ArrowLeft } from "lucide-react";
 import Head from "next/head";
 import { useRouter } from "next/router";
 import { useEffect, type ReactNode } from "react";
@@ -40,17 +42,35 @@ export function ExternalImportLayout({
       );
   }, [needsLogin, router]);
 
+  const studio =
+    router.pathname?.startsWith("/studio/") &&
+    typeof router.query?.slug === "string"
+      ? router.query.slug
+      : null;
   return (
     <>
       <Head>
         <title>{`${title} | Manifold`}</title>
         <meta name="robots" content="noindex, nofollow" />
       </Head>
-      <main className="min-h-screen bg-[#1D0F3B] px-4 py-24 text-white">
-        <div className="mx-auto max-w-lg rounded-2xl border border-white/10 bg-white/5 p-8">
-          {navigation}
+      <main className="min-h-screen bg-[#0b0812] px-4 py-10 sm:py-16 text-white">
+        <div className="mx-auto max-w-xl rounded-2xl border border-violet-300/20 bg-[#14101c] p-5 sm:p-8">
+          {navigation ?? (
+            <Link
+              href={studio ? "/studio/" + encodeURIComponent(studio) : "/store"}
+              className="mb-5 inline-flex items-center gap-2 text-sm font-semibold text-violet-300 hover:text-white"
+            >
+              <ArrowLeft size={16} />
+              {studio ? t("Back to Studio") : t("Back to Manifold")}
+            </Link>
+          )}
+          {studio && (
+            <p className="mb-2 text-xs font-bold uppercase tracking-widest text-violet-300">
+              {t("Public catalog")}
+            </p>
+          )}
           <h1 className="text-3xl font-black">{heading}</h1>
-          {description && <p className="my-5 text-white/65">{description}</p>}
+          {description && <p className="my-5 text-white/75">{description}</p>}
           {isLoading || needsLogin ? (
             <Loader2
               className="animate-spin text-white/40"
@@ -62,6 +82,14 @@ export function ExternalImportLayout({
             children(user.id)
           ) : (
             <p>{t("Activate your account to import games.")}</p>
+          )}
+          {studio && (
+            <Link
+              className="mt-6 inline-flex text-sm font-semibold text-violet-300 underline"
+              href="/studio/ownership-claims"
+            >
+              {t("Claim ownership")}
+            </Link>
           )}
         </div>
       </main>

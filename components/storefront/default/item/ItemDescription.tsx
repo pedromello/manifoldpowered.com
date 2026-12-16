@@ -1,3 +1,4 @@
+import { GameArtwork } from "components/store/GameArtwork";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import rehypeRaw from "rehype-raw";
@@ -72,6 +73,24 @@ export function ItemDescription({
   const { t } = useI18n();
   return (
     <div className="flex flex-col gap-10 empty:hidden lg:col-span-8">
+      <div className="space-y-4 lg:hidden">
+        <GameArtwork
+          src={game.media.banner}
+          alt={game.title}
+          className="aspect-video rounded-xl"
+        />
+        <p className="leading-7 text-white/75">{game.description}</p>
+        <div className="flex flex-wrap gap-2">
+          {game.tags?.slice(0, 5).map((tag) => (
+            <span
+              key={tag}
+              className="rounded-md bg-white/5 px-3 py-1 text-xs text-white/75"
+            >
+              {tag}
+            </span>
+          ))}
+        </div>
+      </div>
       <MediaGallery
         videos={game.media.videos ?? []}
         images={game.media.screenshots ?? []}

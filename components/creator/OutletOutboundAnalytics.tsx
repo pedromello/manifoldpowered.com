@@ -156,8 +156,8 @@ export function OutletOutboundAnalytics({
           )}
         </form>
       )}
-      <div className="flex flex-wrap gap-3">
-        <label className="flex min-w-[140px] flex-1 flex-col gap-2 text-xs text-white/60">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-4">
+        <label className="flex min-w-0 flex-col gap-2 text-sm text-white/75">
           <span>{t("Link type")}</span>
           <select
             className={selectClass}
@@ -171,7 +171,7 @@ export function OutletOutboundAnalytics({
             <option value="storefront">{t("General affiliate link")}</option>
           </select>
         </label>
-        <label className="flex min-w-[140px] flex-1 flex-col gap-2 text-xs text-white/60">
+        <label className="flex min-w-0 flex-col gap-2 text-sm text-white/75">
           <span>{t("Store")}</span>
           <select
             className={selectClass}
@@ -194,7 +194,7 @@ export function OutletOutboundAnalytics({
             ))}
           </select>
         </label>
-        <label className="flex min-w-[140px] flex-1 flex-col gap-2 text-xs text-white/60">
+        <label className="flex min-w-0 flex-col gap-2 text-sm text-white/75">
           <span>{t("Platform")}</span>
           <select
             className={selectClass}
@@ -209,7 +209,7 @@ export function OutletOutboundAnalytics({
             ))}
           </select>
         </label>
-        <div className="flex min-w-[200px] flex-1 flex-col gap-2 text-xs text-white/60">
+        <div className="flex min-w-0 flex-col gap-2 text-sm text-white/75">
           <span>{t("Game")}</span>
           <GameAutocomplete
             onSelect={(selected) => {
@@ -229,7 +229,7 @@ export function OutletOutboundAnalytics({
             </button>
           )}
         </div>
-        <label className="flex min-w-[180px] flex-1 flex-col gap-2 text-xs text-white/60">
+        <label className="flex min-w-0 flex-col gap-2 text-sm text-white/75">
           <span>{t("Position")}</span>
           <select
             className={selectClass}
@@ -252,7 +252,7 @@ export function OutletOutboundAnalytics({
           </select>
         </label>
         {global && (
-          <label className="flex min-w-[160px] flex-1 flex-col gap-2 text-xs text-white/60">
+          <label className="flex min-w-0 flex-col gap-2 text-sm text-white/75">
             <span>{t("Outlet slug (optional)")}</span>
             <input
               className={selectClass}

@@ -70,9 +70,18 @@ export function ExternalGameImportPage({
           label={t(store.messages.inputLabel)}
           type={store.input.type}
           placeholder={store.input.placeholder}
-          hint={store.messages.hint && t(store.messages.hint)}
+          hint={
+            store.messages.hint
+              ? t(store.messages.hint)
+              : t("Example: {reference}", {
+                  reference: store.input.placeholder,
+                })
+          }
           value={input}
-          onChange={setInput}
+          onChange={(value) => {
+            setInput(value);
+            setError(null);
+          }}
           onSubmit={submit}
           busy={busy}
           submitLabel={t(busy ? "Update in progress" : "Add to catalog")}

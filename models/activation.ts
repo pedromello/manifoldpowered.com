@@ -1,3 +1,4 @@
+import type { AppLocale } from "lib/locale";
 import { User, UserActivationToken } from "generated/prisma/client";
 import { prisma } from "infra/database";
 import email from "infra/email";
@@ -17,17 +18,32 @@ async function create(userId: string) {
   });
 }
 
-async function sendEmailToUser(user: User, activation: UserActivationToken) {
+async function sendEmailToUser(
+  user: User,
+  activation: UserActivationToken,
+  locale: AppLocale = "en",
+) {
+  const link =
+    webserver.getOrigin() +
+    (locale === "pt-BR" ? "/pt-BR" : "") +
+    "/signup/activate/" +
+    activation.id;
   await email.send({
     to: user.email,
-    subject: "One step away — activate your Manifold account",
-    text: `Hey ${user.username},
+    subject:
+      locale === "pt-BR"
+        ? "Ative sua conta Manifold"
+        : "One step away — activate your Manifold account",
+    text:
+      locale === "pt-BR"
+        ? `Olá, ${user.username}!\n\nConfirme seu e-mail para ativar a conta Manifold.\n\n${link}\n\nSe você não criou esta conta, ignore a mensagem.\n\nEquipe Manifold`
+        : `Hey ${user.username},
 
 You're almost in. Confirm your email to secure your spot on the Manifold early access list!
 
 ━━━ Activate your account ━━━
 
-${webserver.getOrigin()}/signup/activate/${activation.id}
+${link}
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 

@@ -20,9 +20,11 @@ export type { GameApi };
 export function GameListItem({
   game,
   storeSlug,
+  searchQuery,
 }: {
   game: GameApi;
   storeSlug?: string;
+  searchQuery?: string;
 }) {
   const { t } = useI18n();
   const free = isCatalogFree(game);
@@ -32,7 +34,11 @@ export function GameListItem({
 
   return (
     <Link
-      href={itemHref}
+      href={
+        searchQuery === undefined
+          ? itemHref
+          : itemHref + "?fromSearch=" + encodeURIComponent(searchQuery)
+      }
       data-storefront="game-link"
       className="group block rounded-3xl border border-white/10 bg-white/5 p-0 md:p-4 shadow-sm backdrop-blur transition-all duration-300 hover:shadow-[0_0_30px_rgba(165,180,252,0.1)] hover:border-white/20 motion-safe:hover:-translate-y-1 relative overflow-hidden"
     >

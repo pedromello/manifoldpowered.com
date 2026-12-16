@@ -562,9 +562,10 @@ export async function execute(
         } catch {
           return invalid("Link de ativação inválido.");
         }
-        const match = /^\/signup\/activate\/([a-f0-9-]{36})\/?$/i.exec(
-          url.pathname,
-        );
+        const match =
+          /^\/(?:pt-BR\/)?signup\/activate\/([a-f0-9-]{36})\/?$/i.exec(
+            url.pathname,
+          );
         if (
           (env === "prod" ? validateOrigin(url.origin, env) : url.origin) !==
             origin ||
