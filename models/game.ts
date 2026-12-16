@@ -9,7 +9,10 @@ import { NotFoundError, ValidationError } from "infra/errors";
 import { GameStatus, Prisma, ReviewScore } from "generated/prisma/client";
 import studioModel from "models/studio";
 import gameLocalization from "models/game_localization";
-import { catalogOnlySource } from "models/catalog_only_game";
+import {
+  catalogOnlySource,
+  claimableGameWhere,
+} from "models/catalog_only_game";
 import auditLog from "models/audit_log";
 import steamInfra, { SteamAppDetailsData } from "infra/steam";
 import {
@@ -874,12 +877,6 @@ async function findAllPaginated({
     status: { in: PUBLIC_GAME_STATUSES },
   };
 
-  if (ownership_status === "UNCLAIMED") {
-    where.studio_id = null;
-    where.itch_catalog_only = false;
-    where.nintendo_nsuid = null;
-    where.playstation_product_id = null;
-  }
   if (ownership_status === "CLAIMED") where.studio_id = { not: null };
 
   if (tags && tags.length > 0) {
@@ -924,6 +921,7 @@ async function findAllPaginated({
   }
 
   const andClauses: Prisma.GameWhereInput[] = [];
+  if (ownership_status === "UNCLAIMED") andClauses.push(claimableGameWhere);
 
   if (order === "new_releases") {
     andClauses.push(releasedGamesWhere(new Date()));

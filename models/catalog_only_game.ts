@@ -1,4 +1,20 @@
 import { ValidationError } from "infra/errors";
+import type { Prisma } from "generated/prisma/client";
+
+export const claimableGameWhere: Prisma.GameWhereInput = {
+  status: "ONLY_DISPLAY",
+  studio_id: null,
+  nintendo_nsuid: null,
+  playstation_product_id: null,
+  OR: [
+    { itch_catalog_only: false },
+    {
+      itch_catalog_only: true,
+      itch_edition: "full",
+      itch_project_url: { not: null },
+    },
+  ],
+};
 
 export const catalogOnlyFields = {
   itch_catalog_only: true,
@@ -11,6 +27,24 @@ type SourceFields = {
   nintendo_nsuid?: string | null;
   playstation_product_id?: string | null;
 };
+
+export function canClaimGame(
+  game: SourceFields & {
+    status: string;
+    studio_id: string | null;
+    itch_edition?: string | null;
+    itch_project_url?: string | null;
+  },
+) {
+  return (
+    game.status === "ONLY_DISPLAY" &&
+    game.studio_id === null &&
+    !game.nintendo_nsuid &&
+    !game.playstation_product_id &&
+    (!game.itch_catalog_only ||
+      (game.itch_edition === "full" && !!game.itch_project_url))
+  );
+}
 
 export function catalogOnlySource(game: SourceFields | null) {
   if (game?.itch_catalog_only) return "itch.io";

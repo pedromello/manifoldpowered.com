@@ -34,7 +34,7 @@ import {
 } from "contracts/pending-games";
 import { purchaseModeForGame, steamPageForGame } from "lib/game-purchase-mode";
 import { parseItchProjectUrl } from "lib/itch";
-import { catalogOnlySource } from "models/catalog_only_game";
+import { canClaimGame, catalogOnlySource } from "models/catalog_only_game";
 import { InternalServerError } from "infra/errors";
 import {
   downloadAuthorizationSchema,
@@ -846,10 +846,7 @@ function filterOutput(user: Partial<User>, feature: string, resource: unknown) {
               : {}),
           }
         : {}),
-      claimable:
-        !catalogOnly &&
-        gameOutput.status === "ONLY_DISPLAY" &&
-        !gameOutput.studio_id,
+      claimable: canClaimGame(gameOutput),
       status: gameOutput.status,
       positive_reviews: gameOutput.positive_reviews,
       negative_reviews: gameOutput.negative_reviews,
