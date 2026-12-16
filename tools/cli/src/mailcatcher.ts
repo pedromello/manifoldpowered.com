@@ -49,17 +49,20 @@ export async function readVerificationEmail(options: {
       true,
     );
   }
-  const subject =
+  const subjects =
     options.kind === "activation"
-      ? "One step away — activate your Manifold account"
-      : "Your Manifold login code";
+      ? [
+          "One step away — activate your Manifold account",
+          "Ative sua conta Manifold",
+        ]
+      : ["Your Manifold login code"];
   const requestedAt = Date.parse(options.requestedAt);
   const matching = entries
     .filter(
       (message) =>
         Number.isSafeInteger(message.id) &&
         (options.afterId === undefined || message.id > options.afterId) &&
-        message.subject === subject &&
+        subjects.includes(message.subject) &&
         // Mailcatcher emits UTC without a suffix and truncates milliseconds.
         // The pre-request ID watermark disambiguates messages within a second.
         (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(message.created_at)
