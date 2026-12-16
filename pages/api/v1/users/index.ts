@@ -1,3 +1,4 @@
+import { appLocaleFromQuery } from "lib/locale";
 import { NextApiRequest, NextApiResponse } from "next";
 import { createRouter } from "next-connect";
 import controller from "infra/controller";
@@ -29,7 +30,7 @@ async function postHandler(req: NextApiRequest, res: NextApiResponse) {
   await activation.sendEmailToUser(
     newUser,
     newActivation,
-    req.headers["accept-language"] === "pt-BR" ? "pt-BR" : "en",
+    appLocaleFromQuery(req.query.locale),
   );
 
   const secureOutputValues = authorization.filterOutput(

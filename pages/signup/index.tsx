@@ -65,11 +65,10 @@ export default function SignupPage() {
     setIsSubmitting(true);
 
     try {
-      const response = await fetch("/api/v1/users", {
+      const response = await fetch(`/api/v1/users?locale=${locale}`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "Accept-Language": locale,
         },
         body: JSON.stringify({
           username: trimmedUsername,
