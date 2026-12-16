@@ -86,6 +86,9 @@ test("only an approved full itch.io claim enables releases on the original game"
       itch_edition: "full",
     },
   });
+  const search = () =>
+    game.findAllPaginated({ ownership_status: "UNCLAIMED", q: entry.title });
+  expect((await search()).games.map((item) => item.id)).toContain(entry.id);
   const claim = await createClaimDirect({
     userId: owner.id,
     studioId: studio.id,
@@ -104,6 +107,7 @@ test("only an approved full itch.io claim enables releases on the original game"
     });
   await prisma.game.update({ where, data: { itch_edition: "demo" } });
   await expect(approve()).rejects.toThrow("no longer eligible");
+  expect((await search()).games).toHaveLength(0);
   await prisma.game.update({ where, data: { itch_edition: "full" } });
   await approve();
   await expect(prisma.game.findUniqueOrThrow({ where })).resolves.toMatchObject(

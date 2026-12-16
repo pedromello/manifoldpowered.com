@@ -1,6 +1,6 @@
 import { Prisma } from "generated/prisma/client";
 import { prisma } from "infra/database";
-import { canClaimGame } from "models/catalog_only_game";
+import { canClaimGame, claimableGameWhere } from "models/catalog_only_game";
 import { NotFoundError, ValidationError } from "infra/errors";
 import { z } from "zod";
 import { createHash } from "node:crypto";
@@ -377,18 +377,7 @@ async function decide({
       const assigned = await tx.game.updateMany({
         where: {
           id: claim.game_id,
-          status: "ONLY_DISPLAY",
-          studio_id: null,
-          nintendo_nsuid: null,
-          playstation_product_id: null,
-          OR: [
-            { itch_catalog_only: false },
-            {
-              itch_catalog_only: true,
-              itch_edition: "full",
-              itch_project_url: { not: null },
-            },
-          ],
+          ...claimableGameWhere,
         },
         data: { studio_id: claim.studio_id, itch_catalog_only: false },
       });

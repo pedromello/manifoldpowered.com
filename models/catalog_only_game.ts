@@ -1,4 +1,20 @@
 import { ValidationError } from "infra/errors";
+import type { Prisma } from "generated/prisma/client";
+
+export const claimableGameWhere: Prisma.GameWhereInput = {
+  status: "ONLY_DISPLAY",
+  studio_id: null,
+  nintendo_nsuid: null,
+  playstation_product_id: null,
+  OR: [
+    { itch_catalog_only: false },
+    {
+      itch_catalog_only: true,
+      itch_edition: "full",
+      itch_project_url: { not: null },
+    },
+  ],
+};
 
 export const catalogOnlyFields = {
   itch_catalog_only: true,
