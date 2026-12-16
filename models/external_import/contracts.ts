@@ -23,6 +23,7 @@ export interface StoreSnapshot {
   suggestedSlug: string;
   fields: ImportedText & {
     launch_date: Date | null;
+    steam_coming_soon?: boolean | null;
     developer_name: string;
     publisher_name: string | null;
     tags: string[];

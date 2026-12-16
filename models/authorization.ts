@@ -817,6 +817,9 @@ function filterOutput(user: Partial<User>, feature: string, resource: unknown) {
       description: gameOutput.description,
       detailed_description: gameOutput.detailed_description,
       launch_date: gameOutput.launch_date,
+      ...(gameOutput.steam_coming_soon != null && {
+        steam_coming_soon: gameOutput.steam_coming_soon,
+      }),
       // Display-only catalogue entries deliberately expose no local price.
       price:
         catalogOnly || gameOutput.status === "ONLY_DISPLAY"

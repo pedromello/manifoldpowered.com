@@ -1,6 +1,7 @@
 import { Prisma, type Game } from "generated/prisma/client";
 import { ValidationError } from "infra/errors";
 import { mergeGameFeatures } from "lib/game_features";
+import { mergeSteamRelease } from "lib/steam-release";
 import type { StoreSnapshot } from "./contracts";
 
 type LegacyPriceColumns = Pick<
@@ -75,7 +76,15 @@ export function createStorePersistence(binding: StorePersistenceBinding) {
       media: binding.preserveVideosWhenMissing
         ? preserveMissingVideos(fields.media, previous?.media)
         : fields.media,
-      launch_date: fields.launch_date ?? previous?.launch_date ?? null,
+      ...(binding.source === "STEAM"
+        ? mergeSteamRelease(
+            {
+              launch_date: fields.launch_date,
+              steam_coming_soon: fields.steam_coming_soon ?? null,
+            },
+            previous,
+          )
+        : { launch_date: fields.launch_date ?? previous?.launch_date ?? null }),
       meta_tags: {
         ...fields.meta_tags,
         features: mergeGameFeatures(

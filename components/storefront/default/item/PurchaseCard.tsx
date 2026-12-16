@@ -402,7 +402,9 @@ export function PurchaseCard({
           {(game.launch_date || !game.itch_project_url) && (
             <div className="flex items-center justify-between text-sm">
               <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-white/35">
-                {t("Release Date")}
+                {t(
+                  game.steam_coming_soon ? "Expected Release" : "Release Date",
+                )}
               </span>
               <span className="text-sm font-semibold text-white/80">
                 {game.launch_date

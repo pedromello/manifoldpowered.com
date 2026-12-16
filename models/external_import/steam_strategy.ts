@@ -130,6 +130,7 @@ export function createSteamStrategy(
       const mappedData = mapSteamAppToGameData(
         primaryResult.result.data,
         steamAppId,
+        brazilianResult?.result.data?.release_date,
       );
       mappedData.media.banner = await resolveSteamHeaderImage(
         primaryResult.result.data.header_image,
@@ -181,7 +182,8 @@ export function createSteamStrategy(
           title: data.title,
           description: data.description,
           detailed_description: data.detailed_description,
-          launch_date: new Date(data.launch_date),
+          launch_date: data.launch_date ? new Date(data.launch_date) : null,
+          steam_coming_soon: data.steam_coming_soon,
           developer_name: data.developer_name,
           publisher_name: data.publisher_name,
           tags: data.tags,

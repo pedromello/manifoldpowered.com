@@ -1,20 +1,20 @@
 services:
   database:
     container_name: "postgres-dev"
-    image: postgres:16.0-alpine3.18
+    image: ${TEST_IMAGE_REGISTRY:-docker.io}/library/postgres:16.0-alpine3.18@sha256:acf5271bbecd4b8733f4e93959a8d2b536a57aeee6cc4b6a71890aaf646425b8
     env_file:
       - ../.env.development
     ports:
       - "6432:5432"
   mailcatcher:
     container_name: "mailcatcher-dev"
-    image: sj26/mailcatcher
+    image: ${TEST_IMAGE_REGISTRY:-docker.io}/sj26/mailcatcher:latest@sha256:572048324658d2198e0a96785cca4f0260f2c4cadb2cb057bd837b9ee0c60533
     ports:
       - "1025:1025"
       - "1080:1080"
   object-storage:
     container_name: "seaweedfs-dev"
-    image: chrislusf/seaweedfs:4.48@sha256:4e61d15fd35994cb1e43e1e553dff106794841fd9a99ade2fc8c8bfce4d7872d
+    image: ${TEST_IMAGE_REGISTRY:-docker.io}/chrislusf/seaweedfs:4.48@sha256:4e61d15fd35994cb1e43e1e553dff106794841fd9a99ade2fc8c8bfce4d7872d
     ports:
       # Keep the existing host endpoint so application configuration does not change.
       - "9000:8333"

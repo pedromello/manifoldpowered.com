@@ -49,6 +49,7 @@ export type GameApi = {
   description: string;
   detailed_description: string;
   launch_date: string | null;
+  steam_coming_soon?: boolean;
   price: string | null;
   base_price?: string | null;
   display_price?: DisplayPrice | null;

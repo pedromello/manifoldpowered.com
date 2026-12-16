@@ -303,6 +303,7 @@ export const ptBR: Record<string, string> = {
   "{count} community reviews.": "{count} avaliações da comunidade.",
   "Import from Nintendo eShop": "Importar da Nintendo eShop",
   "To be announced": "A anunciar",
+  "Expected Release": "Previsão de lançamento",
   "Add to catalog": "Adicionar ao catálogo",
   "View on Nintendo eShop": "Ver na Nintendo eShop",
   "Nintendo eShop Brazil": "Nintendo eShop Brasil",
