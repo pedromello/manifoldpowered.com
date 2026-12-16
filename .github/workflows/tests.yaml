@@ -2,6 +2,11 @@ name: Automated Tests
 
 on: pull_request
 
+# GitHub-hosted runners share Docker Hub pull quotas. Compose pins the
+# upstream image digests so the cache serves the same artifacts.
+env:
+  TEST_IMAGE_REGISTRY: mirror.gcr.io
+
 jobs:
   production-build:
     name: Production Build

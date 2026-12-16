@@ -2,7 +2,7 @@ import { mergeSteamRelease, parseSteamReleaseDate } from "lib/steam-release";
 
 describe("Steam release dates", () => {
   beforeAll(() => {
-    jest.useFakeTimers().setSystemTime(new Date("2026-10-24T16:00:00Z"));
+    jest.useFakeTimers({ now: Date.parse("2026-10-24T16:00:00Z") });
   });
 
   afterAll(() => jest.useRealTimers());
