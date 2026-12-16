@@ -1,4 +1,5 @@
 export const ptBR: Record<string, string> = {
+  "Game unavailable": "Jogo indisponível",
   "Back to search": "Voltar à busca",
   "Edit search": "Editar busca",
   "Back to Studio": "Voltar ao Studio",

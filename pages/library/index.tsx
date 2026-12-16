@@ -14,7 +14,7 @@ import { fetchJson, isAuthenticationError } from "lib/api-client";
 type LibraryItem = {
   id: string;
   acquired_at: string;
-  game: GameApi;
+  game: GameApi | null;
 };
 
 export default function LibraryPage() {
@@ -128,9 +128,30 @@ export default function LibraryPage() {
               </p>
             </div>
             <div className="grid gap-4 xl:grid-cols-2">
-              {games.map((item) => (
-                <LibraryGameCard key={item.id} gameItem={item} />
-              ))}
+              {games.map((item) =>
+                item.game ? (
+                  <LibraryGameCard
+                    key={item.id}
+                    gameItem={{ ...item, game: item.game }}
+                  />
+                ) : (
+                  <article
+                    key={item.id}
+                    className="rounded-xl border border-white/15 bg-[#14101c] p-5"
+                  >
+                    <h3 className="text-lg font-bold">
+                      {t("Game unavailable")}
+                    </h3>
+                    <p className="mt-2 text-sm text-white/75">
+                      {t("Added {date}", {
+                        date: new Date(item.acquired_at).toLocaleDateString(
+                          locale,
+                        ),
+                      })}
+                    </p>
+                  </article>
+                ),
+              )}
             </div>
           </section>
         ) : (

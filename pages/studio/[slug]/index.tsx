@@ -137,7 +137,7 @@ export default function StudioPage() {
                   </button>
                 )}
                 <Link
-                  href="/games/steam-import"
+                  href={`/studio/${studio.slug}/games/steam-import`}
                   className="rounded-xl bg-gradient-to-r from-violet-500 to-fuchsia-500 px-4 py-3 text-center text-sm font-black uppercase tracking-wider text-white transition hover:brightness-110"
                 >
                   {t("Import from Steam")}
@@ -202,7 +202,7 @@ export default function StudioPage() {
                       {t("No games yet.")}
                     </p>
                     <Link
-                      href="/games/steam-import"
+                      href={`/studio/${studio.slug}/games/steam-import`}
                       className="rounded-xl bg-gradient-to-r from-violet-500 to-fuchsia-500 px-4 py-2.5 text-sm font-black uppercase tracking-wider text-white transition hover:brightness-110"
                     >
                       {t("Import a Game from Steam")}
