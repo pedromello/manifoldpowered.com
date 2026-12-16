@@ -69,7 +69,7 @@ function StatCard({
         <Icon size={20} />
       </div>
       <div className="min-w-0">
-        <div className="text-xs font-black uppercase tracking-wider text-white/40">
+        <div className="text-xs font-black uppercase tracking-wider text-white/70">
           {label}
         </div>
         <div className="text-2xl font-black text-white break-all">{value}</div>
@@ -130,7 +130,7 @@ export default function BackofficeRevenuePage() {
                 className={`px-3 py-1.5 rounded-lg text-xs font-black uppercase tracking-wider transition-colors ${
                   range === value
                     ? "bg-white/10 text-white"
-                    : "text-white/40 hover:text-white/70"
+                    : "text-white/70 hover:text-white/70"
                 }`}
               >
                 {t(label)}
@@ -147,7 +147,7 @@ export default function BackofficeRevenuePage() {
           </p>
         ) : revenue.length === 0 ? (
           <div className="rounded-xl border border-white/[0.08] bg-white/[0.04] px-6 py-16 text-center">
-            <p className="text-white/40 font-bold">
+            <p className="text-white/70 font-bold">
               {t("No ledger entries in this range.")}
             </p>
           </div>

@@ -457,6 +457,8 @@ export function useItemController({
 
     backHref: storeSlug
       ? withStore(`/store/${storeSlug}`, undefined, isPreview)
-      : "/store",
+      : typeof router.query?.fromSearch === "string"
+        ? "/search?" + new URLSearchParams(router.query.fromSearch).toString()
+        : "/store",
   };
 }

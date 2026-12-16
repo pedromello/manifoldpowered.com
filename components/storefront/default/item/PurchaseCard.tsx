@@ -141,13 +141,16 @@ export function PurchaseCard({
       : "steam";
 
   return (
-    <div className="sticky top-24 rounded-xl border border-white/10 bg-[#14101c] p-6">
-      <div className="flex flex-col gap-6">
+    <div className="lg:sticky lg:top-24 rounded-xl border border-white/10 bg-[#14101c] p-6">
+      <div className="flex flex-col gap-4">
+        {isPreview && <h2 className="text-xl font-black">{game.title}</h2>}
+        {!hasDisplayedPrice && !itchProjectUrl && (
+          <p className="font-semibold text-white/75">
+            {t("Price unavailable")}
+          </p>
+        )}
         {hasDisplayedPrice && (
           <div className="flex flex-col gap-3">
-            <h2 className="text-xl font-black leading-tight text-white sm:text-2xl">
-              {game.title}
-            </h2>
             {!isPlatformPurchase && externalUrl && (
               <p className="text-xs font-semibold text-white/55">
                 {t("Price on {store}", {
@@ -424,9 +427,9 @@ export function PurchaseCard({
 
         {hasSocialLinks && (
           <div className="flex flex-col gap-3">
-            <h4 className="mb-1 text-[10px] font-bold uppercase tracking-[0.16em] text-white/30">
+            <h2 className="mb-1 text-[10px] font-bold uppercase tracking-[0.16em] text-white/30">
               {t("Stay Connected")}
-            </h4>
+            </h2>
             <div className="grid grid-cols-2 gap-2">
               <SocialLink
                 icon={IconBrandX}
@@ -483,7 +486,7 @@ function OfficialStoreLink({
       onAuxClick={(event) => {
         if (event.button === 1) onVisit?.();
       }}
-      className="group flex w-full items-center justify-center gap-3 rounded-lg border border-white/10 bg-white/[0.035] px-5 py-3 text-xs font-bold uppercase tracking-[0.08em] text-white/75 transition-colors hover:border-white/20 hover:bg-white/[0.07] hover:text-white"
+      className="group flex w-full items-center justify-center gap-3 rounded-lg bg-linear-to-r from-violet-600 to-fuchsia-600 px-5 py-3 text-sm font-bold text-white hover:brightness-110"
     >
       {icon}
       <span>{label}</span>

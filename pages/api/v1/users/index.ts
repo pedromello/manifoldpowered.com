@@ -26,7 +26,11 @@ async function postHandler(req: NextApiRequest, res: NextApiResponse) {
 
   const newUser = await user.create(result.data);
   const newActivation = await activation.create(newUser.id);
-  await activation.sendEmailToUser(newUser, newActivation);
+  await activation.sendEmailToUser(
+    newUser,
+    newActivation,
+    req.headers["accept-language"] === "pt-BR" ? "pt-BR" : "en",
+  );
 
   const secureOutputValues = authorization.filterOutput(
     userTryingToCreate,

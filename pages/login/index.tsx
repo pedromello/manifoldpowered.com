@@ -129,7 +129,9 @@ export default function LoginPage() {
           className="flex min-h-64 items-center justify-center"
           role="status"
         >
-          <Loader2 className="animate-spin text-white/40" />
+          <h1 className="sr-only">{t("Log in to Manifold")}</h1>
+          <span className="sr-only">{t("Loading...")}</span>
+          <Loader2 aria-hidden="true" className="animate-spin text-white/60" />
         </div>
       </AuthLayout>
     );
@@ -148,10 +150,10 @@ export default function LoginPage() {
           <p className="text-xs font-bold uppercase tracking-[0.18em] text-violet-300">
             {step === "login" ? t("Welcome back") : t("Check your inbox")}
           </p>
-          <h2 className="mt-2 text-3xl font-black tracking-[-0.025em]">
+          <h1 className="mt-2 text-3xl leading-tight font-black tracking-[-0.025em]">
             {step === "login" ? t("Log in to Manifold") : t("Enter your code")}
-          </h2>
-          <p className="mt-2 text-sm leading-6 text-white/45">
+          </h1>
+          <p className="mt-2 text-sm leading-6 text-white/70">
             {step === "login"
               ? t("No password needed. We will email you a one-time code.")
               : t("We sent a six-digit code for {login}.", { login })}
@@ -172,7 +174,7 @@ export default function LoginPage() {
                 type="text"
                 value={login}
                 onChange={(event) => setLogin(event.target.value)}
-                className="h-11 w-full rounded-lg border border-white/10 bg-white/[0.035] pl-10 pr-4 text-sm text-white outline-none placeholder:text-white/25 focus:border-violet-400/60 focus:ring-2 focus:ring-violet-500/20"
+                className="h-11 w-full rounded-lg border border-white/35 bg-white/[0.035] pl-10 pr-4 text-base text-white outline-none placeholder:text-white/55 sm:text-sm focus:border-violet-400/60 focus:ring-2 focus:ring-violet-500/20"
                 placeholder="you@example.com"
               />
             </div>
@@ -190,7 +192,7 @@ export default function LoginPage() {
               type="text"
               value={code}
               onChange={(event) => setCode(event.target.value)}
-              className="h-12 w-full rounded-lg border border-white/10 bg-white/[0.035] px-4 text-center text-xl font-bold tracking-[0.35em] text-white outline-none focus:border-violet-400/60 focus:ring-2 focus:ring-violet-500/20"
+              className="h-12 w-full rounded-lg border border-white/35 bg-white/[0.035] px-4 text-center text-xl font-bold tracking-[0.35em] text-white outline-none placeholder:text-white/55 focus:border-violet-400/60 focus:ring-2 focus:ring-violet-500/20"
               placeholder="000000"
             />
           </label>
@@ -206,7 +208,7 @@ export default function LoginPage() {
         )}
 
         <button
-          className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-gradient-to-r from-fuchsia-600 to-violet-600 px-5 text-sm font-bold transition-colors hover:from-fuchsia-500 hover:to-violet-500 disabled:cursor-progress disabled:opacity-60"
+          className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-gradient-to-r from-fuchsia-600 to-violet-600 px-5 text-sm font-bold transition-colors hover:from-fuchsia-700 hover:to-violet-700 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-violet-300 disabled:cursor-progress disabled:opacity-60"
           disabled={isSubmitting}
           type="submit"
         >
@@ -232,7 +234,7 @@ export default function LoginPage() {
           </button>
         )}
 
-        <p className="border-t border-white/[0.08] pt-5 text-center text-sm text-white/40">
+        <p className="border-t border-white/[0.08] pt-5 text-center text-sm text-white/65">
           {t("New to Manifold?")}{" "}
           <Link
             href="/signup"

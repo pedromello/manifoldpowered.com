@@ -1,3 +1,5 @@
+import Link from "next/link";
+import { useI18n } from "lib/i18n";
 import { ReactNode, useEffect } from "react";
 import { useRouter } from "next/router";
 import useSWR from "swr";
@@ -36,6 +38,7 @@ export function useBackofficeAccess() {
 
 export function BackofficeLayout({ children }: { children: ReactNode }) {
   const router = useRouter();
+  const { t } = useI18n();
   const { user, isLoading, isLoggedOut, isAdmin } = useBackofficeAccess();
   const canOpenPage =
     isAdmin ||
@@ -50,13 +53,19 @@ export function BackofficeLayout({ children }: { children: ReactNode }) {
       router.replace(`/login?callbackUrl=${encodeURIComponent(router.asPath)}`);
       return;
     }
-
-    if (!canOpenPage) {
-      router.replace("/store");
-    }
-  }, [isLoading, isLoggedOut, canOpenPage, router]);
-
-  if (isLoading || isLoggedOut || !canOpenPage) {
+  }, [isLoading, isLoggedOut, router]);
+  if (!isLoading && !isLoggedOut && !canOpenPage)
+    return (
+      <main className="grid min-h-screen place-content-center gap-5 bg-[#0b0812] px-6 text-center text-white">
+        <h1 className="text-2xl font-bold">
+          {t("This account cannot access this page.")}
+        </h1>
+        <Link href="/store" className="font-semibold text-violet-300 underline">
+          {t("Back to Manifold")}
+        </Link>
+      </main>
+    );
+  if (isLoading || isLoggedOut) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#0b0812]">
         <div className="h-9 w-9 animate-spin rounded-full border-2 border-white/10 border-t-violet-300" />

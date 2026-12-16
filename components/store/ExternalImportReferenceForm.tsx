@@ -31,23 +31,25 @@ export function ExternalImportReferenceForm({
         {label}
         <input
           type={type}
+          aria-invalid={!!error}
+          aria-describedby={error ? "import-error" : undefined}
           required
           value={value}
           onChange={(event) => onChange(event.target.value)}
           placeholder={placeholder}
-          className="mt-2 w-full rounded-xl border border-white/20 bg-black/20 p-3 text-sm"
+          className="mt-2 w-full rounded-xl border border-white/35 bg-black/20 p-3 text-base focus:outline-2 focus:outline-violet-300"
         />
       </label>
-      {hint && <p className="text-sm text-white/50">{hint}</p>}
+      {hint && <p className="text-sm text-white/70">{hint}</p>}
       {error && (
-        <p role="alert" className="text-rose-300">
+        <p id="import-error" role="alert" className="text-rose-300">
           {error}
         </p>
       )}
       <button
         type="submit"
         disabled={busy || !value.trim()}
-        className="rounded-xl bg-violet-500 p-3 font-black disabled:opacity-50"
+        className="rounded-xl bg-linear-to-r from-violet-600 to-fuchsia-600 p-3 font-bold disabled:opacity-60"
       >
         {submitLabel}
       </button>

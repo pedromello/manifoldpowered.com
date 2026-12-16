@@ -631,8 +631,8 @@ export function PlatformStorefrontHome({
             ))}
           </div>
         ) : (
-          <div className="mt-6 rounded-xl border border-dashed border-white/10 py-16 text-center">
-            <p className="font-semibold text-white/55">
+          <div className="mt-6 rounded-2xl border border-violet-300/15 bg-linear-to-b from-violet-400/15 to-white/5 py-14 text-center">
+            <p className="text-2xl font-black text-white">
               {t("No games found.")}
             </p>
             <Link
@@ -643,7 +643,7 @@ export function PlatformStorefrontHome({
                 page: 1,
                 ...EMPTY_OUTLET_RATING_FILTER,
               })}
-              className="mt-2 inline-flex text-sm font-bold text-violet-300 hover:text-violet-200"
+              className="mt-5 inline-flex rounded-lg bg-violet-600 px-5 py-3 text-sm font-bold text-white hover:bg-violet-500"
             >
               {t("Clear filters")}
             </Link>

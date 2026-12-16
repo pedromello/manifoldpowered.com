@@ -1,4 +1,12 @@
 export const ptBR: Record<string, string> = {
+  "Back to search": "Voltar à busca",
+  "Edit search": "Editar busca",
+  "Back to Studio": "Voltar ao Studio",
+  "Public catalog": "Catálogo público",
+  "Example: {reference}": "Exemplo: {reference}",
+  "This account cannot access this page.":
+    "Esta conta não tem acesso a esta página.",
+
   "itch.io · Update": "itch.io · Atualização",
   "Update from itch.io": "Atualizar do itch.io",
   "Preview the latest project details. The current game stays public until moderation approves the update.":

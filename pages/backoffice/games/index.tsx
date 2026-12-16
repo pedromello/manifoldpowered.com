@@ -242,7 +242,7 @@ export default function BackofficeGamesPage() {
         )}
 
         <div className="flex flex-wrap items-center gap-3">
-          <div className="flex items-center gap-1 bg-white/5 border border-white/10 rounded-xl p-1">
+          <div className="flex flex-wrap items-center gap-1 bg-white/5 border border-white/10 rounded-xl p-1">
             {STATUS_TABS.filter(
               (tab) => canReadGames || tab.value === "PRIVATE",
             ).map((tab) => (
@@ -326,9 +326,13 @@ export default function BackofficeGamesPage() {
                 <tr>
                   <td
                     colSpan={6}
-                    className="px-4 py-12 text-center text-white/40 font-bold"
+                    className="px-4 py-12 text-center text-white/75 font-bold"
                   >
-                    {t("No games found.")}
+                    {t("No games found.")} ·{" "}
+                    {t(
+                      STATUS_TABS.find((tab) => tab.value === status)?.label ??
+                        "All",
+                    )}
                   </td>
                 </tr>
               ) : (

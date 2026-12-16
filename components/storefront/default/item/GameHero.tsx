@@ -17,12 +17,12 @@ export function GameHero({
 }) {
   const { t } = useI18n();
   return (
-    <section className="mx-auto w-full max-w-[1500px] px-4 py-8 sm:px-6 lg:px-10 lg:py-12">
-      <div className="grid items-end gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(360px,42%)]">
-        <div className="flex min-w-0 flex-col items-start gap-5">
+    <section className="w-full">
+      <div className="grid gap-6">
+        <div className="flex min-w-0 flex-col items-start gap-4">
           <Link
             href={backHref}
-            className="group flex items-center gap-2 text-sm font-semibold text-white/50 transition-colors hover:text-white"
+            className="group flex items-center gap-2 text-sm font-semibold text-white/75 transition-colors hover:text-white"
           >
             <ArrowLeft
               size={16}
@@ -31,7 +31,20 @@ export function GameHero({
             {backLabel}
           </Link>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <h1 className="max-w-4xl text-4xl font-black leading-[0.98] tracking-[-0.045em] text-white sm:text-5xl lg:text-6xl">
+            {game.title}
+          </h1>
+
+          <p className="hidden lg:block max-w-2xl text-base font-medium leading-7 text-white/75 sm:text-lg">
+            {game.description}
+          </p>
+
+          <ReviewSummary
+            positive={game.positive_reviews}
+            negative={game.negative_reviews}
+            reviewScore={game.review_score}
+          />
+          <div className="hidden lg:flex flex-wrap items-center gap-2">
             {game.tags.slice(0, 5).map((tag) => (
               <span
                 key={tag}
@@ -46,27 +59,13 @@ export function GameHero({
               </span>
             )}
           </div>
-
-          <h1 className="max-w-4xl text-4xl font-black leading-[0.98] tracking-[-0.045em] text-white sm:text-5xl lg:text-6xl">
-            {game.title}
-          </h1>
-
-          <p className="max-w-2xl text-base font-medium leading-7 text-white/58 sm:text-lg">
-            {game.description}
-          </p>
-
-          <ReviewSummary
-            positive={game.positive_reviews}
-            negative={game.negative_reviews}
-            reviewScore={game.review_score}
-          />
         </div>
 
         <GameArtwork
           src={game.media.banner}
           alt={t("{title} cover", { title: game.title })}
           loading="eager"
-          className="aspect-[16/9] rounded-xl border border-white/10"
+          className="hidden lg:block aspect-[16/9] rounded-xl border border-white/10"
         />
       </div>
     </section>
