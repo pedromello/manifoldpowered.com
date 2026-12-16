@@ -63,7 +63,8 @@ async function getHandler(req: NextApiRequest, res: NextApiResponse) {
     storeCuration.getCurationWhereClause(foundStore.id),
   ]);
   const featuredIds = [...state.featured_by_game_id.keys()];
-  const newReleaseCutoff = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000);
+  const now = new Date();
+  const newReleaseCutoff = new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000);
   const catalogPage = await game.findCurationCatalogPage({
     storeId: foundStore.id,
     page: query.data.page,
@@ -80,6 +81,7 @@ async function getHandler(req: NextApiRequest, res: NextApiResponse) {
     featuredGameIds: featuredIds,
     priceableGameIds: gameIds,
     newReleaseCutoff,
+    now,
   });
   const pricingContext = await storefrontPricing.contextFor(
     currency,
@@ -101,6 +103,8 @@ async function getHandler(req: NextApiRequest, res: NextApiResponse) {
   const decorated = games.map((catalogGame) => {
     const override = state.overrides_by_game_id.get(catalogGame.id);
     const featured = state.featured_by_game_id.get(catalogGame.id);
+    const launchDate =
+      catalogGame.launch_date && new Date(catalogGame.launch_date);
     return {
       ...catalogGame,
       in_outlet: catalogPage.visible_ids.has(catalogGame.id),
@@ -118,9 +122,12 @@ async function getHandler(req: NextApiRequest, res: NextApiResponse) {
       ),
       editorial_position: featured?.position ?? null,
       sales_count: catalogPage.sales_by_game_id.get(catalogGame.id) ?? 0,
-      is_new_release:
-        new Date(catalogGame.launch_date).getTime() >=
-        newReleaseCutoff.getTime(),
+      is_new_release: Boolean(
+        launchDate &&
+        !catalogGame.steam_coming_soon &&
+        launchDate >= newReleaseCutoff &&
+        launchDate <= now,
+      ),
     };
   });
   const featuredOutsideCount = featuredIds.filter(

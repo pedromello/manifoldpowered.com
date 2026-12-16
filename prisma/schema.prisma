@@ -140,6 +140,7 @@ model Game {
   description          String     @db.Text
   detailed_description String     @db.Text
   launch_date          DateTime?
+  steam_coming_soon    Boolean?
   status               GameStatus @default(PRIVATE)
 
   // Financial. Decimal(19,4) is the standard scale for amounts subject to

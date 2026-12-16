@@ -17,6 +17,7 @@ import {
   resolveSteamHeaderImage,
 } from "lib/steam";
 import type { AppLocale } from "lib/locale";
+import { mergeSteamRelease, parseSteamReleaseDate } from "lib/steam-release";
 
 export const gameSchema = z.object({
   title: z.string().min(1).max(255),
@@ -95,6 +96,8 @@ export const steamImportedGameSchema = gameSchema
     publisher_id: true,
   })
   .extend({
+    launch_date: z.iso.datetime().nullable(),
+    steam_coming_soon: z.boolean().nullable(),
     developer_name: z.string().trim().min(1).max(255),
     publisher_name: z.string().trim().min(1).max(255).nullable(),
     steam_price: z.coerce.number().min(0).max(1000000).nullable(),
@@ -266,7 +269,7 @@ async function createUnclaimedSteamGame(
       // offer, so the Steam amount is persisted only in the steam_* fields.
       price: 0,
       base_price: null,
-      launch_date: new Date(gameData.launch_date),
+      launch_date: gameData.launch_date ? new Date(gameData.launch_date) : null,
       meta_tags: gameData.meta_tags || {},
       media: gameData.media || {},
       social_links: gameData.social_links || {},
@@ -291,6 +294,7 @@ async function refreshUnclaimedSteamGame(
     .parse(gameData);
 
   const persist = async (tx: Prisma.TransactionClient) => {
+    await tx.$queryRaw`SELECT id FROM games WHERE id = ${id} FOR UPDATE`;
     const previous = await tx.game.findUniqueOrThrow({ where: { id } });
     const updatedGame = await tx.game.update({
       where: { id, status: "ONLY_DISPLAY", studio_id: null },
@@ -306,7 +310,15 @@ async function refreshUnclaimedSteamGame(
               steam_price_captured_at: previous.steam_price_captured_at,
             }
           : {}),
-        launch_date: new Date(refreshData.launch_date),
+        ...mergeSteamRelease(
+          {
+            launch_date: refreshData.launch_date
+              ? new Date(refreshData.launch_date)
+              : null,
+            steam_coming_soon: refreshData.steam_coming_soon,
+          },
+          previous,
+        ),
         meta_tags: {
           ...refreshData.meta_tags,
           features: mergeGameFeatures(
@@ -446,7 +458,13 @@ async function buildGameDataFromSteam(
 export function mapSteamAppToGameData(
   steamGame: SteamAppDetailsData,
   steamAppId: string,
+  localizedRelease?: SteamAppDetailsData["release_date"],
 ): SteamImportedGameData {
+  const release = steamGame.release_date ?? localizedRelease;
+  const localizedDate =
+    release?.coming_soon === localizedRelease?.coming_soon
+      ? parseSteamReleaseDate(localizedRelease?.date)
+      : null;
   const steamPriceCents = steamGame.is_free
     ? 0
     : steamGame.price_overview?.final;
@@ -497,7 +515,8 @@ export function mapSteamAppToGameData(
       steamGame.name,
     developer_name: developerName,
     publisher_name: publisherName,
-    launch_date: parseSteamReleaseDate(steamGame.release_date),
+    launch_date: parseSteamReleaseDate(release?.date) ?? localizedDate,
+    steam_coming_soon: release?.coming_soon ?? null,
     // Required legacy local-price column. createUnclaimedSteamGame overrides
     // this to zero; the external amount below is the value exposed to users.
     price: 0,
@@ -563,19 +582,6 @@ function extractSteamTrailerUrls(
         movie.hls_h264,
     )
     .filter((url): url is string => Boolean(url));
-}
-
-function parseSteamReleaseDate(releaseDate?: {
-  coming_soon: boolean;
-  date: string;
-}): string {
-  if (releaseDate && !releaseDate.coming_soon && releaseDate.date) {
-    const parsed = new Date(releaseDate.date);
-    if (!isNaN(parsed.getTime())) {
-      return parsed.toISOString();
-    }
-  }
-  return new Date().toISOString();
 }
 
 function toAgeRatingLabel(requiredAge?: number | string): string | undefined {
@@ -778,6 +784,7 @@ async function update(
         launch_date: validatedData.launch_date
           ? new Date(validatedData.launch_date)
           : undefined,
+        steam_coming_soon: validatedData.launch_date ? null : undefined,
         meta_tags: validatedData.meta_tags
           ? deepMerge(existingGame.meta_tags, validatedData.meta_tags)
           : undefined,
@@ -917,6 +924,10 @@ async function findAllPaginated({
   }
 
   const andClauses: Prisma.GameWhereInput[] = [];
+
+  if (order === "new_releases") {
+    andClauses.push(releasedGamesWhere(new Date()));
+  }
 
   if (curationWhere && Object.keys(curationWhere).length > 0) {
     andClauses.push(curationWhere);
@@ -1095,6 +1106,13 @@ function andGameWhere(
   return present.length > 0 ? { AND: present } : {};
 }
 
+function releasedGamesWhere(now: Date, since?: Date): Prisma.GameWhereInput {
+  return {
+    launch_date: { lte: now, gte: since },
+    OR: [{ steam_coming_soon: false }, { steam_coming_soon: null }],
+  };
+}
+
 /**
  * Resolve the creator catalog page before the API decorates public game data.
  *
@@ -1117,6 +1135,7 @@ async function findCurationCatalogPage({
   featuredGameIds,
   priceableGameIds,
   newReleaseCutoff,
+  now = new Date(),
 }: {
   storeId: string;
   page: number;
@@ -1130,6 +1149,7 @@ async function findCurationCatalogPage({
   featuredGameIds: string[];
   priceableGameIds?: string[] | null;
   newReleaseCutoff: Date;
+  now?: Date;
 }) {
   const pricingWhere: Prisma.GameWhereInput | undefined = priceableGameIds
     ? {
@@ -1188,6 +1208,7 @@ async function findCurationCatalogPage({
   const tagWhere: Prisma.GameWhereInput | undefined = tag
     ? { tags: { has: tag } }
     : undefined;
+  const newReleasesWhere = releasedGamesWhere(now, newReleaseCutoff);
   const statusWhere: Prisma.GameWhereInput | undefined = (() => {
     switch (status) {
       case "IN_OUTLET":
@@ -1197,7 +1218,7 @@ async function findCurationCatalogPage({
       case "EDITORIAL":
         return { id: { in: featuredGameIds } };
       case "NEW_RELEASES":
-        return { launch_date: { gte: newReleaseCutoff } };
+        return newReleasesWhere;
       case "BEST_SELLERS":
         return { id: { in: bestSellerGameIds } };
       default:
@@ -1218,9 +1239,7 @@ async function findCurationCatalogPage({
       where: andGameWhere(baseWhere, { id: { in: featuredGameIds } }),
     }),
     prisma.game.count({
-      where: andGameWhere(baseWhere, {
-        launch_date: { gte: newReleaseCutoff },
-      }),
+      where: andGameWhere(baseWhere, newReleasesWhere),
     }),
     prisma.game.findMany({ where: baseWhere, select: { tags: true } }),
   ]);

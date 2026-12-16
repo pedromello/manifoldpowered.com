@@ -500,11 +500,14 @@ function StudioGameCard({ game }: { game: GameApi }) {
 
   const free = isCatalogFree(game);
 
-  const launchDate = new Date(game.launch_date).toLocaleDateString(locale, {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  });
+  const launchDate = game.launch_date
+    ? new Date(game.launch_date).toLocaleDateString(locale, {
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+        timeZone: "UTC",
+      })
+    : t("To be announced");
 
   async function handleCopyLink() {
     const url = `${window.location.origin}/item/${game.slug}`;

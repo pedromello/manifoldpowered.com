@@ -17,6 +17,59 @@ beforeAll(async () => {
 });
 
 describe("Steam community import", () => {
+  test("persists TBA, localized announced dates, and confirmed dates through import and refresh", async () => {
+    const importer = await orchestrator.createUser();
+    await orchestrator.activateUser(importer.id);
+    const steamAppId = "920000098";
+    let comingSoon = true;
+    let englishDate = "Coming soon";
+    let brazilianDate = "A ser anunciada";
+    const gateway = {
+      fetchAppDetails: async (_id: string, country?: string) => ({
+        success: true,
+        data: {
+          name: "Steam release date fixture",
+          release_date: {
+            coming_soon: comingSoon,
+            date: country === "br" ? brazilianDate : englishDate,
+          },
+        },
+      }),
+    };
+    const runImport = () =>
+      steamImport.importGame({ userId: importer.id, steamAppId, gateway });
+    const refresh = async () => {
+      await prisma.steamRefresh.updateMany({
+        where: { steam_app_id: steamAppId },
+        data: { next_allowed_at: new Date(0) },
+      });
+      return runImport();
+    };
+
+    const imported = await runImport();
+    expect(imported.game).toMatchObject({
+      launch_date: null,
+      steam_coming_soon: true,
+    });
+
+    brazilianDate = "29/out./2026";
+    const scheduled = await refresh();
+    expect(scheduled.game).toMatchObject({
+      id: imported.game.id,
+      launch_date: new Date("2026-10-29T00:00:00.000Z"),
+      steam_coming_soon: true,
+    });
+
+    comingSoon = false;
+    englishDate = "Oct 30, 2026";
+    const released = await refresh();
+    expect(released.game).toMatchObject({
+      id: imported.game.id,
+      launch_date: new Date("2026-10-30T00:00:00.000Z"),
+      steam_coming_soon: false,
+    });
+  });
+
   test.each([
     {
       developers: ["Studio A", "Studio B", "Studio A"],
