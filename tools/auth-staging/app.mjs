@@ -1,0 +1,141 @@
+import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
+import { z } from "zod";
+import { verifier, ownWishlist } from "./identity.mjs";
+
+const decision = z.strictObject({
+  client: z.string(),
+  offline: z.boolean(),
+  allow: z.boolean(),
+});
+const metadataPath = "/.well-known/oauth-protected-resource";
+
+export function createApp(config, store, assets, keys) {
+  const { issuer, origin, resource, clients } = config;
+  const auth = verifier(config, keys);
+  const app = new Hono();
+  app.onError((_, c) => c.body(null, 500));
+  app.use("*", async (c, next) => {
+    c.header("Cache-Control", "no-store");
+    c.header("Referrer-Policy", "no-referrer");
+    c.header("X-Content-Type-Options", "nosniff");
+    c.header(
+      "Content-Security-Policy",
+      "frame-ancestors 'none'; base-uri 'none'; form-action 'none'; default-src 'self'; connect-src 'self' " +
+        new URL(issuer).origin,
+    );
+    if (
+      c.req.header("host") !== new URL(origin).host ||
+      (c.req.header("origin") !== undefined &&
+        c.req.header("origin") !== origin)
+    )
+      return c.body(null, 403);
+    await next();
+  });
+  app.use(
+    "*",
+    bodyLimit({ maxSize: 32768, onError: (c) => c.body(null, 413) }),
+  );
+  for (const path of [
+    "/",
+    "/login",
+    "/consent",
+    ...(clients.some((c) => c.kind === "local") ? ["/callback"] : []),
+  ])
+    app.get(path, (c) => c.html(assets.html));
+  app.get("/browser.js", (c) =>
+    c.body(assets.js, 200, {
+      "Content-Type": "text/javascript; charset=utf-8",
+    }),
+  );
+  app.get("/brand.png", (c) =>
+    c.body(assets.brand, 200, { "Content-Type": "image/png" }),
+  );
+  app.get("/style.css", (c) =>
+    c.body(assets.css, 200, { "Content-Type": "text/css; charset=utf-8" }),
+  );
+
+  // Only a verified Neon web identity can manage its synthetic account and grants.
+  app.post("/permissions", async (c) => {
+    if (
+      c.req.header("origin") !== origin ||
+      c.req.header("content-type") !== "application/json"
+    )
+      return c.body(null, 403);
+    const web = await auth.web(c.req.header("authorization"));
+    if (!web) return c.body(null, 401);
+    const body = await c.req.json().catch(() => null);
+    if (z.strictObject({ prepare: z.literal(true) }).safeParse(body).success)
+      return c.body(null, store.prepare(web) ? 204 : 403);
+    const result = decision.safeParse(body);
+    if (
+      !result.success ||
+      !clients.some((item) => item.id === result.data.client)
+    )
+      return c.body(null, 400);
+    const { client, allow, offline } = result.data;
+    return c.body(null, store.decide(web, client, allow, offline) ? 204 : 403);
+  });
+  for (const path of [metadataPath, metadataPath + "/mcp"])
+    app.get(path, (c) =>
+      c.json({
+        resource,
+        authorization_servers: [issuer],
+        scopes_supported: ["openid"],
+      }),
+    );
+
+  app.all("/mcp", async (c) => {
+    const header = c.req.header("authorization");
+    const token = await auth.delegated(header);
+    if (!token) {
+      let challenge =
+        'Bearer resource_metadata="' +
+        origin +
+        metadataPath +
+        '/mcp", scope="openid"';
+      if (header) challenge += ', error="invalid_token"';
+      return c.body(null, 401, { "WWW-Authenticate": challenge });
+    }
+    if (c.req.method !== "POST") return c.body(null, 405, { Allow: "POST" });
+    if (!store.permitted(token)) return c.body(null, 403);
+    const server = new McpServer({
+      name: "manifold-staging",
+      version: "0.2.0",
+    });
+    server.registerTool(
+      "read_wishlist",
+      {
+        description:
+          "Ler até 50 jogos fictícios da sua própria lista de desejos.",
+        inputSchema: z.strictObject({}),
+        annotations: {
+          readOnlyHint: true,
+          destructiveHint: false,
+          openWorldHint: false,
+        },
+        _meta: { securitySchemes: [{ type: "oauth2", scopes: ["openid"] }] },
+      },
+      async () => {
+        if (!store.permitted(token)) throw new Error("Permissão indisponível.");
+        const games = await ownWishlist(store.reader, token);
+        if (!games || !store.permitted(token))
+          throw new Error("Permissão indisponível.");
+        return {
+          content: [
+            { type: "text", text: JSON.stringify(games.map((g) => g.game_id)) },
+          ],
+        };
+      },
+    );
+    const transport = new WebStandardStreamableHTTPServerTransport({
+      sessionIdGenerator: undefined,
+      enableJsonResponse: true,
+    });
+    await server.connect(transport);
+    return transport.handleRequest(c.req.raw);
+  });
+  return app;
+}

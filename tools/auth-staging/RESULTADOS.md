@@ -1,0 +1,47 @@
+# MAN-29 · Evidências de 17 de dezembro de 2026
+
+**Em andamento.** A prova confirma a política de leitura em ambiente isolado. A autorização completa com ChatGPT ou Codex contra o Neon ainda não foi demonstrada.
+
+## Ambiente
+
+Worktree próprio na base `32de7fa`, Node 24.13.1 e instalação limpa por `npm ci`. O listener anterior em `127.0.0.1:47827` permaneceu ativo e serviu os cinco testes iniciais. Não houve mudança de configuração no Neon, Google, billing, Vercel ou produção. O perfil HTTPS usou a porta 47828 temporariamente.
+
+A inspeção em modo leitura confirmou Managed Better Auth, Google, OAuth habilitado, uma branch, cliente público com consentimento, CIMD habilitado e DCR desligado. A configuração de recursos usa apenas localhost. Compute de 0,25 CU, suspensão após 300 segundos, cotas de 5 CU-h e 1 GB preservadas.
+
+## Local e simulado
+
+| Execução                               | Observação                                                                                                                                                                                                                                 |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Cinco smoke tests antes das alterações | 5/5 no cliente e listener já existentes                                                                                                                                                                                                    |
+| `npm test`                             | 11/11 com chaves Ed25519 efêmeras e SQLite em memória. JWT inválido, expirado, sem expiração, emissor divergente, audiência extra ou errada, cliente desconhecido, escopos extras e identidade web no MCP foram recusados.                 |
+| Duas contas                            | Uma conta recebeu Órbita 1 e Farol 1, a outra Órbita 2 e Farol 2. A segunda não herdou a concessão da primeira. A revogação da primeira preservou a segunda. Um ID de usuário fornecido à ferramenta foi rejeitado.                        |
+| `npm run test:browser`                 | Chrome headless, quatro fluxos com Neon simulado. SDK e páginas reais, recusa sem troca de código, duas aprovações, renovação e revogação.                                                                                                 |
+| Revogação simulada                     | O simulador devolveu `invalid_grant` na reutilização do refresh token. O access token ainda deu HTTP 200 por construção do teste. A remoção da permissão da aplicação deu 403 com o mesmo JWT. Isso não mede o comportamento real do Neon. |
+| HTTPS em loopback                      | 8/8 rotas em cada perfil, certificado efêmero e certificado de teste fornecido ao perfil isolado. Login, consentimento e assets responderam 200, callback do cliente de desenvolvimento 404, MCP sem credencial 401 e descoberta 200.      |
+| `npm audit --omit=dev`                 | Nenhuma vulnerabilidade reportada na execução.                                                                                                                                                                                             |
+
+## Neon de staging
+
+`npm run smoke` passou em 12/12 verificações. Duas exercitam o MCP deste checkout em memória. As outras consultam o emissor de staging e os metadados públicos.
+
+- Os dois documentos de descoberta confirmaram emissor, JWKS, autorização, token, revogação, S256, RFC 9207, CIMD e ausência de DCR. O fluxo Google chegou ao redirecionamento para a seleção de conta.
+- A beta anunciou `openid`, `profile`, `email` e `offline_access`. A tentativa de incluir `wishlist:read` retornou `invalid_scope`. PKCE ausente ou `plain` retornou `invalid_request`. Outro recurso retornou `invalid_target`. A falta de `resource` chegou ao login e foi bloqueada pela política local.
+- Os registros anteriores na [MAN-29](https://linear.app/manifoldpowered/issue/MAN-29) incluem aprovação, recusa, renovação e revogação reais com o cliente local original. Essa execução não repetiu essas etapas com uma conta Google na versão nova.
+
+## Clientes
+
+| Cliente                               | Teste realizado                                                                                                                                                                                | Limite da evidência                                  |
+| ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| ChatGPT                               | Documento público, identificador e callback conferidos. O pedido construído com esse CIMD chegou ao login assinado do Neon.                                                                    | Nenhuma conexão criada dentro do ChatGPT.            |
+| Codex CLI 0.118.0                     | Login real iniciado pelo binário instalado no PATH.                                                                                                                                            | Parou ao tentar DCR.                                 |
+| Codex CLI 0.178.0-alpha.5 do Desktop  | Com CIMD explícito e descoberta automática, o Neon aceitou o pedido gerado pelo CLI até o login. O CLI adicionou `offline_access`. O recurso manual duplicou o parâmetro, rejeitado na página. | Sem aprovação humana nem troca real com o Neon.      |
+| Mesmo CLI com provedor local fictício | O POST de token enviou uma única vez o mesmo recurso do authorize, código, verificador S256, cliente público e callback corretos. Recusa e emissor divergente terminaram sem POST de token.    | O emissor e a resposta de autorização são simulados. |
+
+## Pendências antes de qualquer expansão
+
+1. Liberar a origem registrada para a versão nova sem interromper a MAN-28 ou usar um ambiente HTTPS dedicado. Só a branch compartilhada foi encontrada no projeto de teste. Não foi encontrado projeto separado de staging na Vercel. O servidor de desenvolvimento não foi exposto.
+2. Com duas identidades Google de teste, confirmar igualdade real dos `sub` web e OAuth e audiência exclusiva, inclusive após renovação. O pacote Better Auth instalado contém lógica que pode incluir `userinfo` quando se pede `openid`. O comportamento do serviço gerenciado precisa ser medido. O verificador rejeita audiências adicionais.
+3. Confirmar recusa, aprovação, leitura exclusiva, renovação, retirada da permissão e desconexão em cada cliente real. Medir um access token válido imediatamente após revogar o refresh token e antes da retirada na aplicação.
+4. Manter o adaptador sintético enquanto a integração da MAN-28 está em desenvolvimento. Para futura integração compartilhada, revisar persistência e isolamento das permissões, expiração, revogação por conexão e tratamento de reautorizações. A concessão de 15 minutos nesta prova vale por cliente, sujeito e recurso, com granularidade de segundos.
+
+Referências de protocolo no [Neon OAuth Provider](https://neon.com/docs/auth/guides/plugins/oauth-provider), na [autenticação da OpenAI](https://developers.openai.com/plugins/build/auth) e na [especificação MCP](https://modelcontextprotocol.io/specification/latest/basic/authorization).
