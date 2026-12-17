@@ -158,6 +158,7 @@ test(
     });
     t.after(() => browser.close());
     const ctx = await browser.newContext({
+      hasTouch: true,
       viewport: { width: 1440, height: 960 },
       reducedMotion: "reduce",
       serviceWorkers: "block",
@@ -172,6 +173,8 @@ test(
       },
     ]);
     const page = await ctx.newPage();
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.name));
     page.setDefaultTimeout(45000);
     await page.route("**/*", (r) =>
       new URL(r.request().url()).origin === site ? r.continue() : r.abort(),
@@ -181,6 +184,8 @@ test(
         await page.screenshot({
           path: join(env.STAGING_EVIDENCE, name + ".png"),
           animations: "disabled",
+          // Exclude the Next dev toolbar from screenshots, never from the running app.
+          style: "nextjs-portal { visibility: hidden !important; }",
         });
     }
     await page.goto(site + "/pt-BR/library", {
@@ -193,29 +198,47 @@ test(
       )
       .first()
       .click();
-    const link = page.getByRole("link", { name: "Aplicativos conectados" });
+    const link = page
+      .locator("header")
+      .getByRole("link", { name: "Aplicativos conectados" });
     await link.waitFor();
     await shot("menu");
     await link.click();
     const remove = page.getByRole("button", { name: "Desconectar ChatGPT" });
     await remove.waitFor();
-    await page.locator("main details summary").first().click();
+    await page.evaluate(() => document.fonts.ready);
+    await page.getByText("Último acesso").first().waitFor();
     await shot("aplicativos");
+    const help = page.locator("main details summary");
+    await help.press("Enter");
+    await page.locator("main details[open] p").waitFor();
+    await shot("renovacao");
+    await help.press("Enter");
     await remove.click();
     const dialog = page.getByRole("dialog");
     await dialog.waitFor();
     await shot("confirmacao");
     await page.keyboard.press("Escape");
     await dialog.waitFor({ state: "hidden" });
+    assert.equal(
+      await remove.evaluate((node) => node === document.activeElement),
+      true,
+    );
     assert.equal(await read(existing), 200);
     await page.setViewportSize({ width: 390, height: 844 });
+    await page.reload();
+    await remove.waitFor();
+    await page.evaluate(() => document.fonts.ready);
     await shot("conta-celular");
-    await remove.click();
+    await remove.tap();
+    await dialog.waitFor();
+    const sheet = await dialog.boundingBox();
+    assert.ok(Math.abs(sheet.y + sheet.height - 844) < 1);
     await shot("confirmacao-celular");
     await dialog
       .getByRole("button", { name: "Desconectar", exact: true })
       .click();
-    await page.getByText("Acesso removido de ChatGPT.").waitFor();
+    await page.getByText("ChatGPT desconectado.").waitFor();
     assert.equal(await read(existing), 403);
     assert.equal(await read(await signed(a, chatGPT)), 403);
     assert.equal(await read(await signed(a, codex)), 200);
@@ -235,5 +258,6 @@ test(
     await shot("sem-aplicativos");
     assert.equal(store.list(a.web).length, 0);
     assert.equal(store.list(b.web).length, 2);
+    assert.deepEqual(errors, []);
   },
 );

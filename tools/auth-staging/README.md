@@ -52,6 +52,10 @@ Se a porta 47827 estiver livre, rode `npm start`. Se outro processo a estiver us
 
 O menu de perfil na loja e na biblioteca abre **Aplicativos conectados** em `/account/connections`. A página e a API ficam desativadas por padrão e bloqueadas em produção na Vercel. A API `/api/v1/user/connections` exige a sessão web da loja. GET lista conexões pelo vínculo de `neon_identities` da MAN-28. DELETE exige a origem da loja, JSON e apenas o UUID da conexão. O aplicativo não cria permissões por essa API.
 
+A lista exibe a última leitura bem-sucedida como **Último acesso**. Uma tentativa bloqueada ou a simples renovação do token não altera esse horário. A interface usa a mesma fonte local no Next e no protótipo. O arquivo latino da Manrope veio do pacote `@fontsource-variable/manrope` 5.3.2, com licença em `public/fonts/manrope/OFL.txt`.
+
+Para reutilizar o padrão em outras páginas de conta, use `Account.module.css` para o cabeçalho, as ações, os avisos e o estado vazio. Use `ConfirmAction` apenas para ações que exigem confirmação. O diálogo recebe textos da página e se abre na base da tela em celulares. A prop opcional `accountPage` do layout da loja recebe a entrada de navegação atual. A aparência das demais páginas é preservada.
+
 Para testar o app principal use um PostgreSQL 16 descartável e exclusivo em `127.0.0.1:47832`, banco `man29_test`, usuário `postgres` e senha aleatória local. Use duas sessões de terminal com o mesmo ambiente privado. Na raiz, instale as dependências com `npm ci --ignore-scripts`, rode `npm run prisma:generate` e configure o ambiente abaixo antes de migrar.
 
 | Variável                                                                                                         | Valor de teste                                                                                           |

@@ -3,7 +3,15 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/router";
 import type { ReactNode } from "react";
-import { Compass, Gamepad2, Library, Radio, Search, Store } from "lucide-react";
+import {
+  CircleHelp,
+  Compass,
+  Gamepad2,
+  Library,
+  Radio,
+  Search,
+  Store,
+} from "lucide-react";
 
 import { UserMenu } from "components/store/UserMenu";
 import { FollowedOutlets } from "components/store/FollowedOutlets";
@@ -145,9 +153,11 @@ function PreviewAccountControl() {
 export function StoreHomeLayout({
   children,
   visitorPreview = false,
+  accountPage,
 }: {
   children: ReactNode;
   visitorPreview?: boolean;
+  accountPage?: ReactNode;
 }) {
   const router = useRouter();
   const { t } = useI18n();
@@ -167,7 +177,9 @@ export function StoreHomeLayout({
 
   return (
     <div className="min-h-screen bg-[#0b0812] text-white">
-      <aside className="fixed inset-y-0 left-0 z-40 hidden w-60 flex-col border-r border-white/[0.08] bg-[#0d0a13] lg:flex">
+      <aside
+        className={`fixed inset-y-0 left-0 z-40 hidden w-60 flex-col border-r border-white/[0.08] bg-[#0d0a13] lg:flex${accountPage ? " overflow-y-auto" : ""}`}
+      >
         <div className="flex h-20 items-center px-6">
           <Brand />
         </div>
@@ -192,6 +204,7 @@ export function StoreHomeLayout({
                 {t(label)}
               </Link>
             ))}
+            {accountPage}
           </div>
 
           <div className="mt-7 border-t border-white/[0.08] pt-6">
@@ -213,24 +226,36 @@ export function StoreHomeLayout({
           </div>
 
           <div className="mt-auto space-y-3">
-            {!visitorPreview && <FollowedOutlets />}
+            {!visitorPreview && (
+              <FollowedOutlets compact={Boolean(accountPage)} />
+            )}
 
-            <div className="rounded-lg border border-white/[0.08] bg-white/[0.025] p-4">
-              <p className="text-sm font-semibold text-white/80">
-                {t("New to Manifold?")}
-              </p>
-              <p className="mt-1 text-xs leading-5 text-white/40">
-                {t(
-                  "Games live in one catalog. Outlets help you discover them.",
-                )}
-              </p>
+            {accountPage ? (
               <Link
                 href="/about"
-                className="mt-3 inline-flex text-xs font-bold text-violet-300 hover:text-violet-200"
+                className="flex min-h-11 items-center gap-3 px-3 text-sm font-medium text-white/65 hover:text-white"
               >
+                <CircleHelp size={18} aria-hidden="true" />
                 {t("How it works")}
               </Link>
-            </div>
+            ) : (
+              <div className="rounded-lg border border-white/[0.08] bg-white/[0.025] p-4">
+                <p className="text-sm font-semibold text-white/80">
+                  {t("New to Manifold?")}
+                </p>
+                <p className="mt-1 text-xs leading-5 text-white/40">
+                  {t(
+                    "Games live in one catalog. Outlets help you discover them.",
+                  )}
+                </p>
+                <Link
+                  href="/about"
+                  className="mt-3 inline-flex text-xs font-bold text-violet-300 hover:text-violet-200"
+                >
+                  {t("How it works")}
+                </Link>
+              </div>
+            )}
           </div>
         </nav>
       </aside>

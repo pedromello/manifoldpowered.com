@@ -35,6 +35,8 @@ O MCP respondeu 403 tanto com o token que antes lia a lista quanto com outro emi
 
 A prévia usa a porta local 47829, sem credenciais. A suíte do navegador verifica o login social simulado com a consulta OAuth assinada de teste, o consentimento, a lista e a revogação. A prévia reutiliza os componentes dessas telas com ações isoladas.
 
+Na revisão da página de conta, a lista e a renovação ficaram visíveis sem expandir cartões. A suíte confere o foco inicial em Cancelar e o retorno ao aplicativo certo após o cancelamento. No app Next, a prova incluiu abrir a ajuda por teclado, cancelar com Escape, recarregar em 390 × 844, abrir a confirmação por toque e verificar que ela termina na borda inferior da tela. Os estados com dois, um e nenhum aplicativo foram capturados com sessões sintéticas.
+
 Foram verificadas 12 telas em nove dimensões de 320 × 640 a 1440 × 900. Os testes conferem largura da página, posição do seletor da simulação, abertura dos detalhes, teclado, troca de ilustração, pausa e movimento reduzido. As capturas opcionais de `npm run test:browser` e `npm run test:account` são gravadas quando `STAGING_EVIDENCE` indica um diretório privado fora do repositório. Todos os dados dessas capturas são fictícios.
 
 ## Neon de staging

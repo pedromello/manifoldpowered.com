@@ -74,7 +74,7 @@ test("Responsive review, keyboard navigation, gallery motion and reduced motion"
     if (!process.env.STAGING_EVIDENCE) return;
     await page.screenshot({
       animations: "disabled",
-      fullPage: true,
+      fullPage: !(await page.getByRole("dialog").isVisible()),
       path: join(process.env.STAGING_EVIDENCE, name + ".png"),
     });
   }
@@ -183,11 +183,33 @@ test("Responsive review, keyboard navigation, gallery motion and reduced motion"
       )
         await shot(name + "-" + width);
       if (name === "aplicativos") {
-        await btn("Desconectar ChatGPT").click();
-        await page.getByRole("dialog").waitFor();
-        if ([390, 1440].includes(width)) await shot("desconectar-" + width);
+        const opener = btn("Desconectar ChatGPT");
+        await opener.click();
+        const dialog = page.getByRole("dialog", {
+          name: "Desconectar o ChatGPT?",
+        });
+        await dialog.waitFor();
+        assert.equal(
+          await btn("Cancelar").evaluate(
+            (node) => node === document.activeElement,
+          ),
+          true,
+        );
+        const box = await dialog.boundingBox();
+        assert.ok(
+          box.x >= 0 &&
+            box.x + box.width <= width &&
+            box.y >= 0 &&
+            box.y + box.height <= height + 1,
+        );
+        if (width <= 560) assert.ok(Math.abs(box.y + box.height - height) < 1);
+        if ([320, 390, 1440].includes(width))
+          await shot("desconectar-" + width);
         await btn("Cancelar").click();
         await page.getByRole("dialog").waitFor({ state: "hidden" });
+        assert.ok(
+          await opener.evaluate((node) => node === document.activeElement),
+        );
       }
       if (name === "consentimento") {
         await page.locator("summary").press("Enter");
@@ -209,7 +231,7 @@ test("Responsive review, keyboard navigation, gallery motion and reduced motion"
   await scene("aplicativos");
   await btn("Desconectar ChatGPT").click();
   await btn("Desconectar").click();
-  await page.getByText("Acesso removido de ChatGPT.").waitFor();
+  await page.getByText("ChatGPT desconectado.").waitFor();
   assert.equal(await btn("Desconectar ChatGPT").count(), 0);
   await btn("Desconectar Codex").click();
   await btn("Desconectar").click();

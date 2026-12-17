@@ -14,7 +14,6 @@
     "test:https": "node https.mjs --check"
   },
   "dependencies": {
-    "@fontsource-variable/manrope": "5.3.2",
     "@hono/node-server": "2.1.13",
     "@lobehub/icons-static-svg": "1.107.0",
     "@modelcontextprotocol/sdk": "1.32.2",

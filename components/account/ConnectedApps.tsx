@@ -3,15 +3,12 @@ import {
   ArrowLeft,
   Check,
   ChevronDown,
-  CircleAlert,
-  Heart,
-  Link2,
   LoaderCircle,
-  ShieldCheck,
   SquareTerminal,
-  Unplug,
   X,
 } from "lucide-react";
+import ConfirmAction from "./ConfirmAction";
+import account from "./Account.module.css";
 import css from "./ConnectedApps.module.css";
 
 export type Connection = {
@@ -53,14 +50,26 @@ export default function ConnectedApps({
   const [error, setError] = useState(false);
   const [pending, setPending] = useState(false);
   const [removed, setRemoved] = useState("");
-  const modal = useRef<HTMLDialogElement>(null);
+
   const request = useRef(0);
   const heading = useRef<HTMLHeadingElement>(null);
   const msg = (pt: string, en: string) => (locale === "pt-BR" ? pt : en);
-  const format = new Intl.DateTimeFormat(locale, {
-    dateStyle: "medium",
-    timeStyle: "short",
-  });
+  const formatDate = new Intl.DateTimeFormat(locale, { dateStyle: "medium" });
+  const formatTime = new Intl.DateTimeFormat(locale, { timeStyle: "short" });
+  function lastRead(at: number | null) {
+    if (at === null) return msg("Nunca acessou", "Never");
+    const day =
+      new Date(at).toDateString() === new Date().toDateString()
+        ? msg("Hoje", "Today")
+        : formatDate.format(at);
+    return (
+      <time dateTime={new Date(at).toISOString()}>
+        {day}
+        {msg(" às ", " at ")}
+        {formatTime.format(at)}
+      </time>
+    );
+  }
   const reload = useCallback(async () => {
     const id = ++request.current;
     setError(false);
@@ -75,9 +84,10 @@ export default function ConnectedApps({
     }
   }, [load]);
   useEffect(() => {
+    if (selected) return;
     void reload();
     const refresh = () => {
-      if (!modal.current?.open) void reload();
+      void reload();
     };
     window.addEventListener("focus", refresh);
     window.addEventListener("pageshow", refresh);
@@ -85,14 +95,10 @@ export default function ConnectedApps({
       window.removeEventListener("focus", refresh);
       window.removeEventListener("pageshow", refresh);
     };
-  }, [reload]);
+  }, [reload, selected]);
   useEffect(() => {
-    if (selected) modal.current?.showModal();
-    else {
-      modal.current?.close();
-      if (removed) heading.current?.focus();
-    }
-  }, [selected, removed]);
+    if (removed) heading.current?.focus();
+  }, [removed]);
 
   function cancel() {
     if (pending) return;
@@ -111,7 +117,6 @@ export default function ConnectedApps({
       );
       setRemoved(names[selected.kind]);
       setSelected(null);
-      await reload();
     } catch {
       setError(true);
     } finally {
@@ -119,36 +124,40 @@ export default function ConnectedApps({
     }
   }
 
-  const cancelText = msg("Cancelar", "Cancel");
   const disconnectText = msg("Desconectar", "Disconnect");
   const title = msg("Aplicativos conectados", "Connected apps");
+  const lastLabel = msg("Último acesso", "Last access");
+  const renewalLabel = msg("Renovação", "Renewal");
   return (
-    <section className={css.panel} aria-label={title}>
-      {back ? (
-        <a href={back} className={css.back}>
+    <section className={account.panel} aria-label={title}>
+      {back && (
+        <a href={back} className={account.back}>
           <ArrowLeft size={16} />
           {msg("Minha conta", "My account")}
         </a>
-      ) : (
-        <p className={css.eyebrow}>
-          <ShieldCheck size={16} />
-          {msg("Minha conta", "My account")}
-        </p>
       )}
-      <h1 ref={heading} tabIndex={-1}>
-        {title}
-      </h1>
-      <p className={css.intro}>
-        {msg(
-          "Veja quem pode consultar sua lista de desejos. Você pode retirar o acesso quando quiser.",
-          "See which apps can read your wishlist. You can remove access at any time.",
-        )}
-      </p>
+      <div className={account.masthead}>
+        <div>
+          <h1 ref={heading} tabIndex={-1}>
+            {title}
+          </h1>
+          {apps?.length !== 0 && (
+            <p>
+              {msg(
+                "Os aplicativos podem ver sua lista de desejos. Eles não podem alterá-la nem fazer compras.",
+                "Apps can view your wishlist. They can’t edit it or make purchases.",
+              )}
+            </p>
+          )}
+        </div>
+        <span className={css.link} aria-hidden="true" />
+      </div>
+
       {removed && (
-        <div role="status" className={css.success}>
-          <Check size={18} />
-          {msg("Acesso removido de ", "Access removed for ")}
-          {removed}.
+        <div role="status" className={account.notice}>
+          <Check size={17} />
+          {removed}
+          {msg(" desconectado.", " disconnected.")}
           <button
             type="button"
             aria-label={msg("Fechar aviso", "Dismiss")}
@@ -158,10 +167,10 @@ export default function ConnectedApps({
           </button>
         </div>
       )}
+
       {apps === null ? (
         error ? (
-          <div className={css.empty} role="alert">
-            <CircleAlert size={28} />
+          <div className={account.empty} role="alert">
             <strong>
               {msg(
                 "Não foi possível carregar os aplicativos.",
@@ -169,7 +178,7 @@ export default function ConnectedApps({
               )}
             </strong>
             <button
-              className={css.retry}
+              className={account.secondary}
               type="button"
               onClick={() => void reload()}
             >
@@ -177,16 +186,13 @@ export default function ConnectedApps({
             </button>
           </div>
         ) : (
-          <div className={css.empty} role="status">
-            <LoaderCircle className={css.spinner} size={24} />
+          <div className={account.empty} role="status">
+            <LoaderCircle className={css.spinner} size={21} />
             {msg("Carregando conexões…", "Loading connections…")}
           </div>
         )
       ) : apps.length === 0 ? (
-        <div className={css.empty}>
-          <span>
-            <Link2 size={24} />
-          </span>
+        <div className={account.empty}>
           <strong>
             {msg("Nenhum aplicativo conectado", "No connected apps")}
           </strong>
@@ -198,18 +204,47 @@ export default function ConnectedApps({
           </p>
         </div>
       ) : (
-        <ul className={css.list}>
-          {apps.map((app) => (
-            <li key={app.id} className={css.card}>
-              <div className={css.top}>
-                <AppMark kind={app.kind} />
-                <div className={css.name}>
-                  <strong>{names[app.kind]}</strong>
-                  <span>{msg("Conectado", "Connected")}</span>
+        <>
+          <div aria-hidden="true" className={css.columns}>
+            <span>{msg("Aplicativo", "App")}</span>
+            <span>{lastLabel}</span>
+            <span>{renewalLabel}</span>
+          </div>
+          <ul className={css.list} role="list">
+            {apps.map((app) => (
+              <li className={css.row} key={app.id}>
+                <div className={css.application}>
+                  <AppMark kind={app.kind} />
+                  <div>
+                    <strong>{names[app.kind]}</strong>
+                    <time
+                      dateTime={new Date(app.connectedAt).toISOString()}
+                      title={
+                        formatDate.format(app.connectedAt) +
+                        " · " +
+                        formatTime.format(app.connectedAt)
+                      }
+                    >
+                      {msg("Desde ", "Since ")}
+                      {formatDate.format(app.connectedAt)}
+                    </time>
+                  </div>
+                </div>
+                <div className={css.value}>
+                  <span>{lastLabel}</span>
+                  <span>{lastRead(app.lastUsedAt)}</span>
+                </div>
+                <div className={css.value}>
+                  <span>{renewalLabel}</span>
+                  <span>
+                    {app.automatic
+                      ? msg("Automática", "Automatic")
+                      : msg("Não solicitada", "Not requested")}
+                  </span>
                 </div>
                 <button
+                  className={account.secondary}
                   type="button"
-                  className={css.remove}
                   aria-label={disconnectText + " " + names[app.kind]}
                   onClick={() => {
                     setRemoved("");
@@ -219,95 +254,56 @@ export default function ConnectedApps({
                 >
                   {disconnectText}
                 </button>
-              </div>
-              <div className={css.access}>
-                <Heart size={16} />
-                {msg("Lista de desejos", "Wishlist")}
-                <span>{msg("Somente leitura", "Read only")}</span>
-              </div>
-              <details className={css.detail}>
-                <summary>
-                  {msg("Detalhes do acesso", "Access details")}
-                  <ChevronDown size={16} />
-                </summary>
-                <dl>
-                  <dt>{msg("Conectado em", "Connected on")}</dt>
-                  <dd>{format.format(app.connectedAt)}</dd>
-                  <dt>{msg("Última leitura", "Last read")}</dt>
-                  <dd>
-                    {app.lastUsedAt
-                      ? format.format(app.lastUsedAt)
-                      : msg("Nenhuma leitura", "Never")}
-                  </dd>
-                  <dt>{msg("Renovação automática", "Automatic renewal")}</dt>
-                  <dd>
-                    {app.automatic
-                      ? msg("Autorizada", "Allowed")
-                      : msg("Não solicitada", "Not requested")}
-                  </dd>
-                </dl>
-              </details>
-            </li>
-          ))}
-        </ul>
-      )}
-      {apps && apps.length > 0 && (
-        <p className={css.hint}>
-          <ShieldCheck size={18} />
-          {msg(
-            "Os aplicativos não podem fazer compras, alterar a lista ou gerenciar sua conta.",
-            "Apps cannot make purchases, change your list or manage your account.",
-          )}
-        </p>
-      )}
-      <dialog
-        className={css.dialog}
-        ref={modal}
-        aria-labelledby="remove-title"
-        aria-describedby="remove-copy"
-        onCancel={(event) => {
-          event.preventDefault();
-          cancel();
-        }}
-      >
-        {selected && (
-          <>
-            <div className={css.confirmIcon}>
-              <AppMark kind={selected.kind} />
-              <Unplug size={19} />
-            </div>
-            <h2 id="remove-title">
-              {disconnectText + " " + names[selected.kind]}?
-            </h2>
-            <p id="remove-copy">
-              {msg(
-                "O aplicativo perde imediatamente o acesso à sua lista de desejos. Seus jogos continuam salvos. Para conectar de novo, você precisará autorizar o acesso.",
-                "The app immediately loses access to your wishlist. Your games stay saved. You’ll need to authorize access again to reconnect.",
-              )}
-            </p>
-            {error && (
-              <p className={css.failure} role="alert">
+              </li>
+            ))}
+          </ul>
+          {apps.some((app) => app.automatic) && (
+            <details className={account.help}>
+              <summary>
                 {msg(
-                  "Não foi possível confirmar a desconexão. Tente novamente ou atualize a página.",
-                  "We couldn’t confirm disconnection. Try again or reload the page.",
+                  "Como funciona a renovação automática?",
+                  "How does automatic renewal work?",
+                )}
+                <ChevronDown size={16} />
+              </summary>
+              <p>
+                {msg(
+                  "O app pode renovar o acesso sem pedir sua autorização a cada consulta. Se a conexão expirar, ele poderá pedir que você autorize de novo.",
+                  "The app can renew its access without asking each time it reads your wishlist. If the connection expires, you may need to approve it again.",
                 )}
               </p>
-            )}
-            <div className={css.actions}>
-              <button type="button" disabled={pending} onClick={cancel}>
-                {cancelText}
-              </button>
-              <button
-                type="button"
-                disabled={pending}
-                onClick={() => void confirm()}
-              >
-                {pending ? msg("Removendo…", "Removing…") : disconnectText}
-              </button>
-            </div>
-          </>
-        )}
-      </dialog>
+            </details>
+          )}
+        </>
+      )}
+      {selected && (
+        <ConfirmAction
+          title={
+            msg("Desconectar o ", "Disconnect ") + names[selected.kind] + "?"
+          }
+          mark={<AppMark kind={selected.kind} />}
+          pending={pending}
+          cancelLabel={msg("Cancelar", "Cancel")}
+          confirmLabel={
+            pending ? msg("Desconectando…", "Disconnecting…") : disconnectText
+          }
+          onCancel={cancel}
+          onConfirm={() => void confirm()}
+          error={
+            error
+              ? msg(
+                  "Não foi possível confirmar a desconexão. Tente novamente ou atualize a página.",
+                  "We couldn’t confirm disconnection. Try again or reload the page.",
+                )
+              : undefined
+          }
+        >
+          {msg(
+            "O app perde o acesso à sua lista na hora. Seus jogos continuam salvos.",
+            "The app loses access to your wishlist immediately. Your saved games stay on the list.",
+          )}
+        </ConfirmAction>
+      )}
     </section>
   );
 }

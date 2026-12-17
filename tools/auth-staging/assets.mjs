@@ -19,37 +19,47 @@ export function previewAssets() {
 }
 
 async function bundle(entry, define) {
-  const [script, html, css, brand, font, orbita, farol, google, openai, codex] =
-    await Promise.all([
-      build({
-        entryPoints: [fileURLToPath(new URL(entry, import.meta.url))],
-        bundle: true,
-        outdir: "bundle",
-        jsx: "automatic",
-        alias: Object.fromEntries(
-          ["react", "react-dom", "lucide-react"].map((pkg) => [
-            pkg,
-            fileURLToPath(new URL("node_modules/" + pkg, import.meta.url)),
-          ]),
-        ),
-        external: ["/images/connections/*"],
-        write: false,
-        platform: "browser",
-        minify: true,
-        define: { ...define, "process.env": "{}" },
-      }),
-      read("index.html", "utf8"),
-      read("style.css", "utf8"),
-      read("../../public/images/brand/manifold-logo.png"),
-      read(
-        "node_modules/@fontsource-variable/manrope/files/manrope-latin-wght-normal.woff2",
+  const [
+    script,
+    html,
+    css,
+    brand,
+    font,
+    orbita,
+    farol,
+    google,
+    openai,
+    codex,
+    cable,
+  ] = await Promise.all([
+    build({
+      entryPoints: [fileURLToPath(new URL(entry, import.meta.url))],
+      bundle: true,
+      outdir: "bundle",
+      jsx: "automatic",
+      alias: Object.fromEntries(
+        ["react", "react-dom", "lucide-react"].map((pkg) => [
+          pkg,
+          fileURLToPath(new URL("node_modules/" + pkg, import.meta.url)),
+        ]),
       ),
-      read("art/orbita.webp"),
-      read("art/farol.webp"),
-      read(logos + "google-color.svg"),
-      read("../../public/images/connections/chatgpt.svg"),
-      read("../../public/images/connections/codex.svg"),
-    ]);
+      external: ["/images/connections/*", "/fonts/manrope/*"],
+      write: false,
+      platform: "browser",
+      minify: true,
+      define: { ...define, "process.env": "{}" },
+    }),
+    read("index.html", "utf8"),
+    read("style.css", "utf8"),
+    read("../../public/images/brand/manifold-logo.png"),
+    read("../../public/fonts/manrope/latin.woff2"),
+    read("art/orbita.webp"),
+    read("art/farol.webp"),
+    read(logos + "google-color.svg"),
+    read("../../public/images/connections/chatgpt.svg"),
+    read("../../public/images/connections/codex.svg"),
+    read("../../public/images/connections/link.webp"),
+  ]);
   return {
     html,
     files: {
@@ -64,7 +74,7 @@ async function bundle(entry, define) {
           script.outputFiles.find((file) => file.path.endsWith(".css")).text,
       ],
       "/brand.png": ["image/png", brand],
-      "/manrope.woff2": ["font/woff2", font],
+      "/fonts/manrope/latin.woff2": ["font/woff2", font],
       "/orbita.webp": ["image/webp", orbita],
       "/farol.webp": ["image/webp", farol],
       "/google.svg": ["image/svg+xml", google],
@@ -72,6 +82,7 @@ async function bundle(entry, define) {
       "/codex.svg": ["image/svg+xml", codex],
       "/images/connections/chatgpt.svg": ["image/svg+xml", openai],
       "/images/connections/codex.svg": ["image/svg+xml", codex],
+      "/images/connections/link.webp": ["image/webp", cable],
     },
   };
 }

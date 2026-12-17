@@ -1,6 +1,6 @@
 @font-face {
   font-family: Manrope;
-  src: url("/manrope.woff2") format("woff2");
+  src: url("/fonts/manrope/latin.woff2") format("woff2");
   font-weight: 200 800;
   font-display: swap;
 }
@@ -1080,6 +1080,57 @@ a.action:active {
 @media (min-aspect-ratio: 19/10) and (min-width: 801px) {
   .art img + img {
     object-position: 50% 34%;
+  }
+}
+/* Settings share the store's reading width, independent of the OAuth gallery. */
+body.managing {
+  display: block;
+  background: #0b0812;
+}
+.managing .gallery {
+  display: none;
+}
+.managing .workspace {
+  padding: 0 clamp(20px, 5vw, 48px) 24px;
+  max-width: 980px;
+  min-height: 100svh;
+  margin-inline: auto;
+}
+.managing header {
+  display: flex;
+  min-height: 72px;
+  max-width: 100%;
+  gap: 12px;
+  margin: 0;
+  border-bottom: 1px solid #ffffff18;
+}
+.managing header::before {
+  content: "Manifold";
+  margin-right: auto;
+  padding: 6px 0 6px 42px;
+  font-size: 0.81rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.13em;
+  background: url("/brand.png") left center / 32px no-repeat;
+}
+.managing main {
+  width: 100%;
+  align-self: start;
+  margin: clamp(16px, 5vh, 64px) auto 70px;
+}
+@media (max-width: 480px) {
+  .managing header {
+    min-height: 64px;
+    gap: 8px;
+  }
+  .managing header::before {
+    content: "";
+    height: 36px;
+    padding-left: 34px;
+  }
+  .managing .picker {
+    padding: 7px 4px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
