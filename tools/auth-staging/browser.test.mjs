@@ -29,11 +29,13 @@ test("Chrome with simulated Neon • deny, allow, independent lists, refresh, re
   const browser = await chromium.launch({ channel: "chrome", headless: true });
   t.after(() => browser.close());
 
-  async function run(sub, mode) {
+  async function run(sub, mode, width = 390, height = 844) {
     const offline = mode === "renew";
     const allow = mode !== "deny";
+    let signedIn = allow;
     const context = await browser.newContext({
-      viewport: { width: 390, height: 844 },
+      viewport: { width, height },
+      reducedMotion: mode === "deny" ? "reduce" : "no-preference",
       serviceWorkers: "block",
     });
     const page = await context.newPage();
@@ -85,6 +87,7 @@ test("Chrome with simulated Neon • deny, allow, independent lists, refresh, re
         return route.fulfill({ status: 204, headers });
       switch (path.slice("/test/auth".length)) {
         case "/get-session":
+          if (!signedIn) return json(null);
           return json({
             user: { id: sub },
             session: {
@@ -96,6 +99,25 @@ test("Chrome with simulated Neon • deny, allow, independent lists, refresh, re
           return json({
             token: await issue({ iss: web, aud: web, emailVerified: true }),
           });
+        case "/sign-in/social": {
+          const body = req.postDataJSON();
+          if (
+            body.provider !== "google" ||
+            body.callbackURL !== origin + "/login?" + q ||
+            new URLSearchParams(body.oauth_query).get("sig") !== "synthetic"
+          )
+            return json({}, 400);
+          signedIn = true;
+          return json({ redirect: true, url: body.callbackURL });
+        }
+        case "/oauth2/continue":
+          if (
+            !signedIn ||
+            new URLSearchParams(req.postDataJSON().oauth_query).get("sig") !==
+              "synthetic"
+          )
+            return json({}, 400);
+          return json({ redirect: true, url: origin + "/consent?" + q });
         case "/oauth2/authorize": {
           q = url.searchParams;
           if (
@@ -106,7 +128,7 @@ test("Chrome with simulated Neon • deny, allow, independent lists, refresh, re
           for (const field of [...q.keys()]) q.append("ba_param", field);
           q.append("ba_param", "ba_param");
           q.set("sig", "synthetic");
-          return redirect(origin + "/consent?" + q);
+          return redirect(origin + (signedIn ? "/consent?" : "/login?") + q);
         }
         case "/oauth2/public-client":
           return json({
@@ -169,9 +191,27 @@ test("Chrome with simulated Neon • deny, allow, independent lists, refresh, re
             : "Testar OAuth do MCP",
         })
         .click();
+      if (!allow) {
+        await page.waitForURL(origin + "/login?*");
+        await page.getByRole("button", { name: "Entrar com Google" }).click();
+      }
+      await page.getByRole("button", { name: "Autorizar leitura" }).waitFor();
+      await page.locator("summary").click();
+      assert.ok((await page.locator("dl").innerText()).includes(resource));
+      await page.locator("summary").click();
+      if (mode === "deny") {
+        assert.equal(
+          await page.getByRole("button", { name: "Pausar movimento" }).count(),
+          0,
+        );
+        assert.equal(
+          await page.evaluate(() => document.getAnimations().length),
+          0,
+        );
+      }
       if (offline && process.env.STAGING_EVIDENCE) {
-        await page.getByRole("button", { name: "Autorizar leitura" }).waitFor();
         await page.screenshot({
+          animations: "disabled",
           path: join(
             process.env.STAGING_EVIDENCE,
             "consentimento-simulado.png",
@@ -181,7 +221,7 @@ test("Chrome with simulated Neon • deny, allow, independent lists, refresh, re
       }
       await page
         .getByRole("button", {
-          name: allow ? "Autorizar leitura" : "Recusar e retirar permissão",
+          name: allow ? "Autorizar leitura" : "Recusar",
         })
         .click();
       await page.getByRole("link", { name: "Voltar ao início" }).waitFor();
@@ -200,6 +240,7 @@ test("Chrome with simulated Neon • deny, allow, independent lists, refresh, re
       if (offline) assert.match(result, /invalid_grant/);
       if (offline && process.env.STAGING_EVIDENCE)
         await page.screenshot({
+          animations: "disabled",
           path: join(process.env.STAGING_EVIDENCE, "revogacao-simulada.png"),
           fullPage: true,
         });
@@ -212,8 +253,8 @@ test("Chrome with simulated Neon • deny, allow, independent lists, refresh, re
       await context.close();
     }
   }
-  await run("alpha", "deny");
-  assert.match(await run("alpha", "allow"), /Órbita 1/);
-  assert.match(await run("beta", "allow"), /Órbita 2/);
+  await run("alpha", "deny", 320, 640);
+  assert.match(await run("alpha", "allow", 1440, 900), /Órbita 1/);
+  assert.match(await run("beta", "allow", 820, 1180), /Órbita 2/);
   assert.match(await run("alpha", "renew"), /Órbita 1/);
 });

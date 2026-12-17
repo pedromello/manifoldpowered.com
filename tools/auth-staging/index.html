@@ -2,23 +2,53 @@
 <html lang="pt-BR">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>Manifold · Autorizar lista de desejos</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#0e0d13" />
+    <meta name="robots" content="noindex,nofollow" />
+    <title>Manifold · Conexões</title>
     <link rel="icon" href="/brand.png" />
+    <link
+      rel="preload"
+      href="/manrope.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
     <link rel="stylesheet" href="/style.css" />
     <script defer src="/browser.js"></script>
   </head>
   <body>
-    <article>
+    <aside class="gallery" aria-label="Ilustrações dos jogos de teste">
+      <div class="art" aria-hidden="true">
+        <img
+          src="/orbita.webp"
+          alt=""
+          fetchpriority="high"
+          width="1122"
+          height="1402"
+        />
+        <img
+          src="/farol.webp"
+          alt=""
+          fetchpriority="low"
+          width="1122"
+          height="1402"
+        />
+      </div>
+      <div class="brand">
+        <img src="/brand.png" alt="" width="36" height="36" />Manifold
+      </div>
+      <div class="gallery-controls"></div>
+    </aside>
+    <div class="workspace">
       <header>
-        <img src="/brand.png" alt="" width="40" height="40" /> Manifold
-        <small>Staging</small>
+        <div class="environment"><small>Staging</small></div>
       </header>
-      <main aria-live="polite">Verificando sessão…</main>
-      <footer>
-        Somente contas de teste e jogos fictícios. A conexão não permite
-        compras, alterações ou administração.
-      </footer>
-    </article>
+      <main tabindex="-1" aria-live="polite" aria-atomic="true">
+        <p>Verificando sessão…</p>
+        <noscript>Ative o JavaScript para continuar.</noscript>
+      </main>
+      <footer>Somente contas de teste e jogos fictícios</footer>
+    </div>
   </body>
 </html>

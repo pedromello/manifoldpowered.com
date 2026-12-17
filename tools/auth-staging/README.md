@@ -12,6 +12,14 @@ npm test
 npm run test:browser
 ```
 
+### Prévia interativa sem credenciais
+
+Rode `npm run preview` e abra [a simulação no seu computador](http://127.0.0.1:47829/). O seletor no topo mostra 11 telas, incluindo [login](http://127.0.0.1:47829/#login), [consentimento do Codex](http://127.0.0.1:47829/#codex) e [resultado da renovação](http://127.0.0.1:47829/#resultado). As ações são fictícias, inclusive o botão do Google. Esse servidor não carrega o ambiente de autenticação, bloqueia conexões externas na página e não atende rotas da API. Use Ctrl+C para encerrar.
+
+O mesmo código de apresentação atende a simulação e o OAuth de staging. A galeria permite trocar a arte com as setas, o teclado ou um gesto horizontal. O botão de pausa interrompe o movimento ambiente. A preferência de movimento reduzido do sistema desativa as animações. Fontes, ícones e ilustrações são servidos localmente.
+
+### Cliente de staging
+
 Para as verificações que usam a configuração local, defina no arquivo ignorado `.env.local` apenas `STAGING_ISSUER` (URL completa do Auth da branch de testes, sem barra final) e `STAGING_CLIENT_ID` (cliente público existente). Não use segredo de cliente. Não copie configurações de produção.
 
 ```powershell

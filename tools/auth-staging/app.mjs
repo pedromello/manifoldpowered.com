@@ -4,6 +4,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { z } from "zod";
 import { verifier, ownWishlist } from "./identity.mjs";
+import { serveAssets } from "./assets.mjs";
 
 const decision = z.strictObject({
   client: z.string(),
@@ -45,17 +46,7 @@ export function createApp(config, store, assets, keys) {
     ...(clients.some((c) => c.kind === "local") ? ["/callback"] : []),
   ])
     app.get(path, (c) => c.html(assets.html));
-  app.get("/browser.js", (c) =>
-    c.body(assets.js, 200, {
-      "Content-Type": "text/javascript; charset=utf-8",
-    }),
-  );
-  app.get("/brand.png", (c) =>
-    c.body(assets.brand, 200, { "Content-Type": "image/png" }),
-  );
-  app.get("/style.css", (c) =>
-    c.body(assets.css, 200, { "Content-Type": "text/css; charset=utf-8" }),
-  );
+  serveAssets(app, assets);
 
   // Only a verified Neon web identity can manage its synthetic account and grants.
   app.post("/permissions", async (c) => {

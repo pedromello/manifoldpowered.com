@@ -20,6 +20,12 @@ A inspeção em modo leitura confirmou Managed Better Auth, Google, OAuth habili
 | HTTPS em loopback                      | 8/8 rotas em cada perfil, certificado efêmero e certificado de teste fornecido ao perfil isolado. Login, consentimento e assets responderam 200, callback do cliente de desenvolvimento 404, MCP sem credencial 401 e descoberta 200.      |
 | `npm audit --omit=dev`                 | Nenhuma vulnerabilidade reportada na execução.                                                                                                                                                                                             |
 
+## Interface responsiva
+
+A prévia usa a porta local 47829, sem credenciais. A suíte do navegador verifica o login social simulado com a consulta OAuth assinada de teste, o consentimento, a lista e a revogação. A prévia reutiliza os componentes dessas telas com ações isoladas.
+
+Foram verificadas 11 telas em nove dimensões de 320 × 640 a 1440 × 900. Os testes conferem largura da página, posição do seletor da simulação, abertura dos detalhes, teclado, troca de ilustração, pausa e movimento reduzido. As capturas opcionais de `npm run test:browser` são gravadas quando `STAGING_EVIDENCE` indica um diretório privado fora do repositório. Todos os dados dessas capturas são fictícios.
+
 ## Neon de staging
 
 `npm run smoke` passou em 12/12 verificações. Duas exercitam o MCP deste checkout em memória. As outras consultam o emissor de staging e os metadados públicos.
