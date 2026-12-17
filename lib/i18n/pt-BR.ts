@@ -1,4 +1,6 @@
 export const ptBR: Record<string, string> = {
+  "How we use your Google account data":
+    "Como usamos os dados da sua Conta Google",
   "Game unavailable": "Jogo indisponível",
   "Back to search": "Voltar à busca",
   "Edit search": "Editar busca",
@@ -434,7 +436,7 @@ export const ptBR: Record<string, string> = {
   Outlets: "Outlets",
   Owner: "Proprietário",
   "Page {current} of {total}": "Página {current} de {total}",
-  Paid: "Pago",
+  "Reference price": "Preço de referência",
   Previous: "Anterior",
   "Processing...": "Processando...",
   "Read More": "Ler mais",
@@ -896,25 +898,25 @@ export const ptBR: Record<string, string> = {
   // Player library, purchases, and downloads
   "{count} game": "{count} jogo",
   "{count} games": "{count} jogos",
-  "{count} purchase": "{count} compra",
-  "{count} purchases": "{count} compras",
+  "{count} acquisition": "{count} aquisição",
+  "{count} acquisitions": "{count} aquisições",
   "Added {date}": "Adicionado em {date}",
-  "Bought through": "Comprado por meio de",
+  "Referred by": "Indicação",
   "Checking for files...": "Verificando arquivos...",
   "Checking library...": "Verificando biblioteca...",
   "Hide files": "Ocultar arquivos",
   "In Library": "Na biblioteca",
   "Loading library": "Carregando biblioteca",
-  "Loading purchase history": "Carregando histórico de compras",
+  "Loading acquisition history": "Carregando histórico de aquisições",
   "Log in to see your games": "Entre para ver seus jogos",
-  "Log in to see your purchases": "Entre para ver suas compras",
+  "Log in to see your history": "Entre para ver seu histórico",
   "My Library | Manifold": "Minha biblioteca | Manifold",
   "No files are currently available for this title.":
     "Nenhum arquivo está disponível para este título no momento.",
-  "No purchases yet": "Nenhuma compra ainda",
+  "No acquisitions yet": "Nenhuma aquisição ainda",
   "Preparing...": "Preparando...",
-  "Purchase history": "Histórico de compras",
-  "Purchase History | Manifold": "Histórico de compras | Manifold",
+  "Acquisition history": "Histórico de aquisições",
+  "Acquisition History | Manifold": "Histórico de aquisições | Manifold",
   "Starting...": "Iniciando...",
   "There was an error initiating the download.":
     "Ocorreu um erro ao iniciar o download.",
@@ -922,18 +924,18 @@ export const ptBR: Record<string, string> = {
     "Não foi possível buscar os arquivos disponíveis.",
   "View files": "Ver arquivos",
   "View in Library": "Ver na biblioteca",
-  "When you buy a game, the exact transaction will appear here.":
-    "Quando você comprar um jogo, a transação exata aparecerá aqui.",
+  "Games added through Manifold will appear here.":
+    "Os jogos adicionados pelo Manifold aparecerão aqui.",
   "Your collection": "Sua coleção",
   "Your library is empty": "Sua biblioteca está vazia",
   "Every game you acquire through Manifold, ready to download from one place.":
     "Todos os jogos que você adquire pelo Manifold, prontos para baixar em um só lugar.",
   "Find a game through Manifold or an independent Outlet. It will appear here after acquisition.":
     "Encontre um jogo pelo Manifold ou por uma Outlet independente. Depois de adquiri-lo, ele aparecerá aqui.",
-  "Purchase history is private and attached to your Manifold account.":
-    "O histórico de compras é privado e vinculado à sua conta Manifold.",
-  "The amount, currency, date, and referring Outlet recorded for each purchase.":
-    "O valor, a moeda, a data e a Outlet responsável pela indicação registrados em cada compra.",
+  "Your acquisition history is linked to your Manifold account.":
+    "Seu histórico de aquisições está vinculado à sua conta Manifold.",
+  "Manifold does not charge for these acquisitions. Amounts are reference prices for free or test entries.":
+    "O Manifold não cobra por estas aquisições. Os valores são referências para registros gratuitos ou de teste.",
   "Your library is tied to your Manifold account, no matter which Outlet introduced you to a game.":
     "Sua biblioteca é vinculada à sua conta Manifold, independentemente da Outlet que apresentou o jogo a você.",
 
@@ -946,7 +948,7 @@ export const ptBR: Record<string, string> = {
     "Com base em {total} avaliações da comunidade",
   "Based on {total} community review":
     "Com base em {total} avaliação da comunidade",
-  "Buy now · {price}": "Comprar agora · {price}",
+  "Test acquisition · No charge": "Testar aquisição · Sem cobrança",
   "Close success message": "Fechar mensagem de sucesso",
   "Continue Shopping": "Continuar comprando",
   "Controller Support": "Compatível com controle",
@@ -1089,8 +1091,8 @@ export const ptBR: Record<string, string> = {
     "Uma biblioteca em todas as Outlets do Manifold",
   "Passwordless sign-in with a six-digit code":
     "Acesso sem senha com um código de seis dígitos",
-  "Purchases and downloads stay with your account":
-    "Suas compras e downloads permanecem na sua conta",
+  "Your library and downloads stay with your account":
+    "Sua biblioteca e seus downloads ficam associados à sua conta",
 
   // Onboarding and value propositions
   "Create a Studio": "Criar um Studio",
@@ -1703,8 +1705,8 @@ export const ptBR: Record<string, string> = {
     "Quantidade de casas decimais exibidas. Os valores são sempre armazenados com precisão total.",
   "Leave empty to take effect now. A future date is stored but won't affect prices until it arrives.":
     "Deixe em branco para entrar em vigor agora. Uma data futura será armazenada, mas só afetará os preços quando chegar.",
-  "Manifold is the seller for these purchases. An Outlet records who referred the purchase; your contract of sale is with Manifold.":
-    "O Manifold é o vendedor dessas compras. Uma Outlet registra quem indicou a compra; seu contrato de venda é com o Manifold.",
+  "The Outlet identifies the referral. For purchases at another store, check that store’s receipt.":
+    "A Outlet identifica a origem da indicação. Para compras em outra loja, consulte o comprovante dessa loja.",
   "Not in effect yet — today's prices still use the previous rate.":
     "Ainda não está em vigor — os preços de hoje continuam usando a cotação anterior.",
   "Nothing earned yet. Commission appears here once a sale is attributed to your Outlet.":
@@ -1752,21 +1754,20 @@ export const ptBR: Record<string, string> = {
   Players: "Jogadores",
   "Manifold for Creators | Run Your Own Game Outlet":
     "Manifold para criadores | Administre sua própria Outlet de jogos",
-  "Curate games for your community, run a branded Outlet, and share in the revenue from purchases you help create.":
-    "Selecione jogos para sua comunidade, administre uma Outlet com sua marca e participe da receita das compras que você ajuda a gerar.",
+  "Curate games for your community and share your picks in an Outlet with your own identity.":
+    "Selecione jogos para sua comunidade e compartilhe suas escolhas em uma Outlet com a sua identidade.",
   "Turn recommendations into a storefront your audience can trust.":
     "Transforme recomendações em uma Outlet na qual seu público confia.",
-  "Manifold gives creators a place to curate games, bring their own identity, and earn from the discovery they already make happen.":
-    "O Manifold oferece aos criadores um espaço para selecionar jogos, expressar sua identidade e ganhar com a descoberta que já promovem.",
+  "Build a collection around your taste and show players what makes each pick worth a look.":
+    "Monte uma seleção com a sua identidade e mostre aos jogadores o que torna cada escolha interessante.",
   "Your taste, clearly presented": "Seu bom gosto, apresentado com clareza",
   "Choose the games that fit your audience and give them a focused place to browse instead of another list of affiliate links.":
     "Escolha os jogos que combinam com seu público e ofereça um espaço focado para explorar, em vez de mais uma lista de links de afiliados.",
-  "A share of referred sales": "Uma parte das vendas indicadas",
-  "When a player buys through your Outlet, the referral is attributed and your role in discovery can be rewarded.":
-    "Quando um jogador compra pela sua Outlet, a indicação é atribuída e seu papel na descoberta pode ser recompensado.",
+  "External affiliate programs may pay commissions on qualifying purchases made through your links.":
+    "Programas externos de afiliados podem pagar comissões por compras qualificadas feitas pelos seus links.",
   "No commerce stack to maintain": "Sem infraestrutura de vendas para manter",
-  "Manifold handles the shared catalog, player accounts, checkout, and library while your Outlet owns the presentation.":
-    "O Manifold cuida do catálogo compartilhado, das contas dos jogadores, do processo de compra e da biblioteca, enquanto sua Outlet controla a apresentação.",
+  "Manifold handles the shared catalog, player accounts and library. Your Outlet sets the presentation.":
+    "O Manifold cuida do catálogo compartilhado, das contas e da biblioteca. Sua Outlet define a apresentação.",
   "Build the Outlet your community expects":
     "Crie a Outlet que sua comunidade espera",
   "Start with a name and a point of view. You can refine the catalog and identity as your community grows.":
@@ -1794,21 +1795,21 @@ export const ptBR: Record<string, string> = {
     "Adicione-o uma vez, conte bem sua história e deixe que Outlets relevantes escolham apresentá-lo às suas comunidades.",
   "Manifold for Players | One Library Across Every Outlet":
     "Manifold para jogadores | Uma biblioteca em todas as Outlets",
-  "Discover games through people you trust and keep every purchase in one Manifold library.":
-    "Descubra jogos por meio de pessoas em quem confia e mantenha todas as compras em uma só biblioteca Manifold.",
+  "Discover games through people you trust and keep your Manifold games in one library.":
+    "Descubra jogos com quem você confia e reúna seus jogos do Manifold em uma biblioteca.",
   "Discover through people you trust. Keep everything in one library.":
     "Descubra por meio de pessoas em quem confia. Mantenha tudo em uma só biblioteca.",
-  "A Manifold Outlet changes who helps you discover a game, not where your purchase lives. Your account and library work across the network.":
-    "Uma Outlet do Manifold muda quem ajuda você a descobrir um jogo, não onde sua compra fica. Sua conta e biblioteca funcionam em toda a rede.",
+  "Your account and library work across Outlets. Purchases made in other stores stay with those stores.":
+    "Sua conta e sua biblioteca funcionam em todas as Outlets. Compras feitas em outras lojas ficam nessas lojas.",
   "One account and library": "Uma conta e uma biblioteca",
-  "A purchase from any Manifold-powered Outlet goes to the same player account, ready to find and download later.":
-    "Uma compra feita em qualquer Outlet do Manifold vai para a mesma conta do jogador, pronta para ser encontrada e baixada depois.",
+  "Add available games to your Manifold library and find their downloads in one place.":
+    "Adicione jogos disponíveis à biblioteca do Manifold e encontre os downloads em um só lugar.",
   "More useful recommendations": "Recomendações mais úteis",
   "Browse focused selections from creators and communities instead of relying on one ranking system to decide what you see.":
     "Explore seleções focadas de criadores e comunidades, em vez de depender de um único sistema de classificação para decidir o que você vê.",
   "Support discovery directly": "Apoie a descoberta diretamente",
-  "Buy the game you want while supporting the Outlet that helped you find it, without paying a separate creator fee.":
-    "Compre o jogo que deseja enquanto apoia a Outlet que ajudou você a encontrá-lo, sem pagar uma taxa separada ao criador.",
+  "Follow an Outlet to find more picks. Some external stores also reward creators for referrals.":
+    "Siga uma Outlet para descobrir mais recomendações. Algumas lojas externas também recompensam criadores por indicações.",
   "Find your next game through a better guide":
     "Encontre seu próximo jogo com uma curadoria melhor",
   "Explore the shared catalog or start with an Outlet from a creator whose taste you already trust.":
@@ -1820,8 +1821,8 @@ export const ptBR: Record<string, string> = {
   "Creators select the games that make sense for their own communities.":
     "Criadores selecionam os jogos que fazem sentido para suas comunidades.",
   "Players keep one library": "Jogadores mantêm uma só biblioteca",
-  "Every purchase lands in the same account, whichever Outlet referred it.":
-    "Toda compra chega à mesma conta, independentemente da Outlet que a indicou.",
+  "Games added on Manifold stay in one library across Outlets.":
+    "Os jogos adicionados no Manifold ficam na mesma biblioteca em todas as Outlets.",
 
   // Outlet follows
   Follow: "Seguir",
@@ -2401,8 +2402,8 @@ export const ptBR: Record<string, string> = {
   "Retry wishlist status": "Atualizar lista de desejos",
   "We could not load your library right now.":
     "Não foi possível carregar sua biblioteca agora.",
-  "We could not load your purchase history right now.":
-    "Não foi possível carregar seu histórico de compras agora.",
+  "We could not load your acquisition history right now.":
+    "Não foi possível carregar seu histórico de aquisições agora.",
   Selections: "Seleções",
   "Game selection": "Seleção de jogos",
   "Game selections": "Seleções de jogos",

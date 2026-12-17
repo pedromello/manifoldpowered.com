@@ -7,6 +7,7 @@ import { LanguageSwitcher } from "components/LanguageSwitcher";
 import { useI18n } from "lib/i18n";
 import styles from "./LoginPortal.module.css";
 import LoginOutlet from "./LoginOutlet";
+import { AuthLegalLinks } from "components/legal/LegalLinks";
 
 interface AuthLayoutProps {
   title: string;
@@ -18,7 +19,7 @@ interface AuthLayoutProps {
 const benefits = [
   "One library across every Manifold Outlet",
   "Passwordless sign-in with a six-digit code",
-  "Purchases and downloads stay with your account",
+  "Your library and downloads stay with your account",
 ] as const;
 
 export default function AuthLayout({
@@ -83,6 +84,7 @@ export default function AuthLayout({
           <div className={styles.panel}>
             <section className={styles.controls} aria-live="polite">
               {children}
+              <AuthLegalLinks />
             </section>
             <LoginOutlet />
           </div>
@@ -94,6 +96,7 @@ export default function AuthLayout({
             aria-live="polite"
           >
             {children}
+            <AuthLegalLinks />
           </section>
 
           <section

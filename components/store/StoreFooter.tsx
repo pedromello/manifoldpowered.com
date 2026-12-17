@@ -7,6 +7,7 @@ import {
 } from "@tabler/icons-react";
 import { useI18n } from "lib/i18n";
 import { FooterContact } from "./FooterContact";
+import { LegalLinks } from "components/legal/LegalLinks";
 
 /**
  * Manifold's own footer. An outlet with a bespoke theme supplies its own via
@@ -142,19 +143,8 @@ export function StoreFooter({
             </div>
           </div>
 
-          <div className="flex items-center gap-8">
-            <Link
-              href="#"
-              className="text-[10px] font-black text-white/20 uppercase tracking-widest hover:text-white transition-colors"
-            >
-              {t("Terms of Service")}
-            </Link>
-            <Link
-              href="#"
-              className="text-[10px] font-black text-white/20 uppercase tracking-widest hover:text-white transition-colors"
-            >
-              {t("Privacy Policy")}
-            </Link>
+          <div className="flex flex-wrap justify-center gap-x-6 gap-y-3 text-sm font-semibold">
+            <LegalLinks />
           </div>
         </div>
       </div>

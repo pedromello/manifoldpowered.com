@@ -1,4 +1,5 @@
 import { Loader2 } from "lucide-react";
+import Link from "next/link";
 import { useI18n } from "lib/i18n";
 
 export const neonUrl = process.env.NEXT_PUBLIC_NEON_AUTH_URL;
@@ -50,6 +51,16 @@ export default function GoogleLogin({
         )}
         {busy ? t("Connecting to Google…") : t("Continue with Google")}
       </button>
+      <p className="-mt-2 text-center text-xs leading-5 text-white/65">
+        <Link
+          href="/privacy#google"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="underline decoration-white/40 underline-offset-4 hover:text-white"
+        >
+          {t("How we use your Google account data")}
+        </Link>
+      </p>
       <div className="flex items-center gap-4 text-xs text-white/55">
         <span className="h-px flex-1 bg-white/15" />
         {t("or use your email")}

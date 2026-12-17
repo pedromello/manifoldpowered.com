@@ -11,8 +11,10 @@ import {
   ValidationError,
 } from "infra/errors";
 import { clientEventsEnabled } from "infra/product_event_config";
+import { allowsAnalytics } from "contracts/cookie-consent";
 import {
   bootstrapEventContext,
+  clearEventContext,
   touchEventContext,
 } from "infra/product_event_context";
 import { eventEnvelopeSchema } from "contracts/product-events";
@@ -26,9 +28,17 @@ const router = createRouter<NextApiRequest, NextApiResponse>()
   .use(async (req, res, next) => {
     res.setHeader("Cache-Control", "private, no-store");
     res.setHeader("Vary", "Cookie");
+    if (req.method === "DELETE") return next();
+    if (req.method === "POST" && !allowsAnalytics(req.cookies))
+      throw new ForbiddenError({ message: "Analytics consent required" });
     if (!clientEventsEnabled())
       throw new ServiceError({ message: "Event collection is disabled" });
     return next();
+  })
+  .delete(checkRequest, (_req, res) => {
+    // A preferences change must also work when collection is disabled.
+    clearEventContext(res);
+    res.status(204).end();
   })
   .post(checkRequest, controller.injectAnonymousOrUser, postHandler);
 

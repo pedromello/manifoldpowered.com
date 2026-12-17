@@ -223,9 +223,7 @@ export function PurchaseCard({
                     : t("Processing...")
                   : isFreeGame
                     ? t("Add to Library")
-                    : t("Buy now · {price}", {
-                        price: formatCatalogPrice(game),
-                      })}
+                    : t("Test acquisition · No charge")}
             </button>
           ))}
 

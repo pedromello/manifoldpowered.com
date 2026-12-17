@@ -1,0 +1,361 @@
+.page {
+  --rule: #ffffff1f;
+  --accent: #c5acff;
+  min-height: 100svh;
+  color: #f7f5ff;
+  background:
+    radial-gradient(ellipse 640px 470px at 75% 4%, #35206588, transparent),
+    #0b0911;
+}
+.wrap {
+  width: min(1112px, 90%);
+  margin-inline: auto;
+}
+.header {
+  border-bottom: 1px solid var(--rule);
+  background: #0c0913d9;
+}
+.header .wrap,
+.page footer,
+.actions,
+.brand,
+.back,
+.tabs,
+.tabs a,
+.meta,
+.meta button,
+.page article a,
+.page footer a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.header .wrap,
+.page footer {
+  justify-content: space-between;
+  min-height: 74px;
+}
+.brand {
+  font-weight: 900;
+  letter-spacing: 0.16em;
+  font-size: 14px;
+}
+.back,
+.page footer {
+  font-weight: 600;
+  font-size: 14px;
+  color: #d7d2e4;
+}
+.back {
+  padding: 10px;
+}
+.actions {
+  gap: 18px;
+}
+.hero {
+  position: relative;
+  isolation: isolate;
+  padding: 60px 0 40px;
+  border-bottom: 1px solid var(--rule);
+}
+.tabs {
+  gap: 5px;
+  flex-wrap: wrap;
+  font-size: 14px;
+  font-weight: 600;
+  color: #b5afc5;
+}
+.tabs a {
+  padding: 10px 14px;
+  border-radius: 11px;
+  border: 1px solid transparent;
+  gap: 7px;
+}
+.tabs a[aria-current] {
+  background: #aa80ff1c;
+  border-color: #b084ff47;
+  color: #dbc8ff;
+}
+.hero h1 {
+  font-size: clamp(2.25rem, 5vw, 4.125rem);
+  font-weight: 780;
+  line-height: 1.08;
+  letter-spacing: -0.05em;
+  margin: 30px 0 16px;
+  text-wrap: balance;
+}
+.hero p {
+  max-width: min(64ch, 70%);
+  font-size: clamp(1rem, 1.5vw, 1.125rem);
+  line-height: 1.65;
+  color: #cbc6d9;
+  text-wrap: pretty;
+}
+.meta {
+  flex-wrap: wrap;
+  margin-top: 24px;
+  gap: 6px 24px;
+  font-size: 13px;
+  color: #aea7bd;
+}
+.meta button {
+  color: var(--accent);
+  font-weight: 600;
+  padding: 8px 0;
+  cursor: pointer;
+}
+.art,
+.art::before,
+.art::after {
+  position: absolute;
+  border-radius: 26%;
+  border: 1px solid #c6b0ff5c;
+}
+.art {
+  z-index: -1;
+  top: calc(50% - 70px);
+  right: 6%;
+  width: 148px;
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  color: #e3d3ff;
+  background: linear-gradient(140deg, #ae8cff52, #612cb11c);
+  box-shadow:
+    inset 0 1px 14px #cda8ff17,
+    0 20px 64px #48169070;
+  transform: rotate(9deg);
+}
+.art::before,
+.art::after {
+  content: "";
+  inset: 0;
+  z-index: -1;
+  transform: rotate(-16deg) translate(-17%, 3%);
+  border-color: #bc99ff55;
+}
+.art::after {
+  transform: rotate(-32deg) translate(-30%, 1%);
+  border-color: #bc99ff32;
+}
+.reader {
+  display: grid;
+  grid-template-columns: minmax(225px, 270px) minmax(0, 710px);
+  justify-content: space-between;
+  gap: 5%;
+  padding: 48px 0 68px;
+}
+.side {
+  align-self: start;
+  position: sticky;
+  top: 28px;
+  max-height: calc(100svh - 56px);
+  overflow: auto;
+}
+.side p,
+.mobile summary {
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #bcb4cc;
+  font-weight: 700;
+  padding: 0 0 16px;
+}
+.index a {
+  display: flex;
+  gap: 12px;
+  color: #b5afc3;
+  border-left: 2px solid var(--rule);
+  padding: 9px 12px;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.index a[aria-current] {
+  border-color: #ad83ff;
+  color: #ebe2ff;
+  background: linear-gradient(90deg, #8b5cf623, transparent);
+}
+.index span,
+.reader h2 span {
+  font:
+    500 12px/1.7 ui-monospace,
+    monospace;
+  color: var(--accent);
+}
+.reader section {
+  scroll-margin-top: 30px;
+}
+.reader section + section {
+  border-top: 1px solid var(--rule);
+  padding-top: 34px;
+  margin-top: 34px;
+}
+.reader h2 {
+  display: flex;
+  gap: 14px;
+  align-items: baseline;
+  font-size: clamp(1.3rem, 2.4vw, 1.65rem);
+  font-weight: 700;
+  line-height: 1.28;
+  letter-spacing: -0.025em;
+}
+.reader h2 span {
+  font-size: 14px;
+  letter-spacing: 0;
+}
+.reader article p {
+  margin-top: 14px;
+  line-height: 1.8;
+  font-size: 1.04rem;
+  color: #d0ccda;
+  overflow-wrap: anywhere;
+}
+.reader article a {
+  display: inline-flex;
+  margin-top: 16px;
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.page footer {
+  border-top: 1px solid var(--rule);
+  gap: 18px;
+  flex-wrap: wrap;
+  padding: 24px 0 36px;
+}
+.page a:hover,
+.meta button:hover {
+  color: white;
+}
+.page :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+.mobile {
+  display: none;
+}
+@media (max-width: 920px) {
+  .art,
+  .side {
+    display: none;
+  }
+  .wrap {
+    max-width: 710px;
+  }
+  .hero {
+    padding: 34px 0 28px;
+  }
+  .hero p {
+    max-width: none;
+  }
+  .reader {
+    display: block;
+    padding: 26px 0 46px;
+  }
+  .mobile {
+    display: block;
+    margin-bottom: 30px;
+  }
+  .mobile summary {
+    cursor: pointer;
+    background: #ffffff08;
+    border: 1px solid var(--rule);
+    border-radius: 10px;
+    padding: 14px;
+  }
+  .index {
+    margin-top: 14px;
+  }
+}
+@media (max-width: 540px) {
+  .tabs {
+    gap: 2px;
+    font-size: 12px;
+  }
+  .tabs a {
+    padding: 10px 7px;
+    gap: 5px;
+  }
+  .actions {
+    gap: 5px;
+  }
+  .reader article p {
+    font-size: 1rem;
+  }
+  .hero h1 {
+    margin-top: 20px;
+  }
+  .header .wrap {
+    min-height: 64px;
+  }
+}
+@media (max-width: 380px) {
+  .tabs svg {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .index a,
+  .tabs a {
+    transition:
+      color 0.18s,
+      border-color 0.18s,
+      background-color 0.18s;
+  }
+}
+@media print {
+  .page,
+  .page * {
+    background: white !important;
+    color: black !important;
+    border-color: #bbb !important;
+  }
+  .wrap {
+    width: auto;
+    max-width: none;
+  }
+  .page .art,
+  .page .actions,
+  .page .meta button,
+  .page .side,
+  .page .mobile,
+  .page footer,
+  .page .tabs {
+    display: none;
+  }
+  .reader {
+    display: block;
+    padding: 16px 0;
+  }
+  .hero {
+    padding: 6px 0 16px;
+  }
+  .hero p {
+    max-width: none;
+  }
+  .page h1 {
+    font-size: 24pt;
+  }
+  .reader h2 {
+    font-size: 15pt;
+    break-after: avoid;
+  }
+  .reader article p,
+  .hero p {
+    font-size: 11pt;
+    line-height: 1.5;
+    orphans: 3;
+    widows: 3;
+  }
+  .reader section + section {
+    margin-top: 16px;
+    padding-top: 14px;
+  }
+  .reader article a[href^="https"]::after {
+    content: " (" attr(href) ")";
+    font-size: 9pt;
+  }
+}

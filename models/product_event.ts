@@ -15,7 +15,7 @@ export async function recordDomainEvent(
     context?: ProductEventContext;
   },
 ) {
-  if (!serverEventsEnabled()) return;
+  if (!input.context?.analytics || !serverEventsEnabled()) return;
   try {
     await client.productEvent.create({
       data: {

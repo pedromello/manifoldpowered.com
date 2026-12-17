@@ -32,6 +32,29 @@ const game: GameDetailApi = {
   },
 };
 
+test("distinguishes test acquisitions from real charges", () => {
+  const markup = renderToStaticMarkup(
+    <PurchaseCard
+      game={game}
+      isFreeGame={false}
+      isInLibrary={false}
+      isCheckingLibrary={false}
+      isRedeeming={false}
+      acquisitionError={null}
+      onRedeem={jest.fn()}
+      isPreview={false}
+      wishlist={{
+        count: 0,
+        isWishlisted: false,
+        isToggling: false,
+        toggle: jest.fn(),
+      }}
+    />,
+  );
+  expect(markup).toContain("Test acquisition · No charge");
+  expect(markup).not.toContain("Buy now");
+});
+
 describe("PurchaseCard draft preview", () => {
   test.each([false, true])(
     "Nintendo region, price and preview=%s",
@@ -112,6 +135,7 @@ describe("PurchaseCard draft preview", () => {
     );
     expect(markup).toContain("Lantern Studio");
     expect(markup).toContain("Purchasing is disabled in preview");
+    expect(markup).not.toContain("Test acquisition");
     expect(markup).toContain(
       "Open the published Outlet to test acquisition and attribution.",
     );

@@ -8,6 +8,7 @@ import { Compass, Gamepad2, Library, Radio, Search, Store } from "lucide-react";
 import { UserMenu } from "components/store/UserMenu";
 import { FollowedOutlets } from "components/store/FollowedOutlets";
 import { LanguageSwitcher } from "components/LanguageSwitcher";
+import { LegalLinks } from "components/legal/LegalLinks";
 import { useI18n } from "lib/i18n";
 
 const primaryNavigation = [
@@ -70,7 +71,7 @@ function StoreHomeFooter() {
   const { t } = useI18n();
   return (
     <footer className="border-t border-white/[0.08] bg-[#0b0812] px-4 py-10 sm:px-6 lg:px-10">
-      <div className="mx-auto flex max-w-[1500px] flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
+      <div className="mx-auto flex max-w-[1500px] flex-col gap-6 xl:flex-row xl:items-center xl:justify-between">
         <div className="flex items-center gap-3">
           <Image
             src="/images/brand/manifold-logo.png"
@@ -79,13 +80,18 @@ function StoreHomeFooter() {
             height={28}
             className="h-7 w-7 rounded-md"
           />
-          <p className="text-xs font-bold tracking-[0.14em] text-white/55">
-            MANIFOLD POWERED
-          </p>
+          <div className="max-w-xs">
+            <p className="text-xs font-bold tracking-[0.14em] text-white/80">
+              MANIFOLD POWERED
+            </p>
+            <p className="mt-1 text-xs leading-5 text-white/60">
+              {t("Games live in one catalog. Outlets help you discover them.")}
+            </p>
+          </div>
         </div>
 
         <nav
-          className="flex flex-wrap gap-x-6 gap-y-3 text-sm font-semibold text-white/45"
+          className="flex flex-wrap items-center gap-x-5 gap-y-3 text-sm font-semibold text-white/70"
           aria-label={t("Footer navigation")}
         >
           <Link href="/store" className="hover:text-white">
@@ -94,6 +100,7 @@ function StoreHomeFooter() {
           <Link href="/about" className="hover:text-white">
             {t("About")}
           </Link>
+          <LegalLinks />
           <a
             href="https://github.com/pedromello/manifoldpowered.com"
             target="_blank"
@@ -119,7 +126,7 @@ function StoreHomeFooter() {
           </a>
         </nav>
 
-        <div className="text-xs leading-5 text-white/25 sm:text-right">
+        <div className="text-xs leading-5 text-white/55 xl:text-right">
           <p>© 2026 Manifold Powered</p>
           <p>
             {t("Steam is a trademark of Valve Corporation. No affiliation.")}
@@ -279,6 +286,7 @@ export function StoreHomeLayout({
       </div>
 
       <nav
+        data-mobile-store-nav
         className="fixed inset-x-0 bottom-0 z-40 grid h-[calc(4rem+env(safe-area-inset-bottom))] grid-cols-3 border-t border-white/[0.1] bg-[#0d0a13]/98 px-4 pb-[env(safe-area-inset-bottom)] lg:hidden"
         aria-label={t("Mobile navigation")}
       >

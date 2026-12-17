@@ -62,7 +62,7 @@ async function deleteHandler(req: NextApiRequest, res: NextApiResponse) {
   const validSession = await session.findOneValidByToken(sessionToken);
   const expiredSession = await session.expireById(validSession.id);
   controller.clearSessionCookie(res);
-  logoutEventContext(res);
+  logoutEventContext(req, res);
 
   const secureOutputValues = authorization.filterOutput(
     userTryingToLogout,

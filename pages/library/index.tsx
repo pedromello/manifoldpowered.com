@@ -69,7 +69,7 @@ export default function LibraryPage() {
               className="inline-flex h-10 w-fit items-center gap-2 rounded-lg border border-white/10 bg-white/[0.035] px-4 text-sm font-semibold text-white/60 hover:border-white/20 hover:text-white"
             >
               <Receipt size={16} />
-              {t("Purchase history")}
+              {t("Acquisition history")}
             </Link>
           )}
         </header>
