@@ -5,8 +5,9 @@
   font-display: swap;
 }
 
-/* Local to account settings. Storefronts keep their own palette. */
-.panel {
+/* Shared typography and colors for the account screens and profile menu. */
+.panel,
+.theme {
   --ink: #f6f5f8;
   --secondary: #b5b3bf;
   --muted: #a09cab;
@@ -19,6 +20,8 @@
     system-ui,
     sans-serif;
   font-synthesis: none;
+}
+.panel {
   container-type: inline-size;
   overflow-wrap: anywhere;
 }

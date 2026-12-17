@@ -58,7 +58,7 @@ const server = createServer(async (req, res) => {
     return json({
       id: "sample",
       username: "Teste",
-      features: ["read:library"],
+      features: ["read:library", "read:own_sale"],
     });
   if (path === "/api/v1/store-follows") return json({ stores: [] });
   if (path === "/api/v1/library") {

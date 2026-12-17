@@ -10,15 +10,20 @@ import {
   Shield,
   Download,
   Link2,
+  Receipt,
+  ChevronDown,
+  X,
+  type LucideIcon,
 } from "lucide-react";
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useLayoutEffect, useId, useCallback } from "react";
 import { useRouter } from "next/router";
 import { useI18n } from "lib/i18n";
 import { fetchJson } from "lib/api-client";
-import {
-  acceptProductEventContext,
-  resetProductEventsClient,
-} from "lib/product-events-client";
+import { acceptProductEventContext } from "lib/product-events-client";
+import account from "components/account/Account.module.css";
+import css from "./UserMenu.module.css";
+
+type MenuUser = { username: string; features: string[] };
 
 export function UserMenu({
   variant = "default",
@@ -28,60 +33,105 @@ export function UserMenu({
   const router = useRouter();
   const { t } = useI18n();
   const [isOpen, setIsOpen] = useState(false);
-  const menuRef = useRef<HTMLDivElement>(null);
+  const [signingOut, setSigningOut] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const wrapper = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const id = useId();
 
   const {
     data: user,
     error,
     isLoading,
     mutate,
-  } = useSWR<{ username: string; features: string[] }>(
-    "/api/v1/user",
-    fetchJson,
-    {
-      shouldRetryOnError: false,
-    },
-  );
-
-  useEffect(() => {
-    function handleClickOutside(event: MouseEvent) {
-      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
-        setIsOpen(false);
-      }
-    }
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
+  } = useSWR<MenuUser>("/api/v1/user", fetchJson, {
+    shouldRetryOnError: false,
+  });
+  const expanded = isOpen && !!user && !error && !isLoading;
+  function close() {
+    setIsOpen(false);
+  }
+  const dismiss = useCallback(() => {
+    dialog.current?.close();
+    setIsOpen(false);
+    trigger.current?.focus({ preventScroll: true });
   }, []);
 
-  const handleSignOut = async () => {
-    resetProductEventsClient();
-    const response = await fetch("/api/v1/sessions", { method: "DELETE" });
-    acceptProductEventContext(response);
-    await mutate();
-    router.push("/store");
-    setIsOpen(false);
-  };
+  useLayoutEffect(() => {
+    if (!expanded) return;
+    const panel = dialog.current;
+    if (!panel) return;
+    const compact = window.matchMedia("(max-width: 640px)");
+    if (compact.matches) panel.showModal();
+    else panel.show();
 
-  const isLoggedOut = !!error;
+    function dismissOutside(event: Event) {
+      if (!wrapper.current?.contains(event.target as Node)) close();
+    }
+    function dismissOnEscape(event: KeyboardEvent) {
+      if (event.key === "Escape" && !event.defaultPrevented) {
+        event.preventDefault();
+        dismiss();
+      }
+    }
+    // The store has separate desktop and mobile headers. Close before
+    // a breakpoint change can leave a modal attached to the hidden header.
+    const wide = window.matchMedia("(min-width: 1024px)");
+    compact.addEventListener("change", close);
+    wide.addEventListener("change", close);
+    if (!compact.matches) {
+      document.addEventListener("pointerdown", dismissOutside);
+      document.addEventListener("focusin", dismissOutside);
+      document.addEventListener("keydown", dismissOnEscape);
+    }
+    return () => {
+      compact.removeEventListener("change", close);
+      wide.removeEventListener("change", close);
+      document.removeEventListener("pointerdown", dismissOutside);
+      document.removeEventListener("focusin", dismissOutside);
+      document.removeEventListener("keydown", dismissOnEscape);
+      panel.close();
+    };
+  }, [expanded, dismiss]);
+
+  async function handleSignOut() {
+    if (signingOut) return;
+    setSigningOut(true);
+    setFailed(false);
+    try {
+      const response = await fetch("/api/v1/sessions", { method: "DELETE" });
+      if (!response.ok) throw new Error("Sign out failed");
+      acceptProductEventContext(response);
+      close();
+      await mutate();
+      void router.push("/store");
+    } catch {
+      setFailed(true);
+    } finally {
+      setSigningOut(false);
+    }
+  }
+
   const isStoreHome = variant === "store-home";
-
   if (isLoading) {
     return (
-      <div
-        className={`flex h-10 w-10 animate-pulse items-center justify-center border border-white/10 bg-white/5 text-white/50 ${isStoreHome ? "rounded-lg" : "rounded-full"}`}
-      >
-        <Loader2 className="w-5 h-5 animate-spin" />
+      <div className={css.loading}>
+        <Loader2
+          className="h-5 w-5 motion-safe:animate-spin"
+          aria-hidden="true"
+        />
       </div>
     );
   }
-
-  if (isLoggedOut) {
+  if (error || !user) {
     return (
       <Link
         href={`/login?callbackUrl=${encodeURIComponent(router.asPath)}`}
+        aria-label={t("Log in")}
         className={
           isStoreHome
-            ? "flex h-10 shrink-0 items-center gap-2 rounded-lg border border-white/10 bg-white/[0.04] px-4 text-sm font-semibold text-white/70 transition-colors hover:border-white/20 hover:bg-white/[0.08] hover:text-white"
+            ? "flex h-10 shrink-0 items-center gap-2 rounded-lg border border-white/10 bg-white/[0.04] px-4 text-sm font-semibold text-white/70 transition-colors hover:border-white/20 hover:text-white"
             : "flex shrink-0 items-center gap-2 rounded-xl bg-white px-5 py-2.5 text-xs font-black uppercase tracking-wider text-black transition-colors hover:bg-white/90"
         }
       >
@@ -91,134 +141,144 @@ export function UserMenu({
     );
   }
 
-  return (
-    <div className="relative shrink-0" ref={menuRef}>
-      <button
-        onClick={() => setIsOpen(!isOpen)}
-        className="flex items-center justify-center w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 border border-white/20 text-white transition-colors"
-        aria-label={t("User menu")}
+  const can = (feature: string) => user.features?.includes(feature);
+  const admin = can("read:dashboard:any")
+    ? "/backoffice"
+    : can("review:itch_submission:any") || can("read:game:any")
+      ? "/backoffice/games"
+      : null;
+  const imports = [
+    ["Steam", "/games/steam-import", "Import from Steam"],
+    ...(can("import:itch_game")
+      ? [["itch.io", "/games/itch-import", "Import from itch.io"]]
+      : []),
+    [
+      "PlayStation Store",
+      "/games/playstation-import",
+      "Import from PlayStation Store",
+    ],
+    ["Nintendo eShop", "/games/nintendo-import", "Import from Nintendo eShop"],
+  ];
+  function entry(href: string, label: string, Icon: LucideIcon) {
+    return (
+      <Link
+        href={href}
+        onClick={close}
+        className={css.item}
+        aria-current={router.pathname === href ? "page" : undefined}
       >
-        <span className="font-black text-sm uppercase">
-          {user?.username?.charAt(0) || <User size={16} />}
-        </span>
+        <Icon size={18} aria-hidden="true" />
+        {t(label)}
+      </Link>
+    );
+  }
+
+  return (
+    <div ref={wrapper} className={`${account.theme} ${css.root}`}>
+      <button
+        ref={trigger}
+        type="button"
+        className={css.trigger}
+        aria-label={t("User menu")}
+        aria-expanded={expanded}
+        aria-haspopup="dialog"
+        aria-controls={expanded ? id : undefined}
+        onClick={() => {
+          setFailed(false);
+          setIsOpen(!isOpen);
+        }}
+      >
+        {user.username?.charAt(0).toUpperCase() || <User size={18} />}
       </button>
-
-      {isOpen && (
-        <div className="absolute top-full right-0 mt-3 w-56 bg-[#130b25] backdrop-blur-2xl border border-white/10 rounded-2xl shadow-2xl overflow-hidden py-2 animate-in fade-in slide-in-from-top-2 duration-200 z-50">
-          <div className="px-4 py-3 border-b border-white/5 mb-2">
-            <p className="text-sm font-black text-white truncate">
-              {user?.username}
-            </p>
+      {expanded && (
+        <dialog
+          ref={dialog}
+          id={id}
+          className={css.panel}
+          aria-labelledby={id + "-account"}
+          onCancel={(event) => {
+            event.preventDefault();
+            dismiss();
+          }}
+          onClick={(event) => {
+            if (event.target === event.currentTarget) dismiss();
+          }}
+        >
+          <div className={css.surface}>
+            <div className={css.identity}>
+              <span className={css.pilot} aria-hidden="true" />
+              <div id={id + "-account"}>
+                <span>{t("My account")}</span>
+                <strong title={user.username}>{user.username}</strong>
+              </div>
+              <button
+                type="button"
+                className={css.close}
+                aria-label={t("Close")}
+                onClick={dismiss}
+              >
+                <X size={19} />
+              </button>
+            </div>
+            <nav aria-label={t("My account")}>
+              <div className={css.group}>
+                {entry("/library", "My Library", Library)}
+                {can("read:own_sale") &&
+                  entry("/library/purchases", "Purchase history", Receipt)}
+                {process.env.NEXT_PUBLIC_MCP_STAGING === "1" &&
+                  user.username &&
+                  entry("/account/connections", "Connected apps", Link2)}
+              </div>
+              <div className={css.group}>
+                <details className={css.imports}>
+                  <summary className={css.item}>
+                    <Download size={18} aria-hidden="true" />
+                    {t("Import games")}
+                    <ChevronDown
+                      aria-hidden="true"
+                      size={16}
+                      className={css.chevron}
+                    />
+                  </summary>
+                  <div className={css.sources}>
+                    {imports.map(([name, href, label]) => (
+                      <Link
+                        key={href}
+                        href={href}
+                        onClick={close}
+                        aria-label={t(label)}
+                        aria-current={
+                          router.pathname === href ? "page" : undefined
+                        }
+                      >
+                        {name}
+                      </Link>
+                    ))}
+                  </div>
+                </details>
+                {entry("/studio", "My Studios", Building2)}
+                {entry("/store/mine", "My Outlets", Store)}
+                {admin && entry(admin, "Backoffice", Shield)}
+              </div>
+            </nav>
+            <div className={css.group}>
+              <button
+                type="button"
+                className={`${css.item} ${css.signOut}`}
+                onClick={handleSignOut}
+                disabled={signingOut}
+              >
+                <LogOut size={18} aria-hidden="true" />
+                {t(signingOut ? "Signing out…" : "Sign out of account")}
+              </button>
+              {failed && (
+                <p className={css.failure} role="alert">
+                  {t("Could not sign out. Try again.")}
+                </p>
+              )}
+            </div>
           </div>
-
-          <div className="flex flex-col">
-            <Link
-              href="/library"
-              onClick={() => setIsOpen(false)}
-              className="flex items-center gap-3 px-4 py-2.5 text-sm font-bold text-white/80 hover:text-white hover:bg-white/5 transition-colors"
-            >
-              <Library size={16} className="text-indigo-400" />
-              {t("My Library")}
-            </Link>
-
-            {process.env.NEXT_PUBLIC_MCP_STAGING === "1" && user?.username && (
-              <Link
-                href="/account/connections"
-                onClick={() => setIsOpen(false)}
-                className="flex items-center gap-3 px-4 py-2.5 text-sm font-bold text-white/80 hover:text-white hover:bg-white/5 transition-colors"
-              >
-                <Link2 size={16} className="text-violet-300" />
-                {t("Connected apps")}
-              </Link>
-            )}
-
-            <Link
-              href="/games/steam-import"
-              onClick={() => setIsOpen(false)}
-              className="flex items-center gap-3 px-4 py-2.5 text-sm font-bold text-white/80 hover:text-white hover:bg-white/5 transition-colors"
-            >
-              <Download size={16} className="text-emerald-400" />
-              {t("Import from Steam")}
-            </Link>
-
-            {user?.features?.includes("import:itch_game") && (
-              <Link
-                href="/games/itch-import"
-                onClick={() => setIsOpen(false)}
-                className="flex items-center gap-3 px-4 py-2.5 text-sm font-bold text-white/80 hover:bg-white/5"
-              >
-                <Download size={16} className="text-rose-400" />
-                {t("Import from itch.io")}
-              </Link>
-            )}
-
-            <Link
-              href="/games/playstation-import"
-              onClick={() => setIsOpen(false)}
-              className="flex items-center gap-3 px-4 py-2.5 text-sm font-bold text-white/80 hover:bg-white/5"
-            >
-              <Download size={16} className="text-cyan-400" />
-              {t("Import from PlayStation Store")}
-            </Link>
-            <Link
-              href="/games/nintendo-import"
-              onClick={() => setIsOpen(false)}
-              className="flex items-center gap-3 px-4 py-2.5 text-sm font-bold text-white/80 hover:bg-white/5"
-            >
-              <Download size={16} className="text-rose-400" />
-              {t("Import from Nintendo eShop")}
-            </Link>
-
-            <Link
-              href="/studio"
-              onClick={() => setIsOpen(false)}
-              className="flex items-center gap-3 px-4 py-2.5 text-sm font-bold text-white/80 hover:text-white hover:bg-white/5 transition-colors"
-            >
-              <Building2 size={16} className="text-indigo-400" />
-              {t("My Studios")}
-            </Link>
-
-            <Link
-              href="/store/mine"
-              onClick={() => setIsOpen(false)}
-              className="flex items-center gap-3 px-4 py-2.5 text-sm font-bold text-white/80 hover:text-white hover:bg-white/5 transition-colors"
-            >
-              <Store size={16} className="text-indigo-400" />
-              {t("My Outlets")}
-            </Link>
-
-            {user?.features?.includes("read:dashboard:any") ? (
-              <Link
-                href="/backoffice"
-                onClick={() => setIsOpen(false)}
-                className="flex items-center gap-3 px-4 py-2.5 text-sm font-bold text-white/80 hover:text-white hover:bg-white/5 transition-colors"
-              >
-                <Shield size={16} className="text-indigo-400" />
-                {t("Backoffice")}
-              </Link>
-            ) : (
-              (user?.features?.includes("review:itch_submission:any") ||
-                user?.features?.includes("read:game:any")) && (
-                <Link
-                  href="/backoffice/games"
-                  onClick={() => setIsOpen(false)}
-                  className="flex items-center gap-3 px-4 py-2.5 text-sm font-bold text-white/80 hover:bg-white/5"
-                >
-                  <Shield size={16} className="text-indigo-400" />
-                  {t("Backoffice")}
-                </Link>
-              )
-            )}
-
-            <button
-              onClick={handleSignOut}
-              className="flex items-center gap-3 px-4 py-2.5 text-sm font-bold text-white/80 hover:text-rose-400 hover:bg-rose-500/10 transition-colors w-full text-left"
-            >
-              <LogOut size={16} />
-              {t("Sign Out")}
-            </button>
-          </div>
-        </div>
+        </dialog>
       )}
     </div>
   );
