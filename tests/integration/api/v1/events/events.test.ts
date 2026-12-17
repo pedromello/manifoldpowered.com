@@ -11,11 +11,12 @@ import {
 import { EVENT_COOKIE } from "infra/product_event_context";
 import { visitBindingKey } from "models/product_event_identity";
 import { EVENT_CONTEXT_HEADER } from "contracts/product-events";
+import { CONSENT_COOKIE, ANALYTICS, ESSENTIAL } from "contracts/cookie-consent";
 import type { NextApiRequest } from "next";
 
 const origin = webserver.getOrigin();
 class Browser {
-  cookies = new Map<string, string>();
+  cookies = new Map<string, string>([[CONSENT_COOKIE, ANALYTICS]]);
   generation = "";
   cookieHeader() {
     return [...this.cookies]
@@ -157,6 +158,36 @@ const selectionView = () =>
   });
 
 describe("first-party product events HTTP → PostgreSQL", () => {
+  test("no consent means no browser or account analytics, including after revocation", async () => {
+    const browser = new Browser();
+    browser.cookies.delete(CONSENT_COOKIE);
+    expect(
+      (await browser.request("/api/v1/events", { type: "bootstrap" })).status,
+    ).toBe(403);
+    const login = await browser.login(player.email);
+    expect(login.headers.has(EVENT_CONTEXT_HEADER)).toBe(false);
+    expect(browser.cookies.has(EVENT_COOKIE)).toBe(false);
+    expect(
+      (await browser.request("/api/v1/wishlists", { slug: game.slug })).status,
+    ).toBe(201);
+    browser.cookies.set(CONSENT_COOKIE, ANALYTICS);
+    await browser.bootstrap();
+    browser.cookies.set(CONSENT_COOKIE, ESSENTIAL);
+    expect((await browser.send([view()])).status).toBe(403);
+    expect(
+      (
+        await browser.request("/api/v1/store-follows", {
+          store_slug: store.slug,
+        })
+      ).status,
+    ).toBe(201);
+    expect(
+      (await browser.request("/api/v1/events", undefined, "DELETE")).status,
+    ).toBe(204);
+    expect(browser.cookies.has(EVENT_COOKIE)).toBe(false);
+    expect(browser.cookies.has("session_id")).toBe(true);
+    expect(await prisma.productEvent.count()).toBe(0);
+  });
   test("attributes a general-store fallback to the referring game and rejects hidden or forged destinations", async () => {
     const browser = new Browser();
     await browser.bootstrap();

@@ -48,7 +48,7 @@ export default function PurchasesPage() {
   return (
     <>
       <Head>
-        <title>{t("Purchase History | Manifold")}</title>
+        <title>{t("Acquisition History | Manifold")}</title>
         <meta name="theme-color" content="#0b0812" />
       </Head>
 
@@ -68,11 +68,11 @@ export default function PurchasesPage() {
               {t("Your account")}
             </div>
             <h1 className="mt-3 text-3xl font-black tracking-tight sm:text-4xl">
-              {t("Purchase history")}
+              {t("Acquisition history")}
             </h1>
             <p className="mt-3 max-w-2xl text-sm leading-6 text-white/75">
               {t(
-                "The amount, currency, date, and referring Outlet recorded for each purchase.",
+                "Manifold does not charge for these acquisitions. Amounts are reference prices for free or test entries.",
               )}
             </p>
           </header>
@@ -80,11 +80,11 @@ export default function PurchasesPage() {
           {isLoggedOut ? (
             <section className="mt-8 rounded-xl border border-white/[0.08] bg-[#14101c] px-6 py-14 text-center">
               <h2 className="text-xl font-bold">
-                {t("Log in to see your purchases")}
+                {t("Log in to see your history")}
               </h2>
               <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-white/75">
                 {t(
-                  "Purchase history is private and attached to your Manifold account.",
+                  "Your acquisition history is linked to your Manifold account.",
                 )}
               </p>
               <Link
@@ -99,7 +99,9 @@ export default function PurchasesPage() {
               role="alert"
               className="mt-8 rounded-xl border border-rose-500/25 bg-[#14101c] px-6 py-14 text-center"
             >
-              <p>{t("We could not load your purchase history right now.")}</p>
+              <p>
+                {t("We could not load your acquisition history right now.")}
+              </p>
               <button
                 type="button"
                 onClick={() => void mutate()}
@@ -111,14 +113,17 @@ export default function PurchasesPage() {
           ) : isLoading ? (
             <div className="flex items-center justify-center gap-3 py-24 text-sm font-semibold text-white/75">
               <Loader2 size={20} className="animate-spin" />
-              {t("Loading purchase history")}
+              {t("Loading acquisition history")}
             </div>
           ) : purchases.length > 0 ? (
             <section className="mt-8">
               <p className="mb-3 text-xs font-bold uppercase tracking-[0.14em] text-white/35">
-                {t(total === 1 ? "{count} purchase" : "{count} purchases", {
-                  count: total.toLocaleString(locale),
-                })}
+                {t(
+                  total === 1 ? "{count} acquisition" : "{count} acquisitions",
+                  {
+                    count: total.toLocaleString(locale),
+                  },
+                )}
               </p>
 
               <div className="overflow-x-auto rounded-xl border border-white/[0.09] bg-[#100c17]">
@@ -126,9 +131,11 @@ export default function PurchasesPage() {
                   <thead className="border-b border-white/[0.08] bg-white/[0.025] text-left text-[10px] uppercase tracking-[0.13em] text-white/35">
                     <tr>
                       <th className="px-5 py-4">{t("Game")}</th>
-                      <th className="px-5 py-4">{t("Bought through")}</th>
+                      <th className="px-5 py-4">{t("Referred by")}</th>
                       <th className="px-5 py-4">{t("Date")}</th>
-                      <th className="px-5 py-4 text-right">{t("Paid")}</th>
+                      <th className="px-5 py-4 text-right">
+                        {t("Reference price")}
+                      </th>
                     </tr>
                   </thead>
                   <tbody>
@@ -183,9 +190,9 @@ export default function PurchasesPage() {
                 />
               </div>
 
-              <p className="mt-6 text-xs leading-5 text-white/28">
+              <p className="mt-6 text-xs leading-5 text-white/70">
                 {t(
-                  "Manifold is the seller for these purchases. An Outlet records who referred the purchase; your contract of sale is with Manifold.",
+                  "The Outlet identifies the referral. For purchases at another store, check that store’s receipt.",
                 )}
               </p>
             </section>
@@ -193,12 +200,10 @@ export default function PurchasesPage() {
             <section className="mt-8 flex flex-col items-center rounded-xl border border-white/[0.08] bg-[#14101c] px-6 py-14 text-center">
               <PackageX size={34} className="text-violet-300" />
               <h2 className="mt-5 text-xl font-bold">
-                {t("No purchases yet")}
+                {t("No acquisitions yet")}
               </h2>
               <p className="mt-2 max-w-md text-sm leading-6 text-white/75">
-                {t(
-                  "When you buy a game, the exact transaction will appear here.",
-                )}
+                {t("Games added through Manifold will appear here.")}
               </p>
               <div className="mt-6 flex flex-wrap justify-center gap-3">
                 <Link

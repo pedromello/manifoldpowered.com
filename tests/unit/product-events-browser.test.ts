@@ -1,4 +1,5 @@
 /** @jest-environment jsdom */
+import { CONSENT_COOKIE, ANALYTICS, ESSENTIAL } from "contracts/cookie-consent";
 
 const page = {
   name: "public_page_viewed" as const,
@@ -21,17 +22,44 @@ const official = {
 const previousEnabled = process.env.NEXT_PUBLIC_PRODUCT_EVENTS_ENABLED;
 
 beforeEach(() => {
+  document.cookie = CONSENT_COOKIE + "=" + ANALYTICS + "; Path=/";
   jest.resetModules();
   jest.useFakeTimers();
   process.env.NEXT_PUBLIC_PRODUCT_EVENTS_ENABLED = "true";
 });
 afterEach(() => {
+  document.cookie = CONSENT_COOKIE + "=; Max-Age=0; Path=/";
   jest.restoreAllMocks();
   jest.clearAllTimers();
   jest.useRealTimers();
   if (previousEnabled === undefined)
     delete process.env.NEXT_PUBLIC_PRODUCT_EVENTS_ENABLED;
   else process.env.NEXT_PUBLIC_PRODUCT_EVENTS_ENABLED = previousEnabled;
+});
+
+test("refusing metrics drops pending observations even on page hide", async () => {
+  const fetcher = jest.fn(
+    async () =>
+      ({
+        ok: true,
+        json: async () => ({ generation: "accepted" }),
+      }) as Response,
+  );
+  window.fetch = fetcher;
+  const { productEventsClient, trackExternalStore } =
+    await import("lib/product-events-client");
+  const client = productEventsClient()!;
+  await client.ready();
+  expect(client.capture(page)).toBe(true);
+  document.cookie = CONSENT_COOKIE + "=" + ESSENTIAL + "; Path=/";
+  expect(productEventsClient()).toBeNull();
+  expect(client.capture(page)).toBe(false);
+  expect(await client.ready()).toBe(false);
+  trackExternalStore(official);
+  window.dispatchEvent(new Event("pagehide"));
+  document.cookie = CONSENT_COOKIE + "=" + ANALYTICS + "; Path=/";
+  await client.flush();
+  expect(fetcher).toHaveBeenCalledTimes(1);
 });
 
 test("browser singleton preserves the native timer receiver and immediately sends an outgoing click", async () => {

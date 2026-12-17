@@ -7,6 +7,7 @@ import {
   EVENT_CONTEXT_HEADER,
 } from "contracts/product-event-constants";
 import type { AffiliateLink } from "contracts/outlet-affiliates";
+import { analyticsAllowed } from "lib/cookie-preferences";
 
 type Pending = {
   event: ClientProductEvent;
@@ -14,6 +15,7 @@ type Pending = {
   attempt: number;
 };
 type Runtime = {
+  allowed?: () => boolean;
   fetch: typeof fetch;
   now: () => number;
   uuid: () => string;
@@ -47,6 +49,7 @@ export function createProductEventsClient(runtime: Runtime) {
     timer = undefined;
   }
   async function ready(): Promise<boolean> {
+    if (runtime.allowed?.() === false) return false;
     if (generation && runtime.now() - recognizedAt < 60_000) return true;
     if (runtime.now() < cooldown) return false;
     if (booting) return booting;
@@ -85,6 +88,7 @@ export function createProductEventsClient(runtime: Runtime) {
     return booting;
   }
   function capture(input: ClientEventInput, id = runtime.uuid()) {
+    if (runtime.allowed?.() === false) return false;
     // No attribution of occurrences collected before a recognized server context.
     if (!generation || queue.length + inFlightCount >= 50) return false;
     queue.push({
@@ -110,6 +114,8 @@ export function createProductEventsClient(runtime: Runtime) {
     }
   }
   async function flush() {
+    // Recheck on pagehide and on retries, even when the caller holds an old client.
+    if (runtime.allowed?.() === false) return reset();
     if (sending || !queue.length) return;
     if (runtime.now() < cooldown) {
       schedule(cooldown - runtime.now());
@@ -183,11 +189,13 @@ let singleton: ReturnType<typeof createProductEventsClient> | undefined;
 export function productEventsClient() {
   if (
     typeof window === "undefined" ||
+    !analyticsAllowed() ||
     process.env.NEXT_PUBLIC_PRODUCT_EVENTS_ENABLED !== "true"
   )
     return null;
   if (!singleton) {
     singleton = createProductEventsClient({
+      allowed: analyticsAllowed,
       fetch: window.fetch.bind(window),
       now: Date.now,
       uuid: () => crypto.randomUUID(),
@@ -207,8 +215,12 @@ export function productEventsClient() {
   }
   return singleton;
 }
+export function discardProductEvents() {
+  singleton?.reset();
+}
 export function resetProductEventsClient() {
-  productEventsClient()?.reset();
+  discardProductEvents();
+  if (!analyticsAllowed()) return;
   try {
     localStorage.setItem("manifold:event-context-reset", String(Date.now()));
   } catch {

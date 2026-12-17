@@ -5,27 +5,34 @@ import type { ReactNode } from "react";
 import { ArrowLeft, Check } from "lucide-react";
 import { LanguageSwitcher } from "components/LanguageSwitcher";
 import { useI18n } from "lib/i18n";
+import styles from "./LoginPortal.module.css";
+import LoginOutlet from "./LoginOutlet";
+import { AuthLegalLinks } from "components/legal/LegalLinks";
 
 interface AuthLayoutProps {
   title: string;
   description?: string;
   children: ReactNode;
+  portal?: boolean;
 }
 
 const benefits = [
   "One library across every Manifold Outlet",
   "Passwordless sign-in with a six-digit code",
-  "Purchases and downloads stay with your account",
+  "Your library and downloads stay with your account",
 ] as const;
 
 export default function AuthLayout({
   title,
   description = "Join Manifold",
   children,
+  portal = false,
 }: AuthLayoutProps) {
   const { t } = useI18n();
   return (
-    <div className="min-h-screen bg-[#0b0812] text-white">
+    <div
+      className={portal ? styles.page : "min-h-screen bg-[#0b0812] text-white"}
+    >
       <Head>
         <title>{title}</title>
         <meta name="description" content={t(description)} />
@@ -72,48 +79,61 @@ export default function AuthLayout({
         </div>
       </header>
 
-      <main className="mx-auto grid w-full max-w-lg content-start items-center gap-8 px-4 pt-6 pb-10 sm:px-6 sm:py-10 md:min-h-[calc(100svh-4rem)] md:max-w-6xl md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] md:content-center md:gap-8 lg:grid-cols-[minmax(0,460px)_minmax(0,1fr)] lg:gap-14 lg:py-16">
-        <section
-          className="min-w-0 rounded-2xl border border-violet-300/20 bg-[#14101c] p-5 shadow-[0_20px_70px_rgba(0,0,0,0.3)] sm:p-8"
-          aria-live="polite"
-        >
-          {children}
-        </section>
-
-        <section
-          className="min-w-0 rounded-2xl border border-white/10 bg-[radial-gradient(ellipse_at_top_right,rgba(124,58,237,0.18),transparent_75%)] p-5 sm:p-8 lg:p-10"
-          aria-labelledby="auth-benefits-heading"
-        >
-          <p className="text-xs font-bold uppercase tracking-[0.18em] text-violet-300">
-            {t("Your Manifold account")}
-          </p>
-          <h2
-            id="auth-benefits-heading"
-            className="mt-3 text-2xl leading-tight font-black tracking-[-0.035em] md:text-3xl lg:text-4xl"
+      {portal ? (
+        <main className={styles.stage}>
+          <div className={styles.panel}>
+            <section className={styles.controls} aria-live="polite">
+              {children}
+              <AuthLegalLinks />
+            </section>
+            <LoginOutlet />
+          </div>
+        </main>
+      ) : (
+        <main className="mx-auto grid w-full max-w-lg content-start items-center gap-8 px-4 pt-6 pb-10 sm:px-6 sm:py-10 md:min-h-[calc(100svh-4rem)] md:max-w-6xl md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] md:content-center md:gap-8 lg:grid-cols-[minmax(0,460px)_minmax(0,1fr)] lg:gap-14 lg:py-16">
+          <section
+            className="min-w-0 rounded-2xl border border-violet-300/20 bg-[#14101c] p-5 shadow-[0_20px_70px_rgba(0,0,0,0.3)] sm:p-8"
+            aria-live="polite"
           >
-            {t("Your games follow you, not the storefront.")}
-          </h2>
-          <p className="mt-3 max-w-lg text-sm leading-6 text-white/70 sm:text-base">
-            {t(
-              "Discover a game through any creator-run Outlet and keep it in the same personal library.",
-            )}
-          </p>
+            {children}
+            <AuthLegalLinks />
+          </section>
 
-          <ul className="mt-5 space-y-3 sm:mt-6">
-            {benefits.map((benefit) => (
-              <li
-                key={benefit}
-                className="flex items-center gap-3 text-sm font-medium text-white/75"
-              >
-                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-violet-400/20 bg-violet-400/[0.08] text-violet-300">
-                  <Check size={14} aria-hidden="true" />
-                </span>
-                {t(benefit)}
-              </li>
-            ))}
-          </ul>
-        </section>
-      </main>
+          <section
+            className="min-w-0 rounded-2xl border border-white/10 bg-[radial-gradient(ellipse_at_top_right,rgba(124,58,237,0.18),transparent_75%)] p-5 sm:p-8 lg:p-10"
+            aria-labelledby="auth-benefits-heading"
+          >
+            <p className="text-xs font-bold uppercase tracking-[0.18em] text-violet-300">
+              {t("Your Manifold account")}
+            </p>
+            <h2
+              id="auth-benefits-heading"
+              className="mt-3 text-2xl leading-tight font-black tracking-[-0.035em] md:text-3xl lg:text-4xl"
+            >
+              {t("Your games follow you, not the storefront.")}
+            </h2>
+            <p className="mt-3 max-w-lg text-sm leading-6 text-white/70 sm:text-base">
+              {t(
+                "Discover a game through any creator-run Outlet and keep it in the same personal library.",
+              )}
+            </p>
+
+            <ul className="mt-5 space-y-3 sm:mt-6">
+              {benefits.map((benefit) => (
+                <li
+                  key={benefit}
+                  className="flex items-center gap-3 text-sm font-medium text-white/75"
+                >
+                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-violet-400/20 bg-violet-400/[0.08] text-violet-300">
+                    <Check size={14} aria-hidden="true" />
+                  </span>
+                  {t(benefit)}
+                </li>
+              ))}
+            </ul>
+          </section>
+        </main>
+      )}
 
       <style jsx global>{`
         html,

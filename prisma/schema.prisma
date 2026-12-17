@@ -32,6 +32,7 @@ model User {
 
   features                  String[] @default([])
   import_rate_limit_enabled Boolean  @default(true)
+  neon_identity             NeonIdentity?
 
   created_at DateTime @default(now())
   updated_at DateTime @updatedAt
@@ -40,6 +41,17 @@ model User {
   @@index([email])
   @@index([features], type: Gin)
   @@map("users")
+}
+
+model NeonIdentity {
+  issuer String
+  subject String
+  user_id String @unique
+  user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  created_at DateTime @default(now())
+
+  @@id([issuer, subject])
+  @@map("neon_identities")
 }
 
 model Session {

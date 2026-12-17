@@ -8,7 +8,15 @@ This ID is public, not a credential; no Google API key or service account is nee
 `NEXT_PUBLIC_GOOGLE_ANALYTICS_ID` can override the ID at build time. An empty
 or invalid override disables the tag.
 
-`components/GoogleAnalytics.tsx`, mounted once in `pages/_app.tsx`, loads
+`pages/_app.tsx` mounts both analytics components only after the visitor
+opts into measurement. The versioned choice is stored in `manifold_consent`
+for up to 180 days. Closing the notice does not grant permission.
+Cookie settings in the footer and privacy policy allow later changes.
+Withdrawal disables the loaded Google tag, clears first-party GA cookies
+and gates Vercel's send callback. The app skips activation and OAuth return
+pages when mounting the adapters.
+
+`components/GoogleAnalytics.tsx` loads
 `gtag.js` through `next/script` after hydration. It runs only in a production
 build on `manifoldpowered.com` or `www.manifoldpowered.com`. Development,
 localhost and Vercel preview domains do not send events.
@@ -43,8 +51,7 @@ links, not internal navigation, for example:
 https://www.manifoldpowered.com/pt-BR/store?utm_source=linkedin&utm_medium=social&utm_campaign=launch
 ```
 
-The Vercel Analytics component and its collection remain unchanged; this
-filtering applies only to the Google Analytics adapter.
+The Vercel Analytics adapter drops the query and fragment from event URLs.
 
 ## Verify after deployment
 

@@ -1,4 +1,5 @@
 import { track } from "@vercel/analytics";
+import { analyticsAllowed } from "lib/cookie-preferences";
 
 type AnalyticsPrimitive = string | number | boolean | null;
 type AnalyticsProperties = Record<string, AnalyticsPrimitive>;
@@ -184,7 +185,7 @@ export function createCreatorFunnelAnalytics(
 const vercelTransport: CreatorFunnelTransport = (event, properties) => {
   // This adapter is consumed by client interaction handlers. Keep accidental
   // SSR calls inert; server-side analytics has a separate Vercel entry point.
-  if (typeof window === "undefined") return;
+  if (!analyticsAllowed()) return;
   track(event, properties);
 };
 
