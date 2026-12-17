@@ -154,10 +154,12 @@ export function StoreHomeLayout({
   children,
   visitorPreview = false,
   accountPage,
+  compactSidebar = Boolean(accountPage),
 }: {
   children: ReactNode;
   visitorPreview?: boolean;
   accountPage?: ReactNode;
+  compactSidebar?: boolean;
 }) {
   const router = useRouter();
   const { t } = useI18n();
@@ -178,7 +180,7 @@ export function StoreHomeLayout({
   return (
     <div className="min-h-screen bg-[#0b0812] text-white">
       <aside
-        className={`fixed inset-y-0 left-0 z-40 hidden w-60 flex-col border-r border-white/[0.08] bg-[#0d0a13] lg:flex${accountPage ? " overflow-y-auto" : ""}`}
+        className={`fixed inset-y-0 left-0 z-40 hidden w-60 flex-col border-r border-white/[0.08] bg-[#0d0a13] lg:flex${compactSidebar ? " overflow-y-auto" : ""}`}
       >
         <div className="flex h-20 items-center px-6">
           <Brand />
@@ -226,11 +228,9 @@ export function StoreHomeLayout({
           </div>
 
           <div className="mt-auto space-y-3">
-            {!visitorPreview && (
-              <FollowedOutlets compact={Boolean(accountPage)} />
-            )}
+            {!visitorPreview && <FollowedOutlets compact={compactSidebar} />}
 
-            {accountPage ? (
+            {compactSidebar ? (
               <Link
                 href="/about"
                 className="flex min-h-11 items-center gap-3 px-3 text-sm font-medium text-white/65 hover:text-white"

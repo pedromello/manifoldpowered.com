@@ -1,6 +1,10 @@
-import { useState } from "react";
-import { Download, HardDrive, Cpu, AlertCircle } from "lucide-react";
+import { useId, useState } from "react";
+import { ChevronDown, Download } from "lucide-react";
+import useSWR from "swr";
+import { fetchJson } from "lib/api-client";
 import { useI18n } from "lib/i18n";
+import account from "components/account/Account.module.css";
+import css from "./Library.module.css";
 
 export type GameFile = {
   id: string;
@@ -8,133 +12,158 @@ export type GameFile = {
   display_name: string;
   version: string;
   platform: string;
-  file_url: string;
-  size_bytes: number;
+  size_bytes: string | number;
   created_at: string;
   updated_at: string;
 };
 
-function formatBytes(bytes: number, decimals = 2) {
-  if (!+bytes) return "0 Bytes";
-  const k = 1024;
-  const dm = decimals < 0 ? 0 : decimals;
-  const sizes = ["Bytes", "KB", "MB", "GB", "TB", "PB", "EB", "ZB", "YB"];
-  const i = Math.floor(Math.log(bytes) / Math.log(k));
-  return `${parseFloat((bytes / Math.pow(k, i)).toFixed(dm))} ${sizes[i]}`;
+function formatBytes(size: GameFile["size_bytes"], locale: string) {
+  const bytes = Number(size);
+  if (!Number.isFinite(bytes) || bytes < 0) return "";
+  const units = ["B", "KB", "MB", "GB", "TB", "PB"];
+  const unit =
+    bytes < 1
+      ? 0
+      : Math.min(units.length - 1, Math.floor(Math.log2(bytes) / 10));
+  return (
+    (bytes / 1024 ** unit).toLocaleString(locale, {
+      maximumFractionDigits: 2,
+    }) +
+    " " +
+    units[unit]
+  );
 }
 
 export function DownloadSection({
-  files,
-  isLoading,
-  error,
+  slug,
+  title,
 }: {
-  files: GameFile[] | undefined;
-  isLoading: boolean;
-  error: unknown;
+  slug: string;
+  title: string;
 }) {
-  const [downloadingId, setDownloadingId] = useState<string | null>(null);
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
+  const id = useId();
+  const [expanded, setExpanded] = useState(false);
+  const [pending, setPending] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  const {
+    data: files,
+    error,
+    isLoading,
+    mutate,
+  } = useSWR<GameFile[]>(
+    "/api/v1/games/" + encodeURIComponent(slug) + "/files",
+    fetchJson,
+    { shouldRetryOnError: false },
+  );
 
-  const handleDownload = async (fileId: string) => {
-    if (downloadingId) return;
-    setDownloadingId(fileId);
-
+  async function download(file: GameFile) {
+    if (pending) return;
+    setPending(file.id);
+    setFailed(false);
     try {
-      const res = await fetch(`/api/v1/library/download/${fileId}`);
-      if (!res.ok) throw new Error("Failed to get download URL");
-
-      const { download_url } = await res.json();
-
-      // Programmatic download
-      const a = document.createElement("a");
-      a.href = download_url;
-      a.target = "_blank"; // In case it's a cross-origin link
-      a.download = "";
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-    } catch (err) {
-      console.error(err);
-      alert(t("There was an error initiating the download."));
+      const result = await fetchJson<{ download_url: string }>(
+        "/api/v1/library/download/" + encodeURIComponent(file.id),
+      );
+      if (!result.download_url) throw new Error("Missing download URL");
+      const url = new URL(result.download_url, window.location.origin);
+      if (url.protocol !== "https:" && url.origin !== window.location.origin)
+        throw new Error("Invalid download URL");
+      const anchor = document.createElement("a");
+      anchor.href = url.href;
+      anchor.target = "_blank";
+      anchor.rel = "noopener noreferrer";
+      anchor.download = "";
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+    } catch {
+      setFailed(true);
     } finally {
-      setDownloadingId(null);
+      setPending(null);
     }
-  };
-
-  if (isLoading) {
+  }
+  function downloadButton(file: GameFile) {
     return (
-      <div className="flex items-center gap-3 py-6 px-4">
-        <div className="animate-spin rounded-full h-5 w-5 border-t-2 border-b-2 border-white/50"></div>
-        <span className="text-sm font-bold text-white/50">
-          {t("Checking for files...")}
-        </span>
-      </div>
+      <button
+        className={account.secondary}
+        type="button"
+        disabled={!!pending}
+        aria-label={t("Download {game} for {platform}", {
+          game: title,
+          platform: file.platform,
+        })}
+        onClick={() => void download(file)}
+      >
+        <Download size={16} aria-hidden="true" />
+        {pending === file.id ? t("Preparing...") : t("Download")}
+      </button>
     );
   }
-
-  if (error || !files) {
-    return (
-      <div className="flex items-center gap-3 py-6 px-4 text-rose-400">
-        <AlertCircle size={20} />
-        <span className="text-sm font-bold">
-          {t("Unable to fetch available files.")}
-        </span>
-      </div>
-    );
-  }
-
-  if (files.length === 0) {
-    return (
-      <div className="flex items-center gap-3 py-6 px-4 text-white/40">
-        <HardDrive size={20} />
-        <span className="text-sm font-bold">
-          {t("No files are currently available for this title.")}
-        </span>
-      </div>
-    );
-  }
-
+  const showFiles = files && files.length > 1 && expanded;
   return (
-    <div className="flex flex-col gap-3 py-4">
-      {files.map((file) => (
-        <div
-          key={file.id}
-          className="flex flex-col sm:flex-row sm:items-center justify-between p-4 rounded-xl bg-white/5 border border-white/10 hover:bg-white/10 transition-colors gap-4"
-        >
-          <div className="flex flex-col">
-            <span className="font-bold text-white text-lg">
-              {file.display_name}
-            </span>
-            <div className="flex items-center gap-4 text-sm text-white/50 mt-1">
-              <span className="flex items-center gap-1.5">
-                <Cpu size={14} /> {file.platform}
-              </span>
-              <span className="flex items-center gap-1.5">
-                <HardDrive size={14} /> {formatBytes(file.size_bytes)}
-              </span>
-              <span>v{file.version}</span>
-            </div>
+    <>
+      <div className={css.action}>
+        {isLoading ? (
+          <span>{t("Checking for files...")}</span>
+        ) : error || !files ? (
+          <div className={css.problem}>
+            <span>{t("Files unavailable")}</span>
+            <button type="button" onClick={() => void mutate()}>
+              {t("Try again")}
+            </button>
           </div>
-
+        ) : !files.length ? (
+          <span>{t("No files yet")}</span>
+        ) : files.length === 1 ? (
+          downloadButton(files[0])
+        ) : (
           <button
-            onClick={() => handleDownload(file.id)}
-            disabled={downloadingId === file.id}
-            className="flex items-center justify-center gap-2 px-6 py-3 rounded-lg bg-indigo-500/20 text-indigo-400 border border-indigo-500/30 hover:bg-indigo-500/30 hover:text-white transition-all font-black uppercase text-sm tracking-widest cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
-          >
-            {downloadingId === file.id ? (
-              <>
-                <div className="animate-spin rounded-full h-4 w-4 border-t-2 border-b-2 border-current"></div>
-                {t("Starting...")}
-              </>
-            ) : (
-              <>
-                <Download size={18} />
-                {t("Download")}
-              </>
+            className={account.secondary}
+            type="button"
+            aria-expanded={expanded}
+            aria-controls={expanded ? id : undefined}
+            aria-label={t(
+              expanded ? "Hide files for {game}" : "View files for {game}",
+              { game: title },
             )}
+            onClick={() => setExpanded(!expanded)}
+          >
+            {expanded ? t("Hide files") : t("View files")}
+            <ChevronDown size={16} aria-hidden="true" />
           </button>
-        </div>
-      ))}
-    </div>
+        )}
+      </div>
+      {showFiles && !error && (
+        <ul
+          className={css.files}
+          id={id}
+          aria-label={t("Files for {game}", { game: title })}
+        >
+          {files.map((file) => (
+            <li key={file.id}>
+              <div>
+                <strong>{file.platform}</strong>
+                <p>
+                  {[
+                    file.display_name,
+                    file.version && "v" + file.version,
+                    formatBytes(file.size_bytes, locale),
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </p>
+              </div>
+              {downloadButton(file)}
+            </li>
+          ))}
+        </ul>
+      )}
+      {failed && (
+        <p role="alert" className={css.failure}>
+          {t("There was an error initiating the download.")}
+        </p>
+      )}
+    </>
   );
 }
