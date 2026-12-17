@@ -15,7 +15,10 @@ jest.mock("infra/database", () => ({
     neonIdentity: { findUnique: jest.fn(), create: jest.fn() },
   },
 }));
-jest.mock("models/session", () => ({ create: jest.fn() }));
+jest.mock("models/session", () => ({
+  create: jest.fn(),
+  EXPIRATION_IN_MILLISECONDS: 60000,
+}));
 jest.mock("models/otp", () => ({
   create: jest.fn(),
   sendEmailToUser: jest.fn(),

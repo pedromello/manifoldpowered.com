@@ -51,16 +51,14 @@ beforeEach(() => {
   jest
     .mocked(prisma.storeRevision.findMany)
     .mockResolvedValue(revisions as never);
-  jest
-    .mocked(prisma.game.findMany)
-    .mockResolvedValue(
-      ["second", "hidden", "first"].map((id) => ({
-        id,
-        tags: [],
-        title: id,
-        media: { banner: "https://example.org/" + id },
-      })) as never,
-    );
+  jest.mocked(prisma.game.findMany).mockResolvedValue(
+    ["second", "hidden", "first"].map((id) => ({
+      id,
+      tags: [],
+      title: id,
+      media: { banner: "https://example.org/" + id },
+    })) as never,
+  );
   jest.mocked(prisma.gameLocalization.findMany).mockResolvedValue([]);
 });
 test("rotates past the last published outlet and keeps only ordered, visible picks", async () => {
