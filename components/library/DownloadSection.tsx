@@ -86,9 +86,10 @@ export function DownloadSection({
   function downloadButton(file: GameFile) {
     return (
       <button
-        className={account.secondary}
+        className={css.download}
         type="button"
         disabled={!!pending}
+        aria-busy={pending === file.id}
         aria-label={t("Download {game} for {platform}", {
           game: title,
           platform: file.platform,

@@ -210,7 +210,31 @@
   flex: none;
   min-width: 140px;
 }
-.action button svg {
+.game .download {
+  padding: 0 16px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background-color: #be9aff;
+  color: #211039;
+  font-size: 0.875rem;
+  font-weight: 720;
+}
+.game .download svg {
+  stroke-width: 2.25;
+}
+@media (hover: hover) {
+  .game .download:enabled:hover {
+    background-color: #d0b6ff;
+  }
+  .download:enabled:hover svg {
+    transform: translateY(2px);
+  }
+}
+.game .download:enabled:active {
+  background-color: #ad85f4;
+}
+.action button svg,
+.files button svg {
   transition: transform 0.24s var(--ease);
 }
 .action button[aria-expanded="true"] svg {
