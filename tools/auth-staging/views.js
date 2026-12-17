@@ -14,7 +14,6 @@ import {
   ShieldCheck,
   SquareTerminal,
   UserRound,
-  Unplug,
 } from "lucide";
 import { el, icon, gallery } from "./gallery.js";
 
@@ -144,8 +143,8 @@ export function consentView({ client, offline, redirect }, choose) {
     permissions.append(
       row(
         RefreshCw,
-        "Renovar a conexão",
-        "A renovação não estende o prazo de leitura.",
+        "Manter a conexão ativa",
+        "O aplicativo pode renovar o acesso automaticamente.",
       ),
     );
   const isLocal = client.kind !== "chatgpt";
@@ -170,8 +169,9 @@ export function consentView({ client, offline, redirect }, choose) {
   const note = el(
     "p",
     "note",
-    isLocal ? "Continue apenas se iniciou o teste neste dispositivo. " : "",
-    "Recusar também retira o acesso anterior deste aplicativo.",
+    isLocal
+      ? "Continue apenas se iniciou o teste neste dispositivo."
+      : "Recusar mantém suas conexões atuais.",
   );
   show(
     connection(client.kind),
@@ -182,9 +182,10 @@ export function consentView({ client, offline, redirect }, choose) {
       "span",
       null,
       client.kind === "local"
-        ? client.name + " solicita acesso à lista por "
-        : "O acesso à sua lista expira em ",
-      el("strong", null, "15 minutos"),
+        ? client.name + " solicita acesso de leitura. "
+        : "",
+      "Você pode retirar o acesso a qualquer momento em ",
+      el("strong", null, "Aplicativos conectados"),
       ".",
     ),
     permissions,
@@ -240,26 +241,18 @@ export function login(client, signIn, start) {
   if (start) main.firstChild.append(tests(start));
 }
 
-export function account(clients, revoke, signOut, start) {
-  const list = el("div", "clients");
-  for (const client of clients) {
-    const remove = button("Retirar acesso", () => revoke(client), "compact");
-    remove.setAttribute("aria-label", "Retirar acesso de " + client.name);
-    list.append(
-      el(
-        "div",
-        "client",
-        appIcon(client.kind),
-        el("strong", null, client.name),
-        remove,
-      ),
-    );
-  }
+export function account(manage, signOut, start) {
   show(
     symbol(ShieldCheck),
-    "Suas conexões",
-    "Retire a permissão de um aplicativo para bloquear novas consultas à sua lista.",
-    list,
+    "Minha conta",
+    "Consulte os aplicativos que podem ler sua lista de desejos e gerencie as permissões de cada um.",
+    button(
+      "Aplicativos conectados",
+      manage,
+      "item",
+      icon(Link2),
+      icon(ArrowRight, 18),
+    ),
   );
   if (start) main.firstChild.append(tests(start));
   main.firstChild.append(
@@ -267,19 +260,11 @@ export function account(clients, revoke, signOut, start) {
   );
 }
 
-export function revoked() {
-  show(
-    symbol(Unplug),
-    "Permissão retirada",
-    "O aplicativo perdeu o acesso à sua lista de desejos.",
-    home(),
-  );
-}
 export function denied() {
   show(
     symbol(CircleX),
     "Acesso recusado",
-    "O aplicativo não recebeu acesso à sua lista de desejos.",
+    "Nenhuma nova permissão foi concedida. Suas conexões atuais foram mantidas.",
     home(),
   );
 }
@@ -299,7 +284,7 @@ export function loading() {
   );
 }
 
-export function resultView(games, checks) {
+export function resultView(games, checks, readAgain) {
   const successful =
     Array.isArray(games) && !checks.some((check) => check.failed);
   const content = [];
@@ -332,6 +317,16 @@ export function resultView(games, checks) {
     }
     content.push(list);
   }
+  if (readAgain)
+    content.push(
+      button(
+        "Consultar novamente",
+        readAgain,
+        "item",
+        icon(RefreshCw),
+        icon(ArrowRight, 18),
+      ),
+    );
   show(
     symbol(
       successful ? CircleCheck : CircleAlert,

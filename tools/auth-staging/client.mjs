@@ -1,5 +1,5 @@
 export async function startRequest(
-  { issuer, origin, client, offline },
+  { issuer, origin, client, offline = true, diagnostic = false },
   storage,
 ) {
   const b64 = (bytes) =>
@@ -13,7 +13,10 @@ export async function startRequest(
   const code_challenge = b64(
     await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)),
   );
-  storage.setItem("pkce", JSON.stringify({ state, verifier, offline }));
+  storage.setItem(
+    "pkce",
+    JSON.stringify({ state, verifier, offline, diagnostic }),
+  );
   return (
     issuer +
     "/oauth2/authorize?" +
@@ -29,6 +32,57 @@ export async function startRequest(
       code_challenge_method: "S256",
     })
   );
+}
+
+// Local public client only. Resource servers never receive a refresh token.
+// Renew on demand and share one rotation when multiple reads race.
+export function rotatingClient(oauth, initial, clock = Date.now) {
+  let current,
+    expiresAt,
+    flight,
+    blocked = false;
+  function accept(tokens) {
+    if (!tokens?.access_token || !tokens.refresh_token)
+      throw new Error("Reconnect");
+    current = tokens;
+    expiresAt =
+      tokens.expires_in > 0 ? clock() + tokens.expires_in * 1000 : Infinity;
+  }
+  accept(initial);
+  async function renew(previous) {
+    if (previous !== current || blocked) return;
+    if (!flight)
+      flight = (async () => {
+        const response = await oauth.renew(previous.refresh_token);
+        if (!response.ok) {
+          if (
+            response.status === 400 &&
+            (await response.json()).error === "invalid_grant"
+          )
+            blocked = true;
+          throw new Error("Renewal failed");
+        }
+        accept(await response.json());
+      })().finally(() => {
+        flight = undefined;
+      });
+    return flight;
+  }
+  return async function read() {
+    if (blocked) return { status: 403 };
+    if (clock() >= expiresAt - 30000) await renew(current);
+    const used = current;
+    let result = await oauth.wishlist(used.access_token);
+    if (result.status === 401) {
+      await renew(used);
+      if (!blocked) result = await oauth.wishlist(current.access_token);
+    }
+    if (result.status === 403) {
+      blocked = true;
+      await oauth.revoke(current.refresh_token).catch(() => {});
+    }
+    return result;
+  };
 }
 
 export function oauthClient({ issuer, origin, client }, request = fetch) {

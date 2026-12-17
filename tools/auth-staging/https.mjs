@@ -6,7 +6,7 @@ import { once } from "node:events";
 import assert from "node:assert/strict";
 import { createApp } from "./app.mjs";
 import { browserAssets } from "./assets.mjs";
-import { testDatabase } from "./fixtures.mjs";
+import { stagingDatabase, testDatabase } from "./fixtures.mjs";
 import { readFileSync } from "node:fs";
 import { isolatedConfig } from "./isolated.mjs";
 import { allowedClients } from "./policy.mjs";
@@ -64,7 +64,9 @@ const tls = isolated
       minVersion: "TLSv1.2",
     }
   : ephemeralCertificate();
-const db = testDatabase(config);
+const db = process.argv.includes("--check")
+  ? testDatabase(config)
+  : stagingDatabase(config);
 const app = createApp(config, db, await browserAssets(config));
 const server = serve({
   createServer,

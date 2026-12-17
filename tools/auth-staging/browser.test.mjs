@@ -170,7 +170,8 @@ test("Chrome with simulated Neon • deny, allow, independent lists, refresh, re
               scope: q.get("scope"),
               client_id: client,
             }),
-            ...(offline ? { refresh_token: "test-" + exchanges } : {}),
+            refresh_token: "test-" + exchanges,
+            expires_in: offline ? 3600 : 1,
           });
         }
         case "/oauth2/revoke": {
@@ -196,6 +197,8 @@ test("Chrome with simulated Neon • deny, allow, independent lists, refresh, re
         await page.getByRole("button", { name: "Entrar com Google" }).click();
       }
       await page.getByRole("button", { name: "Autorizar leitura" }).waitFor();
+      assert.doesNotMatch(await page.locator("main").innerText(), /15 minutos/);
+      assert.match(await page.locator("main").innerText(), /automaticamente/);
       await page.locator("summary").click();
       assert.ok((await page.locator("dl").innerText()).includes(resource));
       await page.locator("summary").click();
@@ -227,7 +230,7 @@ test("Chrome with simulated Neon • deny, allow, independent lists, refresh, re
       await page.getByRole("link", { name: "Voltar ao início" }).waitFor();
       const result = await page.locator("main").innerText();
       assert.ok(consent);
-      assert.equal(exchanges, offline ? 3 : allow ? 1 : 0);
+      assert.equal(exchanges, offline ? 3 : allow ? 2 : 0);
       assert.deepEqual(
         statuses,
         offline ? [200, 200, 200, 403] : allow ? [200] : [],
@@ -238,6 +241,24 @@ test("Chrome with simulated Neon • deny, allow, independent lists, refresh, re
       );
       assert.equal(new URL(page.url()).search, "");
       if (offline) assert.match(result, /invalid_grant/);
+      if (allow && !offline) {
+        await page.getByRole("link", { name: "Voltar ao início" }).click();
+        await page
+          .getByRole("button", { name: "Aplicativos conectados" })
+          .click();
+        const remove = page.getByRole("button", {
+          name: "Desconectar Manifold staging PKCE",
+        });
+        await remove.click();
+        await page.getByRole("button", { name: "Cancelar" }).click();
+        await remove.click();
+        await page
+          .getByRole("button", { name: "Desconectar", exact: true })
+          .click();
+        await page.getByText("Nenhum aplicativo conectado").waitFor();
+        await page.reload();
+        await page.getByText("Nenhum aplicativo conectado").waitFor();
+      }
       if (offline && process.env.STAGING_EVIDENCE)
         await page.screenshot({
           animations: "disabled",

@@ -1,26 +1,35 @@
-import { DatabaseSync } from "node:sqlite";
 import { randomUUID } from "node:crypto";
+import { mkdirSync } from "node:fs";
+import { dirname, isAbsolute } from "node:path";
+import { fileURLToPath } from "node:url";
+import {
+  digest,
+  grantService,
+  openGrantDatabase,
+} from "../../models/mcp_connections.mjs";
 
-// Disposable test data only. No DATABASE_URL, Prisma migration or shared state.
-export function testDatabase(
-  { issuer, resource },
-  now = () => Math.floor(Date.now() / 1000),
-) {
-  const db = new DatabaseSync(":memory:");
+// The staging process and account API share one private file. Unit tests use memory.
+export function stagingDatabase(config) {
+  const path =
+    process.env.MCP_GRANTS_DB ||
+    fileURLToPath(new URL(".state/grants.sqlite", import.meta.url));
+  if (!isAbsolute(path))
+    throw new Error("MCP_GRANTS_DB must be an absolute path");
+  mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+  return testDatabase(config, undefined, path);
+}
+
+export function testDatabase(config, now, path = ":memory:") {
+  const db = openGrantDatabase(path);
+  const grants = grantService(db, config, now);
   db.exec(`
-    CREATE TABLE fixtures (web_issuer TEXT, subject TEXT, account TEXT UNIQUE,
-      PRIMARY KEY (web_issuer,subject));
-    CREATE TABLE games (account TEXT REFERENCES fixtures(account), game TEXT, added INTEGER);
-    CREATE TABLE grants (issuer TEXT, subject TEXT, client TEXT, resource TEXT,
-      permission TEXT, offline INTEGER, since INTEGER, until INTEGER,
-      PRIMARY KEY(issuer,subject,client,resource,permission));
-  `);
-  const lookup = ({ issuer, subject }) =>
+    CREATE TABLE IF NOT EXISTS fixtures (identity TEXT PRIMARY KEY, account TEXT UNIQUE);
+    CREATE TABLE IF NOT EXISTS games (account TEXT REFERENCES fixtures(account), game TEXT, added INTEGER);`);
+  const key = (web) => digest(JSON.stringify([web.issuer, web.subject]));
+  const lookup = (web) =>
     db
-      .prepare(
-        "SELECT account AS user_id FROM fixtures WHERE web_issuer=? AND subject=?",
-      )
-      .get(issuer, subject);
+      .prepare("SELECT account AS user_id FROM fixtures WHERE identity=?")
+      .get(key(web));
   const reader = {
     neonIdentity: { findUnique: ({ where }) => lookup(where.issuer_subject) },
     wishlistItem: {
@@ -32,17 +41,12 @@ export function testDatabase(
           .all(where.user_id, take),
     },
   };
-  const permission = "wishlist:read";
   function prepare(web) {
-    if (web.issuer !== new URL(issuer).origin) return false;
+    if (web.issuer !== new URL(config.issuer).origin) return false;
     if (!lookup(web)) {
       const account = randomUUID();
       const n = db.prepare("SELECT count(*) AS n FROM fixtures").get().n + 1;
-      db.prepare("INSERT INTO fixtures VALUES(?,?,?)").run(
-        web.issuer,
-        web.subject,
-        account,
-      );
+      db.prepare("INSERT INTO fixtures VALUES(?,?)").run(key(web), account);
       db.prepare("INSERT INTO games VALUES(?,?,1),(?,?,2)").run(
         account,
         "Farol " + n,
@@ -52,41 +56,18 @@ export function testDatabase(
     }
     return true;
   }
-  function decide(web, client, allow, offline) {
-    if (web.issuer !== new URL(issuer).origin || (allow && !lookup(web)))
-      return false;
-    const params = [issuer, web.subject, client, resource, permission];
-    if (allow) {
-      const since = now();
-      db.prepare("INSERT OR REPLACE INTO grants VALUES(?,?,?,?,?,?,?,?)").run(
-        ...params,
-        Number(offline),
-        since,
-        since + 900,
-      );
-    } else {
-      db.prepare(
-        "DELETE FROM grants WHERE issuer=? AND subject=? AND client=? AND resource=? AND permission=?",
-      ).run(...params);
-    }
-    return true;
-  }
-  function permitted(token) {
-    return !!db
-      .prepare(
-        `SELECT 1 FROM grants WHERE issuer=? AND subject=? AND client=?
-      AND resource=? AND permission=? AND offline=? AND since<=? AND until>?`,
+  return {
+    ...grants,
+    reader,
+    prepare,
+    decide(web, client, allow, offline) {
+      if (
+        web.issuer !== new URL(config.issuer).origin ||
+        (allow && !lookup(web))
       )
-      .get(
-        token.issuer,
-        token.subject,
-        token.client,
-        token.resource,
-        permission,
-        Number(token.offline),
-        token.issuedAt,
-        now(),
-      );
-  }
-  return { reader, prepare, decide, permitted, close: () => db.close() };
+        return false;
+      return grants.decide(web, client, allow, offline);
+    },
+    close: () => db.close(),
+  };
 }

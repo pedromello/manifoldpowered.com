@@ -43,6 +43,7 @@ export function createApp(config, store, assets, keys) {
     "/",
     "/login",
     "/consent",
+    "/account/connections",
     ...(clients.some((c) => c.kind === "local") ? ["/callback"] : []),
   ])
     app.get(path, (c) => c.html(assets.html));
@@ -58,6 +59,11 @@ export function createApp(config, store, assets, keys) {
     const web = await auth.web(c.req.header("authorization"));
     if (!web) return c.body(null, 401);
     const body = await c.req.json().catch(() => null);
+    if (z.strictObject({ list: z.literal(true) }).safeParse(body).success)
+      return c.json({ connections: store.list(web) });
+    const revoke = z.strictObject({ revoke: z.uuid() }).safeParse(body);
+    if (revoke.success)
+      return c.body(null, store.revoke(web, revoke.data.revoke) ? 204 : 404);
     if (z.strictObject({ prepare: z.literal(true) }).safeParse(body).success)
       return c.body(null, store.prepare(web) ? 204 : 403);
     const result = decision.safeParse(body);
@@ -74,7 +80,7 @@ export function createApp(config, store, assets, keys) {
       c.json({
         resource,
         authorization_servers: [issuer],
-        scopes_supported: ["openid"],
+        scopes_supported: ["openid", "offline_access"],
       }),
     );
 
@@ -86,12 +92,13 @@ export function createApp(config, store, assets, keys) {
         'Bearer resource_metadata="' +
         origin +
         metadataPath +
-        '/mcp", scope="openid"';
+        '/mcp", scope="openid offline_access"';
       if (header) challenge += ', error="invalid_token"';
       return c.body(null, 401, { "WWW-Authenticate": challenge });
     }
     if (c.req.method !== "POST") return c.body(null, 405, { Allow: "POST" });
-    if (!store.permitted(token)) return c.body(null, 403);
+    const grant = store.permitted(token);
+    if (!grant) return c.body(null, 403);
     const server = new McpServer({
       name: "manifold-staging",
       version: "0.2.0",
@@ -110,9 +117,10 @@ export function createApp(config, store, assets, keys) {
         _meta: { securitySchemes: [{ type: "oauth2", scopes: ["openid"] }] },
       },
       async () => {
-        if (!store.permitted(token)) throw new Error("Permissão indisponível.");
+        if (store.permitted(token) !== grant)
+          throw new Error("Permissão indisponível.");
         const games = await ownWishlist(store.reader, token);
-        if (!games || !store.permitted(token))
+        if (!games || !store.recordRead(grant))
           throw new Error("Permissão indisponível.");
         return {
           content: [

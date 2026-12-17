@@ -24,6 +24,15 @@ async function bundle(entry, define) {
       build({
         entryPoints: [fileURLToPath(new URL(entry, import.meta.url))],
         bundle: true,
+        outdir: "bundle",
+        jsx: "automatic",
+        alias: Object.fromEntries(
+          ["react", "react-dom", "lucide-react"].map((pkg) => [
+            pkg,
+            fileURLToPath(new URL("node_modules/" + pkg, import.meta.url)),
+          ]),
+        ),
+        external: ["/images/connections/*"],
         write: false,
         platform: "browser",
         minify: true,
@@ -38,17 +47,22 @@ async function bundle(entry, define) {
       read("art/orbita.webp"),
       read("art/farol.webp"),
       read(logos + "google-color.svg"),
-      read(logos + "openai.svg"),
-      read(logos + "codex-color.svg"),
+      read("../../public/images/connections/chatgpt.svg"),
+      read("../../public/images/connections/codex.svg"),
     ]);
   return {
     html,
     files: {
       "/browser.js": [
         "text/javascript; charset=utf-8",
-        script.outputFiles[0].text,
+        script.outputFiles.find((file) => file.path.endsWith(".js")).text,
       ],
-      "/style.css": ["text/css; charset=utf-8", css],
+      "/style.css": [
+        "text/css; charset=utf-8",
+        css +
+          "\n" +
+          script.outputFiles.find((file) => file.path.endsWith(".css")).text,
+      ],
       "/brand.png": ["image/png", brand],
       "/manrope.woff2": ["font/woff2", font],
       "/orbita.webp": ["image/webp", orbita],
@@ -56,6 +70,8 @@ async function bundle(entry, define) {
       "/google.svg": ["image/svg+xml", google],
       "/openai.svg": ["image/svg+xml", openai],
       "/codex.svg": ["image/svg+xml", codex],
+      "/images/connections/chatgpt.svg": ["image/svg+xml", openai],
+      "/images/connections/codex.svg": ["image/svg+xml", codex],
     },
   };
 }

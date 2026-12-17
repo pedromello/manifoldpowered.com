@@ -1,6 +1,6 @@
 # MAN-29 · OAuth do MCP da Manifold em staging
 
-Prova de conceito isolada com Google no Neon Auth, OAuth 2.1 com PKCE e uma única ferramenta, `read_wishlist`. Os jogos e os IDs internos são fictícios. Não há conexão com a loja, com o banco da Manifold ou com o MCP público.
+Prova de conceito isolada com Google no Neon Auth, OAuth 2.1 com PKCE e uma única ferramenta, `read_wishlist`. Os jogos e os IDs internos são fictícios. A área de conta da loja pode listar e remover permissões em um ambiente de teste explícito. O MCP público e o banco de produção ficam fora desse fluxo.
 
 ## Reprodução local
 
@@ -14,7 +14,7 @@ npm run test:browser
 
 ### Prévia interativa sem credenciais
 
-Rode `npm run preview` e abra [a simulação no seu computador](http://127.0.0.1:47829/). O seletor no topo mostra 11 telas, incluindo [login](http://127.0.0.1:47829/#login), [consentimento do Codex](http://127.0.0.1:47829/#codex) e [resultado da renovação](http://127.0.0.1:47829/#resultado). As ações são fictícias, inclusive o botão do Google. Esse servidor não carrega o ambiente de autenticação, bloqueia conexões externas na página e não atende rotas da API. Use Ctrl+C para encerrar.
+Rode `npm run preview` e abra [a simulação no seu computador](http://127.0.0.1:47829/). O seletor no topo mostra 12 telas, incluindo [login](http://127.0.0.1:47829/#login), [consentimento do Codex](http://127.0.0.1:47829/#codex), [aplicativos conectados](http://127.0.0.1:47829/#aplicativos) e [conta sem conexões](http://127.0.0.1:47829/#vazio). Abra os detalhes, cancele a desconexão e depois confirme. Recarregar a página restaura as conexões fictícias. Esse servidor não carrega o ambiente de autenticação, bloqueia conexões externas na página e não atende rotas da API. Use Ctrl+C para encerrar.
 
 O mesmo código de apresentação atende a simulação e o OAuth de staging. A galeria permite trocar a arte com as setas, o teclado ou um gesto horizontal. O botão de pausa interrompe o movimento ambiente. A preferência de movimento reduzido do sistema desativa as animações. Fontes, ícones e ilustrações são servidos localmente.
 
@@ -33,18 +33,40 @@ Os smoke tests consultam o Neon e os dois documentos CIMD públicos, param antes
 Se a porta 47827 estiver livre, rode `npm start`. Se outro processo a estiver usando, preserve-o. Não redirecione o servidor de desenvolvimento para a internet. A origem do cliente local é `http://localhost:47827`, com retorno exato em `/callback`. A configuração compartilhada do Neon aponta para `/login`, `/consent` e `/mcp` nessa origem. O cliente público exige consentimento, CIMD está ligado e DCR desligado.
 
 1. Na página inicial, inicie **Testar OAuth do MCP**. Escolha uma conta Google exclusiva de teste. Recuse primeiro. A página exige `iss`, `state` e `access_denied` sem código.
-2. Reinicie na página inicial e autorize. Confira os jogos, retire a permissão e saia do Neon. A retirada vale para o cliente selecionado.
+2. Reinicie na página inicial e autorize. Confira os jogos e clique em **Consultar novamente**. Em outra aba do mesmo perfil, abra [Aplicativos conectados](http://localhost:47827/account/connections), desconecte o cliente e consulte novamente na primeira aba. Espere HTTP 403 com um token ainda válido. A retirada vale para o cliente selecionado. Sair do Neon é uma ação separada.
 3. Use a segunda conta em um perfil separado e mantenha o mesmo processo. A segunda lista deve ser diferente. Não registre nomes, identificadores nem URLs de retorno.
 4. Em **Testar renovação e revogação**, confira a lista antes e depois da renovação e o erro `invalid_grant` ao reutilizar o refresh token revogado. A tela mede duas coisas distintas, o HTTP com o último access token após revogar a renovação e o HTTP após retirar a permissão da aplicação. Apenas uma leitura inicial bem-sucedida permite interpretar essas medições.
 
 ## Autorização e integração com a MAN-28
 
-- A beta do [Neon OAuth Provider](https://neon.com/docs/auth/guides/plugins/oauth-provider) oferece escopos fixos. A tentativa com `openid wishlist:read` recebeu `invalid_scope`. A aplicação pede `openid` para identificação e aceita `offline_access` somente no fluxo de renovação. O servidor exige também uma autorização própria de leitura.
-- `/permissions` exige a origem exata e um JWT web do Neon verificado. A tela usa o SDK para submeter a consulta assinada. No aceite, verifica o retorno de consentimento antes de registrar `wishlist:read`. Na recusa, retira uma eventual permissão anterior. O MCP nunca aceita o JWT web, um token Google ou o cookie `session_id` como credencial.
-- A permissão associa emissor, sujeito, cliente, recurso e modalidade de renovação por 15 minutos. É verificada a cada leitura. Tokens anteriores à concessão são rejeitados pela comparação de `iat` em segundos. A permissão vale para o cliente nessa janela, não para um único código OAuth. Revogar o acesso na aplicação remove a permissão sem depender da expiração do JWT. Renovar o token não prorroga o prazo. Reiniciar o processo apaga todas as contas fictícias e permissões.
+- A beta do [Neon OAuth Provider](https://neon.com/docs/auth/guides/plugins/oauth-provider) oferece escopos fixos. A tentativa com `openid wishlist:read` recebeu `invalid_scope`. O cliente local pede `openid offline_access`. Para clientes que só pedem `openid`, a tela omite a renovação. O servidor exige sempre uma autorização própria de leitura.
+- `/permissions` exige a origem exata e um JWT web do Neon verificado. A tela usa o SDK para submeter a consulta assinada. No aceite, verifica o retorno de consentimento antes de registrar `wishlist:read`. A recusa mantém as conexões anteriores. O MCP nunca aceita o JWT web, um token Google ou o cookie `session_id` como credencial.
+- A permissão fica ativa até a desconexão e é verificada a cada leitura por emissor, sujeito, cliente, recurso e modalidade de renovação. A revogação invalida imediatamente o acesso do aplicativo ao recurso, inclusive com tokens ainda válidos ou renovados. Cada reautorização substitui o identificador da conexão. A comparação de `iat` tem resolução de segundos. Uma nova emissão no mesmo segundo da revogação pode exigir nova tentativa. A autorização cobre o cliente inteiro. Não individualiza dispositivos ou famílias de refresh tokens.
+- O cliente local guarda os tokens apenas na memória da aba. Ao consultar perto da expiração, ou após um 401, usa o refresh token atual e guarda o novo par. Um 403 interrompe o uso e o cliente tenta revogar a renovação no Neon. Fechar a aba descarta o par. A permissão continua visível até ser retirada. Cada cliente externo gerencia a própria renovação. A Manifold não possui o refresh token de clientes terceiros e não promete invalidar seus tokens no Neon. Expiração ou revogação pelo provedor pode exigir outra autorização.
+- A instância de staging grava apenas dados sintéticos, chaves derivadas por SHA-256 e metadados das conexões em `.state/grants.sqlite` ou no caminho absoluto de `MCP_GRANTS_DB`. Mantenha o arquivo privado, persistente e acessível apenas aos processos do teste. Nunca o publique. Testes unitários usam bancos isolados.
 - `identity.mjs` exige EdDSA, assinatura pela JWKS configurada, `iat`, `exp`, `sub`, emissor e audiência exatos. Para web, `iss` e `aud` são a origem do Auth, com e-mail verificado e sem bloqueio. Para OAuth, `iss` é a URL completa da branch e a única audiência deve ser o recurso canônico terminado em `/mcp`. Uma segunda audiência, inclusive `userinfo`, bloqueia a leitura. Confirmar o formato efetivo do JWT da beta antes de concluir a compatibilidade.
-- Somente após encontrar a permissão do mesmo `sub` verificado, `ownWishlist` consulta a chave `NeonIdentity.issuer_subject` no formato da MAN-28 e usa o ID interno para filtrar `WishlistItem`. O modelo é uma interface de leitura. A implementação neste pacote usa SQLite em memória e não cria a migration da MAN-28. A preparação gera exclusivamente dados sintéticos. Não há vínculo por e-mail, seleção de usuário nos argumentos, checkout, administração ou ferramenta de escrita.
+- Somente após encontrar a permissão do mesmo `sub` verificado, `ownWishlist` consulta a chave `NeonIdentity.issuer_subject` no formato da MAN-28 e usa o ID interno para filtrar `WishlistItem`. O adaptador sintético SQLite não cria a migration da MAN-28. Não há vínculo por e-mail, seleção de usuário nos argumentos, checkout, administração ou ferramenta de escrita.
 - Consulte o [contrato da OpenAI](https://developers.openai.com/plugins/build/auth) e a [especificação de autorização MCP](https://modelcontextprotocol.io/specification/latest/basic/authorization). O código admite apenas os documentos CIMD estáveis de ChatGPT e Codex com identificação do emissor conforme RFC 9207. As URIs de retorno são conferidas separadamente. O cliente local é o único habilitado no servidor HTTP por padrão.
+
+## Área logada da Manifold
+
+O menu de perfil na loja e na biblioteca abre **Aplicativos conectados** em `/account/connections`. A página e a API ficam desativadas por padrão e bloqueadas em produção na Vercel. A API `/api/v1/user/connections` exige a sessão web da loja. GET lista conexões pelo vínculo de `neon_identities` da MAN-28. DELETE exige a origem da loja, JSON e apenas o UUID da conexão. O aplicativo não cria permissões por essa API.
+
+Para testar o app principal use um PostgreSQL 16 descartável e exclusivo em `127.0.0.1:47832`, banco `man29_test`, usuário `postgres` e senha aleatória local. Use duas sessões de terminal com o mesmo ambiente privado. Na raiz, instale as dependências com `npm ci --ignore-scripts`, rode `npm run prisma:generate` e configure o ambiente abaixo antes de migrar.
+
+| Variável                                                                                                         | Valor de teste                                                                                           |
+| ---------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `POSTGRES_HOST`, `POSTGRES_MIGRATION_HOST`, `POSTGRES_PORT`, `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | Apenas o PostgreSQL descartável descrito acima. Use a mesma porta para as migrations.                    |
+| `NEXT_PUBLIC_MCP_STAGING`                                                                                        | `1`                                                                                                      |
+| `MCP_ACCOUNT_ORIGIN`                                                                                             | `http://127.0.0.1:47831`                                                                                 |
+| `STAGING_ISSUER`                                                                                                 | `https://ep-example.neonauth.us-east-1.aws.neon.tech/db/auth` (fictício, definido em `account.test.mjs`) |
+| `MCP_GRANTS_DB`                                                                                                  | Caminho absoluto de `tools/auth-staging/.state/integration.sqlite`. Crie o diretório antes.              |
+
+1. Confira o destino local. Aplique `npx --no-install prisma migrate deploy` e depois o SQL de `20261217140000_add_neon_identities` da MAN-28 no banco descartável se ainda não estiver aplicado. Leia o SQL na origem sem copiá-lo para esta branch.
+2. Inicie `node node_modules/next/dist/bin/next dev --webpack --hostname 127.0.0.1 --port 47831` na raiz.
+3. No segundo terminal, em `tools/auth-staging`, defina `$env:RUN_MAN29_ACCOUNT_TEST="1"` e execute `npm run test:account`. Sem essa opção o teste fica desativado. Ele cria e remove duas sessões e contas fictícias, usa chaves efêmeras, bloqueia tráfego externo do Chrome e compartilha o arquivo de teste entre Next e o MCP em memória. Encerre o Next e descarte o banco ao terminar.
+
+Para integrar a área logada ao MCP de staging no mesmo host, use em ambos o mesmo arquivo privado de concessões, a mesma URL completa do emissor e o mesmo recurso. O banco de teste da loja precisa dos vínculos da MAN-28. Não reutilize a configuração fictícia acima com contas reais.
 
 ## Codex
 

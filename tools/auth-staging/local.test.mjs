@@ -9,7 +9,10 @@ import {
   chatGPT,
   codex,
 } from "./policy.mjs";
-import { startRequest, oauthClient } from "./client.mjs";
+import { startRequest, oauthClient, rotatingClient } from "./client.mjs";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { testDatabase } from "./fixtures.mjs";
 import { createApp } from "./app.mjs";
 import { ownWishlist, verifier } from "./identity.mjs";
@@ -123,7 +126,7 @@ test("401 and RFC 9728 discovery on both paths, no cookie login", async (t) => {
     assert.deepEqual(await meta.json(), {
       resource,
       authorization_servers: [issuer],
-      scopes_supported: ["openid"],
+      scopes_supported: ["openid", "offline_access"],
     });
   }
   assert.equal((await rpc(null, call(), { origin: web })).status, 403);
@@ -262,8 +265,115 @@ test("default deny, separate client, resource, time and offline permission, imme
     scope: "offline_access openid",
   });
   assert.equal((await rpc(refreshed)).status, 200);
-  advance(900);
+  advance(901);
+  assert.equal((await rpc(refreshed)).status, 200);
+  const list = await (await permission(jwt, { list: true })).json();
+  assert.equal(list.connections.length, 1);
+  const [entry] = list.connections;
+  assert.equal(entry.kind, "codex");
+  assert.equal(entry.automatic, true);
+  assert.equal(entry.lastUsedAt, (now + 901) * 1000);
+  assert.equal(
+    (await permission(await browser("b"), { revoke: entry.id })).status,
+    404,
+  );
+  assert.equal((await permission(refreshed, { revoke: entry.id })).status, 401);
+  assert.equal(
+    (await permission(jwt, { revoke: entry.id, user_id: "a" })).status,
+    400,
+  );
+  assert.equal((await rpc(refreshed)).status, 200);
+  assert.equal((await permission(jwt, { revoke: entry.id })).status, 204);
   assert.equal((await rpc(refreshed)).status, 403);
+  assert.equal(
+    (
+      await rpc(
+        await sign({
+          client_id: codex,
+          scope: "openid offline_access",
+          jti: "new",
+        }),
+      )
+    ).status,
+    403,
+  );
+});
+
+test("grants survive a restart, stale revocations cannot remove a new connection", async (t) => {
+  const folder = await mkdtemp(join(tmpdir(), "man29-grants-"));
+  const file = join(folder, "connections.sqlite");
+  const account = { issuer: web, subject: "a" };
+  const token = {
+    issuer,
+    subject: "a",
+    resource,
+    client,
+    offline: true,
+    issuedAt: now,
+  };
+  const first = testDatabase(config, () => now, file);
+  first.prepare(account);
+  first.decide(account, client, true, true);
+  const id = first.permitted(token);
+  first.close();
+  const second = testDatabase(config, () => now + 86400, file);
+  t.after(() => second.close());
+  t.after(() => rm(folder, { force: true, recursive: true }));
+  assert.ok(id);
+  assert.equal(second.permitted(token), id);
+  assert.equal(second.revoke(account, id), true);
+  second.decide(account, client, true, true);
+  assert.equal(second.revoke(account, id), false);
+  assert.equal(second.permitted(token), null);
+  assert.equal(second.permitted({ ...token, issuedAt: now + 86400 }), null);
+  assert.ok(second.permitted({ ...token, issuedAt: now + 86401 }));
+});
+
+test("on-demand rotation is single-flight, uses the latest refresh and stops on 403", async () => {
+  let n = 0,
+    ms = 0,
+    deny = false,
+    revoked;
+  const pair = () => ({
+    expires_in: 3600,
+    access_token: "test-access-" + n,
+    refresh_token: "test-refresh-" + n,
+  });
+  const read = rotatingClient(
+    {
+      renew: async (refresh) => {
+        assert.equal(refresh, pair().refresh_token);
+        n++;
+        return Response.json(pair());
+      },
+      wishlist: async (access) => ({
+        status: deny ? 403 : access === pair().access_token ? 200 : 401,
+      }),
+      revoke: async (refresh) => {
+        revoked = refresh;
+      },
+    },
+    pair(),
+    () => ms,
+  );
+  ms = 901000;
+  assert.equal((await read()).status, 200);
+  assert.equal(n, 0);
+  ms = 3600000;
+  assert.deepEqual(await Promise.all([read(), read()]), [
+    { status: 200 },
+    { status: 200 },
+  ]);
+  assert.equal(n, 1);
+  ms += 3600000;
+  assert.equal((await read()).status, 200);
+  assert.equal(n, 2);
+  deny = true;
+  assert.equal((await read()).status, 403);
+  assert.equal(revoked, pair().refresh_token);
+  ms += 3600000;
+  assert.equal((await read()).status, 403);
+  assert.equal(n, 2);
 });
 
 test("two synthetic accounts, reauthorization and no account selector", async (t) => {
@@ -417,6 +527,38 @@ test("exact CIMD client, callback, state and signed parameters, no resource omis
     q.append("resource", resource);
     assert.throws(() => authorization(q, origin, config.clients));
   }
+});
+
+test("a 401 allows only one retry and invalid_grant ends automatic renewal", async () => {
+  const initial = { access_token: "initial", refresh_token: "first" };
+  let calls = 0;
+  let renewals = 0;
+  const read = rotatingClient(
+    {
+      async wishlist() {
+        calls++;
+        return { status: 401 };
+      },
+      async renew(refresh) {
+        renewals++;
+        if (refresh === "first")
+          return Response.json({
+            access_token: "new",
+            refresh_token: "second",
+          });
+        assert.equal(refresh, "second");
+        return Response.json({ error: "invalid_grant" }, { status: 400 });
+      },
+    },
+    initial,
+  );
+  assert.equal((await read()).status, 401);
+  assert.equal(calls, 2);
+  assert.equal(renewals, 1);
+  await assert.rejects(read(), /Renewal failed/);
+  assert.equal((await read()).status, 403);
+  assert.equal(calls, 3);
+  assert.equal(renewals, 2);
 });
 
 test("RFC 9207 success, denial, wrong issuer, state and ambiguous callback", () => {

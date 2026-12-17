@@ -64,6 +64,8 @@ test("Responsive review, keyboard navigation, gallery motion and reduced motion"
   async function scene(value) {
     await picker.selectOption(value);
     await page.waitForURL(origin + "/#" + value);
+    await heading.waitFor();
+    if (value === "aplicativos") await btn("Desconectar ChatGPT").waitFor();
     await page.waitForFunction(() =>
       document.title.startsWith(document.querySelector("h1").textContent),
     );
@@ -124,12 +126,13 @@ test("Responsive review, keyboard navigation, gallery motion and reduced motion"
       "codex",
       "login",
       "conta",
+      "aplicativos",
       "leitura",
       "renovacao",
       "lista",
       "resultado",
       "recusa",
-      "retirada",
+      "vazio",
       "erro",
     ]) {
       await scene(name);
@@ -137,7 +140,7 @@ test("Responsive review, keyboard navigation, gallery motion and reduced motion"
         const header = document.querySelector("header").getBoundingClientRect();
         const main = document.querySelector("main").getBoundingClientRect();
         const emblem = document
-          .querySelector(".screen>:first-child")
+          .querySelector(".screen>:first-child,main section>:first-child")
           .getBoundingClientRect();
         const control = document
           .querySelector(".environment")
@@ -169,9 +172,23 @@ test("Responsive review, keyboard navigation, gallery motion and reduced motion"
       );
       if (
         [390, 1440].includes(width) &&
-        ["consentimento", "resultado", "login", "codex"].includes(name)
+        [
+          "consentimento",
+          "resultado",
+          "login",
+          "codex",
+          "aplicativos",
+          "vazio",
+        ].includes(name)
       )
         await shot(name + "-" + width);
+      if (name === "aplicativos") {
+        await btn("Desconectar ChatGPT").click();
+        await page.getByRole("dialog").waitFor();
+        if ([390, 1440].includes(width)) await shot("desconectar-" + width);
+        await btn("Cancelar").click();
+        await page.getByRole("dialog").waitFor({ state: "hidden" });
+      }
       if (name === "consentimento") {
         await page.locator("summary").press("Enter");
         assert.ok(await page.locator("dl").isVisible());
@@ -189,5 +206,13 @@ test("Responsive review, keyboard navigation, gallery motion and reduced motion"
       await btn("Ilustração anterior").click();
     }
   }
+  await scene("aplicativos");
+  await btn("Desconectar ChatGPT").click();
+  await btn("Desconectar").click();
+  await page.getByText("Acesso removido de ChatGPT.").waitFor();
+  assert.equal(await btn("Desconectar ChatGPT").count(), 0);
+  await btn("Desconectar Codex").click();
+  await btn("Desconectar").click();
+  await page.getByText("Nenhum aplicativo conectado").waitFor();
   assert.deepEqual(errors, []);
 });

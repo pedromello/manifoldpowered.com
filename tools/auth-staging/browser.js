@@ -1,6 +1,6 @@
 import { createAuthClient } from "@neon/auth";
 import { authorization, callbackResult } from "./policy.mjs";
-import { startRequest, oauthClient } from "./client.mjs";
+import { startRequest, oauthClient, rotatingClient } from "./client.mjs";
 import {
   account,
   consentView,
@@ -9,8 +9,8 @@ import {
   loading,
   login,
   resultView,
-  revoked,
 } from "./views.js";
+import { openConnections } from "./connections.jsx";
 
 const auth = createAuthClient(ISSUER);
 const origin = location.origin;
@@ -32,6 +32,7 @@ async function permission(body, token) {
     body: JSON.stringify(body),
   });
   if (!r.ok) throw new Error();
+  if (r.status === 200) return r.json();
 }
 
 async function finish() {
@@ -46,6 +47,26 @@ async function finish() {
   const response = await oauth.code(code, saved.verifier);
   if (!response.ok) return fail();
   const tokens = await response.json();
+  if (!saved.diagnostic) {
+    const read = rotatingClient(oauth, tokens);
+    const consult = async () => {
+      const { games, status } = await read();
+      resultView(
+        games,
+        games
+          ? []
+          : [
+              {
+                label: "Leitura bloqueada",
+                detail: "HTTP " + status,
+                failed: true,
+              },
+            ],
+        games ? consult : null,
+      );
+    };
+    return consult();
+  }
   let access = tokens.access_token;
   let refresh = tokens.refresh_token;
   let games;
@@ -128,9 +149,11 @@ async function consent(request) {
   if (!meta.data || (meta.data.client_id && meta.data.client_id !== client.id))
     return fail();
   consentView(request, async (accept) => {
-    const web = (await auth.token({ query: {} })).data?.token;
-    if (!web) return fail();
-    if (accept) await permission({ prepare: true }, web);
+    const web = accept ? (await auth.token({ query: {} })).data?.token : null;
+    if (accept) {
+      if (!web) return fail();
+      await permission({ prepare: true }, web);
+    }
     // Better Fetch awaits this callback before the SDK's automatic redirect.
     return auth.oauth2.consent({
       accept,
@@ -143,7 +166,8 @@ async function consent(request) {
             !!callbackResult(target.searchParams, ISSUER, state) !== accept
           )
             throw new Error();
-          await permission({ client: client.id, offline, allow: accept }, web);
+          if (accept)
+            await permission({ client: client.id, offline, allow: true }, web);
         },
       },
     });
@@ -153,14 +177,18 @@ async function consent(request) {
 async function run() {
   if (location.pathname === "/callback") return finish();
   const flow =
-    location.pathname !== "/" && authorization(params, origin, CLIENTS);
+    ["/login", "/consent"].includes(location.pathname) &&
+    authorization(params, origin, CLIENTS);
   const { data, error } = await auth.getSession({ query: {} });
   if (error) return fail();
   const start =
     local && !flow
-      ? async (offline) => {
+      ? async (diagnostic) => {
           location.assign(
-            await startRequest({ ...config, offline }, sessionStorage),
+            await startRequest(
+              { ...config, offline: true, diagnostic },
+              sessionStorage,
+            ),
           );
         }
       : null;
@@ -175,13 +203,16 @@ async function run() {
     if ((await auth.oauth2.continue({ selected: true })).error) fail();
   } else if (location.pathname === "/consent") {
     return consent(flow);
+  } else if (location.pathname === "/account/connections") {
+    openConnections(
+      async () => (await permission({ list: true })).connections,
+      async (id) => {
+        await permission({ revoke: id });
+      },
+    );
   } else {
     account(
-      CLIENTS,
-      async (client) => {
-        await permission({ client: client.id, offline: false, allow: false });
-        revoked();
-      },
+      () => location.assign("/account/connections"),
       async () => {
         const result = await auth.signOut({});
         if (result.error) return fail();
