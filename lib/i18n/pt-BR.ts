@@ -877,6 +877,10 @@ export const ptBR: Record<string, string> = {
 
   // Categories (display labels only; API values stay in English)
   "For You": "Para você",
+  "you@example.com": "voce@exemplo.com",
+  yourname: "seunome",
+  "Paste the product link": "Cole o link do produto",
+  "Single-player": "Um jogador",
   Action: "Ação",
   Adventure: "Aventura",
   Casual: "Casual",

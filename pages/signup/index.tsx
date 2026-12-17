@@ -189,7 +189,7 @@ export default function SignupPage() {
                 value={username}
                 onChange={(event) => setUsername(event.target.value)}
                 className="h-11 w-full rounded-lg border border-white/35 bg-white/[0.035] pl-10 pr-4 text-base text-white outline-none placeholder:text-white/55 sm:text-sm focus:border-violet-400/60 focus:ring-2 focus:ring-violet-500/20"
-                placeholder="yourname"
+                placeholder={t("yourname")}
               />
             </div>
             <span className="text-xs font-normal text-white/65">
@@ -211,7 +211,7 @@ export default function SignupPage() {
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
                 className="h-11 w-full rounded-lg border border-white/35 bg-white/[0.035] pl-10 pr-4 text-base text-white outline-none placeholder:text-white/55 sm:text-sm focus:border-violet-400/60 focus:ring-2 focus:ring-violet-500/20"
-                placeholder="you@example.com"
+                placeholder={t("you@example.com")}
               />
             </div>
           </label>

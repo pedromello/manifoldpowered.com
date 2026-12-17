@@ -48,14 +48,16 @@ export function ReviewSummary({
         <span className={`text-sm font-black uppercase tracking-wide ${color}`}>
           {t(label)}
         </span>
-        <span className="text-[10px] font-bold text-white/30 truncate">
-          {t(
-            total === 1
-              ? "Based on {total} community review"
-              : "Based on {total} community reviews",
-            { total: total.toLocaleString(locale) },
-          )}
-        </span>
+        {total > 0 && (
+          <span className="text-xs font-bold text-white/70">
+            {t(
+              total === 1
+                ? "Based on {total} community review"
+                : "Based on {total} community reviews",
+              { total: total.toLocaleString(locale) },
+            )}
+          </span>
+        )}
       </div>
       {total > 0 && (
         <>

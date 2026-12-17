@@ -112,7 +112,7 @@ export function GameAutocomplete({
 
   return (
     <div className="relative flex-1 min-w-[200px]">
-      <div className="absolute inset-y-0 left-4 flex items-center pointer-events-none text-white/30">
+      <div className="absolute inset-y-0 left-4 flex items-center pointer-events-none text-white/70">
         <Search aria-hidden="true" size={16} />
       </div>
       <input
@@ -141,7 +141,7 @@ export function GameAutocomplete({
           }, 200)
         }
         placeholder={t(placeholder)}
-        className="w-full rounded-xl border border-white/10 bg-white/5 pl-11 pr-4 py-2.5 text-base md:text-sm font-bold text-white placeholder:text-white/30 outline-none focus:bg-white/10 focus:border-white/20 focus-visible:ring-2 focus-visible:ring-white/60 focus-visible:ring-offset-2 focus-visible:ring-offset-[#130b25]"
+        className="w-full rounded-xl border border-white/10 bg-white/5 pl-11 pr-4 py-2.5 text-base md:text-sm font-bold text-white placeholder:text-white/70 outline-none focus:bg-white/10 focus:border-white/20 focus-visible:ring-2 focus-visible:ring-white/60 focus-visible:ring-offset-2 focus-visible:ring-offset-[#130b25]"
       />
 
       {isOpen && (
@@ -159,7 +159,7 @@ export function GameAutocomplete({
             >
               <Loader2
                 aria-hidden="true"
-                className="animate-spin text-white/30"
+                className="animate-spin text-white/70"
                 size={20}
               />
               <span>{t("Loading...")}</span>

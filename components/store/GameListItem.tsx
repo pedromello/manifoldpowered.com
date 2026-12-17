@@ -49,7 +49,7 @@ export function GameListItem({
         />
 
         <div className="flex-1 flex md:flex-row md:items-center justify-between md:gap-4 py-2 md:py-4 px-2 md:px-6 min-w-0">
-          <div className="md:h-[70%] flex flex-col justify-between min-w-0">
+          <div className="gap-1 flex flex-col justify-between min-w-0">
             <div className="min-w-0">
               <h3 className="text-sm md:text-3xl font-black mb-1 text-white group-hover:text-indigo-200 transition-colors truncate">
                 {game.title}
@@ -58,8 +58,11 @@ export function GameListItem({
                 <OutletRatingBadge rating={game.outlet_review?.rating} />
               )}
             </div>
-            <div className="truncate text-xs md:text-base text-white/50">
-              {(game.tags || []).join(", ")}
+            <div className="[overflow-wrap:anywhere] text-xs md:text-base text-white/70">
+              {(game.tags || [])
+                .slice(0, 3)
+                .map((tag) => t(tag))
+                .join(" \u00b7 ")}
             </div>
           </div>
 
