@@ -1022,6 +1022,25 @@ export const ptBR: Record<string, string> = {
   "I want to play": "Quero jogar",
   "I want to publish games": "Quero publicar jogos",
   "Log in to Manifold": "Entre no Manifold",
+  "Continue with Google": "Continuar com Google",
+  "Connecting to Google…": "Conectando ao Google…",
+  "or use your email": "ou use seu e-mail",
+  "Sign in to access your games and library.":
+    "Acesse seus jogos e sua biblioteca.",
+  "Many worlds. One library.": "Muitos mundos. Uma biblioteca.",
+  "Keep your games together, wherever you find them on Manifold.":
+    "Reúna em um só lugar os jogos que você descobrir nas Outlets do Manifold.",
+  "Could not sign in with Google. Try again or use your email.":
+    "Não foi possível entrar com Google. Tente de novo ou use seu e-mail.",
+  "Choose your username": "Escolha seu nome de usuário",
+  "Choose a name for your new Manifold account.":
+    "Escolha um nome para sua nova conta Manifold.",
+  "This username is taken. Choose another one.":
+    "Esse nome já está em uso. Escolha outro.",
+  "Link your Google account": "Vincule sua conta Google",
+  "Enter the code sent to {login} to link Google to your existing account.":
+    "Digite o código enviado para {login} para vincular o Google à sua conta atual.",
+  "Link and sign in": "Vincular e entrar",
   "Log in to Manifold.": "Entre no Manifold.",
   "Login | Manifold": "Entrar | Manifold",
   "No password needed. We will email you a one-time code.":

@@ -1,0 +1,103 @@
+.showcase {
+  position: relative;
+  isolation: isolate;
+  min-width: 0;
+  min-height: 560px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+  padding: 0 6% 10%;
+  background: radial-gradient(ellipse at 65% 20%, #5a3187, #100e19 85%);
+}
+.scene {
+  z-index: -2;
+  object-fit: cover;
+}
+.showcase::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(
+    180deg,
+    transparent 30%,
+    #0b071755 50%,
+    #0e0a1bd9 70%,
+    #0f0c19 100%
+  );
+}
+.identity {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  font-size: clamp(24px, 2.45vw, 34px);
+  font-weight: 850;
+  letter-spacing: -0.04em;
+  line-height: 1.1;
+  text-shadow: 0 2px 15px #090414ab;
+  overflow-wrap: anywhere;
+  text-align: center;
+  text-wrap: balance;
+}
+.identity img {
+  width: 1.35em;
+  height: 1.35em;
+  border-radius: 30%;
+}
+.games {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  margin-top: 6%;
+}
+.games img {
+  width: 34%;
+  aspect-ratio: 460 / 215;
+  object-fit: cover;
+  height: auto;
+  border-radius: 6%;
+  box-shadow:
+    0 12px 25px #07051390,
+    0 0 0 1px #ffffff38;
+}
+.games img:first-child {
+  transform: translate(3%, 8%) rotate(-6deg);
+}
+.games img:last-child {
+  transform: translate(-3%, 8%) rotate(6deg);
+}
+.games img:nth-child(2):not(:last-child) {
+  z-index: 1;
+  transform: translateY(-2%) scale(1.08);
+}
+.games img:only-child {
+  width: 46%;
+  transform: none;
+}
+.games img:first-child:nth-last-child(2),
+.games img:last-child:nth-child(2) {
+  width: 42%;
+}
+@media (max-width: 850px) {
+  .showcase {
+    grid-row: 1;
+    min-height: clamp(185px, 52vw, 238px);
+    padding: 0 8% 7%;
+  }
+  .showcase::after {
+    background: linear-gradient(transparent 10%, #0e0a1bc2 60%, #13111d);
+  }
+  .identity {
+    font-size: clamp(18px, 5vw, 24px);
+    gap: 8px;
+  }
+  .games {
+    margin-top: 5%;
+  }
+}

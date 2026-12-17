@@ -1,5 +1,6 @@
 import type { FormEvent } from "react";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
+import GoogleLogin, { googleClient, neonUrl } from "components/GoogleLogin";
 import { useRouter } from "next/router";
 import Link from "next/link";
 import { ArrowRight, Loader2, Mail } from "lucide-react";
@@ -8,7 +9,14 @@ import AuthLayout from "components/AuthLayout";
 import { acceptProductEventContext } from "lib/product-events-client";
 import { useI18n } from "lib/i18n";
 
-type Step = "login" | "code";
+type Step = "login" | "code" | "link" | "username";
+function destination(value: unknown) {
+  return typeof value === "string" &&
+    /^\/(?![\/\\])/.test(value) &&
+    !/[\r\n\t]/.test(value)
+    ? value
+    : "/store";
+}
 
 export default function LoginPage() {
   const router = useRouter();
@@ -19,8 +27,112 @@ export default function LoginPage() {
   const [errorMessage, setErrorMessage] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isCheckingSession, setIsCheckingSession] = useState(true);
+  const [googleBusy, setGoogleBusy] = useState(false);
+  const credential = useRef("");
+  const started = useRef(false);
+  const [username, setUsername] = useState("");
+  const googleFailure = t(
+    "Could not sign in with Google. Try again or use your email.",
+  );
+
+  async function startGoogle() {
+    setErrorMessage("");
+    setGoogleBusy(true);
+    try {
+      const client = await googleClient();
+      const state = crypto.randomUUID();
+      sessionStorage.setItem("manifold.google", state);
+      const url = new URL(location.href);
+      url.searchParams.delete("neon_auth_session_verifier");
+      url.searchParams.set("google", state);
+      const result = await client.signIn.social({
+        provider: "google",
+        callbackURL: url.href,
+        errorCallbackURL:
+          location.origin + location.pathname + "?google=cancelled",
+      });
+      if (result.error) throw new Error();
+    } catch {
+      setErrorMessage(googleFailure);
+      setGoogleBusy(false);
+    }
+  }
+
+  async function exchangeGoogle(
+    details: { username?: string; code?: string } = {},
+  ) {
+    const response = await fetch("/api/v1/sessions/google", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: "Bearer " + credential.current,
+      },
+      body: JSON.stringify(details),
+    });
+    if (response.status === 202) {
+      const result = await response.json();
+      setLogin(result.email || "");
+      setStep(result.step);
+      return;
+    }
+    if (response.status === 409) {
+      setErrorMessage(t("This username is taken. Choose another one."));
+      return;
+    }
+    if (response.status === 401 && details.code) {
+      setErrorMessage(t("Invalid code. Please try again."));
+      return;
+    }
+    if (!response.ok) throw new Error();
+    credential.current = "";
+    acceptProductEventContext(response);
+    await router.replace(destination(router.query.callbackUrl));
+  }
 
   useEffect(() => {
+    const reset = () => setGoogleBusy(false);
+    window.addEventListener("pageshow", reset);
+    return () => window.removeEventListener("pageshow", reset);
+  }, []);
+
+  useEffect(() => {
+    if (!router.isReady) return;
+    if (neonUrl && router.query.google) {
+      if (started.current) return;
+      started.current = true;
+      const clean = new URL(location.href);
+      clean.searchParams.delete("google");
+      clean.searchParams.delete("neon_auth_session_verifier");
+      void (async () => {
+        let phase = "state";
+        try {
+          const state = sessionStorage.getItem("manifold.google");
+          sessionStorage.removeItem("manifold.google");
+          if (!state || state !== router.query.google) throw new Error();
+          phase = "session";
+          const client = await googleClient();
+          // Let Neon complete its one-time verifier exchange before requesting a JWT.
+          const current = await client.getSession({ query: {} });
+          if (!current.data?.user) throw new Error();
+          history.replaceState(history.state, "", clean.href);
+          phase = "token";
+          const result = await client.token({ query: {} });
+          if (!result.data?.token) throw new Error();
+          credential.current = result.data.token;
+          await client.signOut({});
+          phase = "exchange";
+          await exchangeGoogle();
+        } catch {
+          if (process.env.NODE_ENV === "development")
+            console.warn("Google sign-in failed at", phase);
+          history.replaceState(history.state, "", clean.href);
+          setErrorMessage(googleFailure);
+        } finally {
+          setIsCheckingSession(false);
+        }
+      })();
+      return;
+    }
     let isMounted = true;
 
     fetch("/api/v1/user")
@@ -29,9 +141,7 @@ export default function LoginPage() {
 
         if (response.ok) {
           const callbackUrl = router.query.callbackUrl;
-          router.replace(
-            typeof callbackUrl === "string" ? callbackUrl : "/store",
-          );
+          router.replace(destination(callbackUrl));
           return;
         }
 
@@ -45,7 +155,7 @@ export default function LoginPage() {
       isMounted = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [router.isReady]);
 
   async function handleRequestCode(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -85,6 +195,10 @@ export default function LoginPage() {
     setIsSubmitting(true);
 
     try {
+      if (step === "link" || step === "username") {
+        await exchangeGoogle(step === "link" ? { code } : { username });
+        return;
+      }
       const response = await fetch("/api/v1/otp/sessions", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -100,8 +214,12 @@ export default function LoginPage() {
 
       const callbackUrl = router.query.callbackUrl;
       acceptProductEventContext(response);
-      router.push(typeof callbackUrl === "string" ? callbackUrl : "/store");
+      router.push(destination(callbackUrl));
     } catch (error) {
+      if (step !== "code") {
+        setErrorMessage(googleFailure);
+        return;
+      }
       setErrorMessage(
         translateError(
           error instanceof Error ? error.message : null,
@@ -114,6 +232,9 @@ export default function LoginPage() {
   }
 
   function handleUseDifferentAccount() {
+    credential.current = "";
+    setUsername("");
+    setLogin("");
     setStep("login");
     setCode("");
     setErrorMessage("");
@@ -122,6 +243,7 @@ export default function LoginPage() {
   if (isCheckingSession) {
     return (
       <AuthLayout
+        portal={!!neonUrl}
         title={t("Login | Manifold")}
         description={t("Log in to Manifold.")}
       >
@@ -139,28 +261,74 @@ export default function LoginPage() {
 
   return (
     <AuthLayout
+      portal={!!neonUrl}
       title={t("Login | Manifold")}
       description={t("Log in to Manifold.")}
     >
       <form
+        key={step}
         className="flex flex-col gap-5"
         onSubmit={step === "login" ? handleRequestCode : handleVerifyCode}
       >
         <div>
-          <p className="text-xs font-bold uppercase tracking-[0.18em] text-violet-300">
-            {step === "login" ? t("Welcome back") : t("Check your inbox")}
-          </p>
+          {!neonUrl && (
+            <p className="text-xs font-bold uppercase tracking-[0.18em] text-violet-300">
+              {step === "login" ? t("Welcome back") : t("Check your inbox")}
+            </p>
+          )}
           <h1 className="mt-2 text-3xl leading-tight font-black tracking-[-0.025em]">
-            {step === "login" ? t("Log in to Manifold") : t("Enter your code")}
+            {step === "username"
+              ? t("Choose your username")
+              : step === "link"
+                ? t("Link your Google account")
+                : step === "login"
+                  ? t("Log in to Manifold")
+                  : t("Enter your code")}
           </h1>
           <p className="mt-2 text-sm leading-6 text-white/70">
-            {step === "login"
-              ? t("No password needed. We will email you a one-time code.")
-              : t("We sent a six-digit code for {login}.", { login })}
+            {step === "username"
+              ? t("Choose a name for your new Manifold account.")
+              : step === "link"
+                ? t(
+                    "Enter the code sent to {login} to link Google to your existing account.",
+                    { login },
+                  )
+                : step === "login" && neonUrl
+                  ? t("Sign in to access your games and library.")
+                  : step === "login"
+                    ? t(
+                        "No password needed. We will email you a one-time code.",
+                      )
+                    : t("We sent a six-digit code for {login}.", { login })}
           </p>
         </div>
 
-        {step === "login" ? (
+        {step === "login" && neonUrl && (
+          <GoogleLogin
+            busy={googleBusy}
+            disabled={isSubmitting || googleBusy}
+            onClick={startGoogle}
+          />
+        )}
+        {step === "username" ? (
+          <label className="flex flex-col gap-2 text-sm">
+            {t("Username")}
+            <input
+              className="h-12 rounded-xl border border-white/25 bg-white/5 px-4"
+              autoComplete="username"
+              required
+              pattern="[a-zA-Z0-9]{3,30}"
+              maxLength={30}
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+            />
+            <small>
+              {t(
+                "Username must be 3 to 30 alphanumeric characters with no spaces.",
+              )}
+            </small>
+          </label>
+        ) : step === "login" ? (
           <label className="flex flex-col gap-2 text-sm font-semibold text-white/70">
             {t("Username or email")}
             <div className="relative">
@@ -209,7 +377,7 @@ export default function LoginPage() {
 
         <button
           className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-gradient-to-r from-fuchsia-600 to-violet-600 px-5 text-sm font-bold transition-colors hover:from-fuchsia-700 hover:to-violet-700 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-violet-300 disabled:cursor-progress disabled:opacity-60"
-          disabled={isSubmitting}
+          disabled={isSubmitting || googleBusy}
           type="submit"
         >
           {isSubmitting && <Loader2 size={16} className="animate-spin" />}
@@ -217,13 +385,17 @@ export default function LoginPage() {
             ? step === "login"
               ? t("Sending code...")
               : t("Verifying...")
-            : step === "login"
-              ? t("Send login code")
-              : t("Log in")}
+            : step === "username"
+              ? t("Create an account")
+              : step === "link"
+                ? t("Link and sign in")
+                : step === "login"
+                  ? t("Send login code")
+                  : t("Log in")}
           {!isSubmitting && <ArrowRight size={16} />}
         </button>
 
-        {step === "code" && (
+        {step !== "login" && (
           <button
             type="button"
             disabled={isSubmitting}
