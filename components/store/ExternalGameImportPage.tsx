@@ -69,7 +69,9 @@ export function ExternalGameImportPage({
         <ExternalImportReferenceForm
           label={t(store.messages.inputLabel)}
           type={store.input.type}
-          placeholder={store.input.placeholder}
+          placeholder={
+            provider === "steam" ? "400" : t("Paste the product link")
+          }
           hint={
             store.messages.hint
               ? t(store.messages.hint)

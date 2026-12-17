@@ -26,7 +26,11 @@ export function ExternalImportReferenceForm({
   error,
 }: Props) {
   return (
-    <form onSubmit={onSubmit} className="flex flex-col gap-4" aria-busy={busy}>
+    <form
+      onSubmit={onSubmit}
+      className="flex min-w-0 flex-col gap-4 [overflow-wrap:anywhere]"
+      aria-busy={busy}
+    >
       <label className="font-bold">
         {label}
         <input
@@ -37,7 +41,7 @@ export function ExternalImportReferenceForm({
           value={value}
           onChange={(event) => onChange(event.target.value)}
           placeholder={placeholder}
-          className="mt-2 w-full rounded-xl border border-white/35 bg-black/20 p-3 text-base focus:outline-2 focus:outline-violet-300"
+          className="mt-2 w-full rounded-xl border border-white/35 bg-black/20 p-3 text-base placeholder:text-white/65 focus:outline-2 focus:outline-violet-300"
         />
       </label>
       {hint && <p className="text-sm text-white/70">{hint}</p>}

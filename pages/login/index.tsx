@@ -175,7 +175,7 @@ export default function LoginPage() {
                 value={login}
                 onChange={(event) => setLogin(event.target.value)}
                 className="h-11 w-full rounded-lg border border-white/35 bg-white/[0.035] pl-10 pr-4 text-base text-white outline-none placeholder:text-white/55 sm:text-sm focus:border-violet-400/60 focus:ring-2 focus:ring-violet-500/20"
-                placeholder="you@example.com"
+                placeholder={t("you@example.com")}
               />
             </div>
           </label>
