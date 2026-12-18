@@ -11,7 +11,7 @@ type FollowedStoresResponse = { stores: StoreApi[] };
 
 const MAX_VISIBLE_OUTLETS = 4;
 
-export function FollowedOutlets() {
+export function FollowedOutlets({ compact = false }: { compact?: boolean }) {
   const { t } = useI18n();
   const {
     data: currentUser,
@@ -34,10 +34,15 @@ export function FollowedOutlets() {
 
   const stores = data?.stores || [];
   const hiddenCount = Math.max(0, stores.length - MAX_VISIBLE_OUTLETS);
+  if (compact && stores.length === 0 && !storesError && !userError) return null;
 
   return (
     <section
-      className="rounded-lg border border-white/[0.08] bg-white/[0.025] p-3"
+      className={
+        compact
+          ? "border-t border-white/10 px-2 pt-5"
+          : "rounded-lg border border-white/[0.08] bg-white/[0.025] p-3"
+      }
       aria-labelledby="followed-outlets-heading"
     >
       <p

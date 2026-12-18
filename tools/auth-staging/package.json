@@ -1,0 +1,34 @@
+{
+  "name": "manifold-auth-staging",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs",
+    "preview": "node preview.mjs",
+    "test": "node --test local.test.mjs",
+    "smoke": "node --test smoke.test.mjs",
+    "test:browser": "node --test browser.test.mjs preview.test.mjs",
+    "test:account": "node --test account.test.mjs",
+    "https": "node https.mjs",
+    "staging": "node https.mjs --isolated",
+    "test:https": "node https.mjs --check"
+  },
+  "dependencies": {
+    "@hono/node-server": "2.1.13",
+    "@lobehub/icons-static-svg": "1.107.0",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "@neon/auth": "0.9.0",
+    "esbuild": "0.28.2",
+    "hono": "5.0.3",
+    "jose": "6.3.1",
+    "lucide": "1.8.0",
+    "lucide-react": "1.8.0",
+    "react": "19.2.5",
+    "react-dom": "19.2.5",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "playwright-core": "1.62.0",
+    "prettier": "3.8.1"
+  }
+}
