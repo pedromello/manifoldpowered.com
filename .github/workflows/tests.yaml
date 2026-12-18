@@ -8,6 +8,24 @@ env:
   TEST_IMAGE_REGISTRY: mirror.gcr.io
 
 jobs:
+  mcp-oauth:
+    name: MCP OAuth (local and simulated)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: tools/auth-staging
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: "package.json"
+      - run: npm ci
+      - run: npm test
+      - run: npm run test:browser
   production-build:
     name: Production Build
     runs-on: ubuntu-latest
