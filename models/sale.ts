@@ -45,9 +45,8 @@ async function listByStudio(studioId: string, options: ListOptions = {}) {
   );
 }
 
-// One shared query shape, so every audience gets the same ordering, the same
-// pagination envelope, and the same joined game title. What differs between
-// them is the filter above and the filterOutput branch after — never the shape.
+// Keep the same ordering, pagination and title for every audience. Only the
+// purchase history needs cover art, and only for games in the public catalog.
 async function listWhere(
   where: Prisma.SaleWhereInput,
   { page = 1, limit = 20 }: ListOptions = {},
@@ -63,9 +62,16 @@ async function listWhere(
   ]);
 
   const gameIds = [...new Set(sales.map((saleItem) => saleItem.game_id))];
+  const includeArtwork = Boolean(where.user_id);
   const games = await prisma.game.findMany({
     where: { id: { in: gameIds } },
-    select: { id: true, title: true, slug: true },
+    select: {
+      id: true,
+      title: true,
+      slug: true,
+      media: includeArtwork,
+      status: includeArtwork,
+    },
   });
   const gameById = new Map(games.map((gameRow) => [gameRow.id, gameRow]));
   const storeIds = [
@@ -96,6 +102,12 @@ async function listWhere(
   );
 
   const salesWithGame = sales.map((saleItem) => {
+    const game = gameById.get(saleItem.game_id);
+    const media = game?.media;
+    const banner =
+      media && typeof media === "object" && !Array.isArray(media)
+        ? media.banner
+        : null;
     const saleStore = saleItem.store_id
       ? storeById.get(saleItem.store_id)
       : null;
@@ -108,8 +120,13 @@ async function listWhere(
         : null;
     return {
       ...saleItem,
-      game_title: gameById.get(saleItem.game_id)?.title || "Unknown game",
-      game_slug: gameById.get(saleItem.game_id)?.slug || null,
+      game_title: game?.title || "Unknown game",
+      game_slug: game?.slug || null,
+      game_banner:
+        (game?.status === "ACTIVE" || game?.status === "ONLY_DISPLAY") &&
+        typeof banner === "string"
+          ? banner
+          : null,
       store_name: validRevision?.name || null,
       store_slug: saleStore?.slug || null,
       store_logo_url: validRevision?.logo_url || null,

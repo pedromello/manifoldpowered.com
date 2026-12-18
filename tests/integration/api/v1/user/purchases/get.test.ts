@@ -1,6 +1,7 @@
 import orchestrator from "tests/orchestrator";
 import webserver from "infra/webserver";
 import gameModel from "models/game";
+import { prisma } from "infra/database";
 
 beforeAll(async () => {
   await orchestrator.waitForAllServices();
@@ -102,6 +103,34 @@ describe("GET /api/v1/user/purchases", () => {
       expect(typeof purchase.created_at).toBe("string");
       // A global-storefront purchase is attributed to no outlet.
       expect(purchase.store_id).toBeNull();
+    });
+
+    test("Shows only public cover art without changing the original amount", async () => {
+      const game = await createDeveloperWithGame();
+      const buyer = await orchestrator.createUser();
+      await orchestrator.activateUser(buyer.id);
+      const session = await orchestrator.createSession(buyer.id);
+      await acquire(session.token, game.slug);
+      const original = (await (await getPurchases(session.token)).json())
+        .purchases[0];
+      const banner = "https://example.invalid/cover.webp";
+      await prisma.game.update({
+        where: { id: game.id },
+        data: { media: { banner, screenshots: ["private-field"] } },
+      });
+      const response = await getPurchases(session.token);
+      expect(response.headers.get("cache-control")).toContain("no-store");
+      expect((await response.json()).purchases[0]).toEqual({
+        ...original,
+        game_banner: banner,
+      });
+      await prisma.game.update({
+        where: { id: game.id },
+        data: { status: "PRIVATE" },
+      });
+      expect(
+        (await (await getPurchases(session.token)).json()).purchases[0],
+      ).toEqual({ ...original, game_banner: null });
     });
 
     test("Should record the outlet they bought through", async () => {

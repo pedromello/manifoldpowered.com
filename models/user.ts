@@ -3,7 +3,7 @@ import password from "models/password";
 import { NotFoundError, ValidationError } from "infra/errors";
 import { z } from "zod";
 import authorization from "models/authorization";
-import { Prisma } from "generated/prisma/client";
+import { Prisma, type AvatarStyle } from "generated/prisma/client";
 
 import { userSchema } from "contracts/creator-requests";
 export { userSchema };
@@ -203,6 +203,14 @@ const update = async (id: string, userUpdateDto: UpdateUserDto) => {
   return updatedUser;
 };
 
+function setAvatarStyle(id: string, style: AvatarStyle) {
+  return prisma.user.update({
+    where: { id },
+    data: { avatar_style: style },
+    select: { avatar_style: true },
+  });
+}
+
 const setFeatures = async (id: string, features: string[]) => {
   const updatedUser = await prisma.user.update({
     where: {
@@ -300,6 +308,7 @@ const user = {
   findOneByLogin,
   findAllPaginated,
   updateByUsername,
+  setAvatarStyle,
   setFeatures,
   addFeatures,
   disable,

@@ -5,6 +5,20 @@ import {
 } from "lib/external_stores";
 import { ptBR } from "lib/i18n/pt-BR";
 
+test.each<[string, string | null]>([
+  [" 400 ", "400"],
+  ["https://store.steampowered.com/app/400/Portal/?l=brazilian", "400"],
+  ["store.steampowered.com/app/620?utm_source=example", "620"],
+  ["https://store.steampowered.com/app/400abc", null],
+  ["https://example.com/store.steampowered.com/app/400/", null],
+  ["https://store.steampowered.com/sub/400/", null],
+  ["0", null],
+  ["-400", null],
+  ["123456789012345678901", null],
+])("validates the Steam reference %s for the import form", (value, id) => {
+  expect(externalStores.steam.normalizeReference(value)).toBe(id);
+});
+
 test("every registered store has Portuguese text for the shared UI", () => {
   const missing = Object.values(externalStores).flatMap((store) =>
     Object.values(store.messages).filter(

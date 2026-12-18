@@ -245,29 +245,30 @@ async function getPaginatedReviewsBySlug(
     }),
   ]);
 
+  // Read the current author profile even for older reviews and off-page owners.
   const userIds = reviews.map((r) => r.user_id);
+  if (userId && !userIds.includes(userId)) userIds.push(userId);
   const users = await prisma.user.findMany({
     where: { id: { in: userIds } },
-    select: { id: true, username: true },
+    select: { id: true, username: true, avatar_style: true },
   });
 
-  const userMap = users.reduce(
-    (acc, user) => {
-      acc[user.id] = user;
-      return acc;
-    },
-    {} as Record<string, { id: string; username: string }>,
-  );
+  const userMap = new Map(users.map((user) => [user.id, user]));
+  const author = (id: string) =>
+    userMap.get(id) ?? {
+      username: "Unknown",
+      avatar_style: "default" as const,
+    };
 
   const reviewsWithUser = reviews.map((r) => ({
     ...r,
-    user: userMap[r.user_id] || { username: "Unknown" },
+    user: author(r.user_id),
   }));
 
   let userReview = null;
   let canReview = false;
   if (userId) {
-    const [ownReview, ownUser, ownsGame] = await Promise.all([
+    const [ownReview, ownsGame] = await Promise.all([
       prisma.review.findUnique({
         where: {
           user_id_game_id: {
@@ -275,10 +276,6 @@ async function getPaginatedReviewsBySlug(
             game_id: game.id,
           },
         },
-      }),
-      prisma.user.findUnique({
-        where: { id: userId },
-        select: { id: true, username: true },
       }),
       canUserReviewGame(userId, game),
     ]);
@@ -288,7 +285,7 @@ async function getPaginatedReviewsBySlug(
     userReview = ownReview
       ? {
           ...ownReview,
-          user: ownUser || { id: userId, username: "Unknown" },
+          user: author(userId),
         }
       : null;
   }

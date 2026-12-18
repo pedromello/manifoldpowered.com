@@ -55,6 +55,7 @@ describe("GET /api/v1/user", () => {
       expect(responseBody).toEqual({
         id: createdUser.id,
         username: createdUser.username,
+        avatar_style: "default",
         email: createdUser.email,
         features: [
           "create:session",

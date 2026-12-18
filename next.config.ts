@@ -1,6 +1,9 @@
 import { defaultLocale, locales } from "./lib/locale";
 
 module.exports = {
+  ...(process.env.MANIFOLD_VISUAL_PREVIEW === "1"
+    ? { devIndicators: false }
+    : {}),
   distDir: process.env.NEXT_DIST_DIR || ".next",
   typescript: { tsconfigPath: "tsconfig.build.json" },
   async redirects() {

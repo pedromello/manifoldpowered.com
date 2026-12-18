@@ -1,0 +1,249 @@
+.page {
+  max-width: 980px;
+  margin-inline: auto;
+  padding: clamp(40px, 6.6vh, 76px) clamp(28px, 4vw, 54px) 88px;
+}
+.page .heading {
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 32px;
+}
+.create {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  flex: none;
+  min-height: 44px;
+  padding-inline: 16px;
+  border-radius: 9px;
+  background: #c4a4ff;
+  color: #25123e;
+  font-size: 0.9rem;
+  font-weight: 720;
+  transition:
+    background-color 0.18s,
+    transform 0.2s var(--ease);
+}
+.create:hover {
+  background: #d3bcff;
+}
+.create:active {
+  transform: scale(0.97);
+}
+.loading,
+.filters,
+.publisher,
+.status,
+.manage {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--secondary);
+}
+.filters {
+  gap: clamp(16px, 4cqw, 32px);
+}
+.filters button {
+  min-height: 48px;
+  font-size: 0.91rem;
+  font-weight: 620;
+  font-variant-numeric: tabular-nums;
+  border-bottom: 2px solid transparent;
+}
+.filters button:hover {
+  color: var(--ink);
+}
+.filters button[aria-pressed="true"] {
+  color: var(--focus);
+  border-color: currentColor;
+}
+.list {
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--rule);
+}
+.list li {
+  border-bottom: 1px solid var(--rule);
+  animation: arrive 0.28s var(--ease) backwards;
+}
+.list li:nth-child(2) {
+  animation-delay: 30ms;
+}
+.list li:nth-child(3) {
+  animation-delay: 60ms;
+}
+.list li:nth-child(n + 4) {
+  animation-delay: 90ms;
+}
+.row {
+  display: grid;
+  grid-template-columns: 54px minmax(0, 1fr) 24% max-content;
+  grid-template-areas:
+    "logo name status manage"
+    "logo role status manage";
+  align-items: center;
+  gap: 3px 18px;
+  padding-block: 22px;
+  margin-inline: -14px;
+  padding-inline: 14px;
+  scroll-margin-top: 9rem;
+  border-radius: 10px;
+  transition: background-color 0.16s;
+}
+.logo {
+  grid-area: logo;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #302640;
+  color: #dbcaff;
+  font-size: 1.4rem;
+  font-weight: 740;
+}
+.logo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.name {
+  grid-area: name;
+  align-self: end;
+  font-size: 1.14rem;
+  font-weight: 690;
+  letter-spacing: -0.024em;
+  line-height: 1.35;
+}
+.meta {
+  display: contents;
+}
+.role {
+  grid-area: role;
+  align-self: start;
+  color: var(--secondary);
+  font-size: 0.9rem;
+}
+.publisher,
+.status {
+  grid-area: status;
+  font-size: 0.9rem;
+  font-weight: 570;
+}
+.publisher {
+  color: #d5c8eb;
+  gap: 7px;
+}
+.status::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+}
+.status[data-status="PUBLISHED"] {
+  color: #8eddbc;
+}
+.status[data-status="PUBLISHED"]::before {
+  background: currentColor;
+}
+.manage {
+  grid-area: manage;
+  color: var(--focus);
+  font-size: 0.9rem;
+  font-weight: 630;
+}
+.manage svg {
+  transition: transform 0.22s var(--ease);
+}
+.row:is(:hover, :focus-visible) {
+  background: #c4a4ff0d;
+}
+.row:is(:hover, :focus-visible) .manage svg {
+  transform: translateX(4px);
+}
+.row:active {
+  background: #c4a4ff1c;
+}
+@container (max-width: 580px) {
+  .page .heading {
+    margin-bottom: 20px;
+  }
+  .create {
+    padding-inline: 12px;
+    font-size: 0.83rem;
+    gap: 5px;
+  }
+  .filters {
+    gap: 0;
+    justify-content: space-between;
+  }
+  .filters button {
+    font-size: clamp(0.78rem, 3.85cqw, 0.9rem);
+  }
+  .row {
+    grid-template-columns: 46px minmax(0, 1fr) 18px;
+    grid-template-areas:
+      "logo name manage"
+      "logo meta manage";
+    gap: 4px 13px;
+    padding-block: 18px;
+    margin-inline: -8px;
+    padding-inline: 8px;
+  }
+  .logo {
+    border-radius: 10px;
+    font-size: 1.2rem;
+  }
+  .name {
+    font-size: 1.01rem;
+  }
+  .meta {
+    grid-area: meta;
+    display: flex;
+    flex-wrap: wrap;
+    align-self: start;
+    gap: 4px 14px;
+  }
+  .role,
+  .publisher,
+  .status {
+    font-size: 0.82rem;
+  }
+  .status {
+    gap: 6px;
+  }
+  .manage span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+@container (max-width: 320px) {
+  .create span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .create {
+    width: 44px;
+  }
+}
+@media (max-width: 720px) {
+  .page {
+    padding: 28px 20px 64px;
+  }
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+}

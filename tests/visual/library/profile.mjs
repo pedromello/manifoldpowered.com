@@ -83,20 +83,10 @@ try {
         .waitFor();
       await link("Aplicativos conectados").waitFor();
       assert.equal(await link("Administração").count(), 0);
-      const imports = dialog.locator("summary");
+      const entry = link("Importar jogo");
+      assert.equal(await entry.getAttribute("href"), "/pt-BR/games/import");
+      assert.equal(await dialog.locator("summary").count(), 0);
       assert.equal(await link("Importar da Steam").count(), 0);
-      if (name === "desktop") await imports.press("Enter");
-      else await imports.tap();
-      await link("Importar da Steam").waitFor();
-      assert.equal(await link("Importar do itch.io").count(), 0);
-      assert.match(
-        await link("Importar da PlayStation Store").getAttribute("href"),
-        /\/games\/playstation-import$/,
-      );
-      assert.match(
-        await link("Importar da Nintendo eShop").getAttribute("href"),
-        /\/games\/nintendo-import$/,
-      );
       await shot("importar-" + name);
       await page.keyboard.press("Escape");
       await dialog.waitFor({ state: "hidden" });
@@ -137,8 +127,7 @@ try {
     ]) {
       await loadPage(width, height);
       await trigger.click();
-      await dialog.locator("summary").click();
-      await link("Importar do itch.io").waitFor();
+      await link("Importar jogo").waitFor();
       assert.equal(
         await dialog
           .getByRole("link", { name: "Histórico de compras" })
@@ -195,8 +184,7 @@ try {
     await page.goto(base + "/library");
     await btn("User menu").click();
     await link("My Library").waitFor();
-    await dialog.locator("summary").click();
-    await link("Import from Steam").waitFor();
+    await link("Import Game").waitFor();
     await page.keyboard.press("Escape");
     await dialog.waitFor({ state: "hidden" });
     let signedOut = false;

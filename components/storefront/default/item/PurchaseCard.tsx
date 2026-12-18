@@ -50,7 +50,7 @@ function ItchRefreshButton({
     <Link
       className="inline-flex py-2 text-sm font-semibold text-violet-300 underline"
       href={{
-        pathname: "/games/itch-import",
+        pathname: "/games/import",
         query: { refresh: game.id, url, edition: game.itch_edition },
       }}
     >

@@ -55,6 +55,7 @@ import {
 type SaleWithGame = Sale & {
   game_title?: string;
   game_slug?: string | null;
+  game_banner?: string | null;
   store_name?: string | null;
   store_slug?: string | null;
   store_logo_url?: string | null;
@@ -702,6 +703,7 @@ function filterOutput(user: Partial<User>, feature: string, resource: unknown) {
       return {
         id: userOutput.id,
         username: userOutput.username,
+        avatar_style: userOutput.avatar_style,
         email: userOutput.email,
         features: userOutput.features,
         created_at: userOutput.created_at,
@@ -890,7 +892,9 @@ function filterOutput(user: Partial<User>, feature: string, resource: unknown) {
   }
 
   if (feature === "read:review") {
-    const reviewOutput = resource as Review & { user: { username: string } };
+    const reviewOutput = resource as Review & {
+      user: Pick<User, "username" | "avatar_style">;
+    };
     return {
       id: reviewOutput.id,
       message: reviewOutput.message,
@@ -899,6 +903,7 @@ function filterOutput(user: Partial<User>, feature: string, resource: unknown) {
       updated_at: reviewOutput.updated_at,
       user: {
         username: reviewOutput.user?.username,
+        avatar_style: reviewOutput.user?.avatar_style ?? "default",
       },
     };
   }
@@ -1451,6 +1456,7 @@ function filterOutput(user: Partial<User>, feature: string, resource: unknown) {
       game_id: saleOutput.game_id,
       game_title: saleOutput.game_title,
       game_slug: saleOutput.game_slug,
+      game_banner: saleOutput.game_banner ?? null,
       store_id: saleOutput.store_id,
       store_name: saleOutput.store_name,
       store_slug: saleOutput.store_slug,

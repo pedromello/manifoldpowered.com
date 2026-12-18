@@ -1,12 +1,16 @@
 import Head from "next/head";
 import Link from "next/link";
 import { useRouter } from "next/router";
-import { useEffect, useState, type ReactElement } from "react";
+import { useEffect, useId, useRef, useState, type ReactElement } from "react";
 import useSWR from "swr";
-import { ArrowLeft, Loader2, PackageX, Receipt, Store } from "lucide-react";
+import { ArrowLeft, Check, ChevronDown, Copy, Loader2 } from "lucide-react";
 
 import { Pagination, type PaginationApi } from "components/Pagination";
 import { StoreHomeLayout } from "components/store/StoreHomeLayout";
+import { GameArtwork } from "components/store/GameArtwork";
+import account from "components/account/Account.module.css";
+import library from "components/library/Library.module.css";
+import css from "components/library/Purchases.module.css";
 import { formatMoney } from "lib/price";
 import { useI18n } from "lib/i18n";
 import { fetchJson, isAuthenticationError } from "lib/api-client";
@@ -16,10 +20,141 @@ interface PurchaseApi {
   game_id: string;
   game_title: string;
   game_slug: string | null;
+  game_banner: string | null;
+  store_name: string | null;
   store_id: string | null;
   price_at_sale: string;
   currency: string;
   created_at: string;
+}
+
+function PurchaseRow({ purchase }: { purchase: PurchaseApi }) {
+  const { locale, t } = useI18n();
+  const [open, setOpen] = useState(false);
+  const [copy, setCopy] = useState<"ready" | "copied" | "failed">("ready");
+  const details = useId();
+  const trigger = useRef<HTMLButtonElement>(null);
+  const title =
+    purchase.game_title === "Unknown game" && !purchase.game_slug
+      ? t("Game unavailable")
+      : purchase.game_title;
+  const date = new Date(purchase.created_at);
+  const day = date.toLocaleDateString(locale, { dateStyle: "medium" });
+  useEffect(() => {
+    if (copy === "ready") return;
+    const timer = window.setTimeout(() => setCopy("ready"), 2500);
+    return () => window.clearTimeout(timer);
+  }, [copy]);
+  async function copyId() {
+    try {
+      await navigator.clipboard.writeText(purchase.id);
+      setCopy("copied");
+    } catch {
+      setCopy("failed");
+    }
+  }
+  return (
+    <li
+      className={css.purchase}
+      onKeyDown={(e) => {
+        if (e.key === "Escape" && open) {
+          e.preventDefault();
+          setOpen(false);
+          trigger.current?.focus({ preventScroll: true });
+        }
+      }}
+    >
+      <div className={css.summary}>
+        <GameArtwork className={css.cover} src={purchase.game_banner} />
+        <div className={css.game}>
+          <h2>
+            {purchase.game_slug ? (
+              <Link href={`/item/${purchase.game_slug}`}>{title}</Link>
+            ) : (
+              title
+            )}
+          </h2>
+          <span>
+            {purchase.store_id
+              ? purchase.store_name
+                ? t("Via {outlet}", { outlet: purchase.store_name })
+                : t("Via an Outlet")
+              : "Manifold"}
+          </span>
+        </div>
+        <time dateTime={purchase.created_at}>{day}</time>
+        <strong className={css.price}>
+          <span className="sr-only">{t("Amount paid")} </span>
+          {formatMoney(purchase.price_at_sale, purchase.currency)}
+        </strong>
+        <button
+          ref={trigger}
+          className={css.toggle}
+          type="button"
+          aria-label={t("Purchase details for {game} on {date}", {
+            game: title,
+            date: day,
+          })}
+          aria-expanded={open}
+          aria-controls={details}
+          onClick={() => setOpen((value) => !value)}
+        >
+          <ChevronDown aria-hidden="true" size={18} />
+        </button>
+      </div>
+      <div
+        className={css.details}
+        id={details}
+        inert={!open}
+        aria-hidden={!open}
+      >
+        <div>
+          <dl>
+            <div>
+              <dt>{t("Seller")}</dt>
+              <dd>Manifold</dd>
+            </div>
+            <div>
+              <dt>{t("Local time")}</dt>
+              <dd>{date.toLocaleTimeString(locale, { timeStyle: "short" })}</dd>
+            </div>
+            <div>
+              <dt>{t("Purchase currency")}</dt>
+              <dd>{purchase.currency}</dd>
+            </div>
+            <div className={css.code}>
+              <dt>
+                {t("Purchase ID")}
+                <span role="status" className={css.feedback}>
+                  {copy === "copied" ? t("Copied!") : ""}
+                </span>
+              </dt>
+              <dd>
+                <code>{purchase.id}</code>
+                <button
+                  type="button"
+                  aria-label={t("Copy purchase ID")}
+                  title={t("Copy purchase ID")}
+                  onClick={copyId}
+                >
+                  {copy === "copied" ? (
+                    <Check size={17} aria-hidden="true" />
+                  ) : (
+                    <Copy size={16} aria-hidden="true" />
+                  )}
+                </button>
+              </dd>
+              {copy === "failed" && (
+                <dd role="status" className={css.manual}>
+                  {t("Select the code to copy it manually.")}
+                </dd>
+              )}
+            </div>
+          </dl>
+        </div>
+      </div>
+    </li>
+  );
 }
 
 export default function PurchasesPage() {
@@ -34,16 +169,15 @@ export default function PurchasesPage() {
   });
 
   const isLoggedOut = isAuthenticationError(error);
+  const loginUrl = "/login?callbackUrl=" + encodeURIComponent(router.asPath);
   useEffect(() => {
-    if (isLoggedOut && router.isReady) {
-      void router.replace(
-        `/login?callbackUrl=${encodeURIComponent(router.asPath)}`,
-      );
-    }
-  }, [isLoggedOut, router]);
+    if (isLoggedOut && router.isReady) void router.replace(loginUrl);
+  }, [isLoggedOut, router, loginUrl]);
 
   const purchases = data?.purchases ?? [];
   const total = data?.pagination.total ?? 0;
+
+  const heading = useRef<HTMLHeadingElement>(null);
 
   return (
     <>
@@ -51,168 +185,104 @@ export default function PurchasesPage() {
         <title>{t("Purchase History | Manifold")}</title>
         <meta name="theme-color" content="#0b0812" />
       </Head>
-
-      <main className="min-h-[70vh] bg-[#0b0812] px-4 py-10 text-white sm:px-6 lg:px-10 lg:py-14">
-        <div className="mx-auto max-w-5xl">
-          <Link
-            href="/library"
-            className="inline-flex items-center gap-2 text-sm font-semibold text-white/75 transition-colors hover:text-white"
+      <main className={library.page}>
+        <div className={account.panel}>
+          <header
+            className={`${account.masthead} ${library.heading} ${css.heading}`}
           >
-            <ArrowLeft size={16} />
-            {t("Back to library")}
-          </Link>
-
-          <header className="mt-7 border-b border-white/[0.08] pb-8">
-            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.15em] text-violet-300">
-              <Receipt size={16} />
-              {t("Your account")}
+            <div>
+              <h1 tabIndex={-1} ref={heading}>
+                {t("Purchase history")}
+              </h1>
+              <div className={library.meta}>
+                {total > 0 && !error && (
+                  <span>
+                    {t(total === 1 ? "{count} purchase" : "{count} purchases", {
+                      count: total.toLocaleString(locale),
+                    })}
+                  </span>
+                )}
+                <Link href="/library">
+                  <ArrowLeft aria-hidden="true" size={16} />
+                  {t("Back to library")}
+                </Link>
+              </div>
             </div>
-            <h1 className="mt-3 text-3xl font-black tracking-tight sm:text-4xl">
-              {t("Purchase history")}
-            </h1>
-            <p className="mt-3 max-w-2xl text-sm leading-6 text-white/75">
-              {t(
-                "The amount, currency, date, and referring Outlet recorded for each purchase.",
-              )}
-            </p>
           </header>
-
           {isLoggedOut ? (
-            <section className="mt-8 rounded-xl border border-white/[0.08] bg-[#14101c] px-6 py-14 text-center">
-              <h2 className="text-xl font-bold">
-                {t("Log in to see your purchases")}
-              </h2>
-              <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-white/75">
+            <section className={account.empty}>
+              <h2>{t("Log in to see your purchases")}</h2>
+              <p>
                 {t(
                   "Purchase history is private and attached to your Manifold account.",
                 )}
               </p>
-              <Link
-                href={`/login?callbackUrl=${encodeURIComponent(router.asPath)}`}
-                className="mt-6 inline-flex rounded-lg bg-gradient-to-r from-violet-600 to-fuchsia-500 px-5 py-3 text-sm font-bold text-white"
-              >
-                {t("Log in")}
-              </Link>
+              <Link href={loginUrl}>{t("Log in")}</Link>
             </section>
           ) : error ? (
-            <section
-              role="alert"
-              className="mt-8 rounded-xl border border-rose-500/25 bg-[#14101c] px-6 py-14 text-center"
-            >
+            <section role="alert" className={account.empty}>
               <p>{t("We could not load your purchase history right now.")}</p>
               <button
+                className={account.secondary}
                 type="button"
                 onClick={() => void mutate()}
-                className="mt-4 rounded-lg border border-white/15 px-4 py-2 font-semibold"
               >
                 {t("Try again")}
               </button>
             </section>
           ) : isLoading ? (
-            <div className="flex items-center justify-center gap-3 py-24 text-sm font-semibold text-white/75">
-              <Loader2 size={20} className="animate-spin" />
+            <div role="status" className={css.loading}>
+              <Loader2
+                size={18}
+                aria-hidden="true"
+                className="motion-safe:animate-spin"
+              />
               {t("Loading purchase history")}
             </div>
-          ) : purchases.length > 0 ? (
-            <section className="mt-8">
-              <p className="mb-3 text-xs font-bold uppercase tracking-[0.14em] text-white/35">
-                {t(total === 1 ? "{count} purchase" : "{count} purchases", {
-                  count: total.toLocaleString(locale),
-                })}
-              </p>
-
-              <div className="overflow-x-auto rounded-xl border border-white/[0.09] bg-[#100c17]">
-                <table className="w-full min-w-[620px] text-sm">
-                  <thead className="border-b border-white/[0.08] bg-white/[0.025] text-left text-[10px] uppercase tracking-[0.13em] text-white/35">
-                    <tr>
-                      <th className="px-5 py-4">{t("Game")}</th>
-                      <th className="px-5 py-4">{t("Bought through")}</th>
-                      <th className="px-5 py-4">{t("Date")}</th>
-                      <th className="px-5 py-4 text-right">{t("Paid")}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {purchases.map((purchase) => (
-                      <tr
-                        key={purchase.id}
-                        className="border-b border-white/[0.06] last:border-b-0"
-                      >
-                        <td className="px-5 py-4 font-semibold text-white/85">
-                          {purchase.game_slug ? (
-                            <Link
-                              href={`/item/${purchase.game_slug}`}
-                              className="hover:text-violet-200"
-                            >
-                              {purchase.game_title}
-                            </Link>
-                          ) : (
-                            purchase.game_title
-                          )}
-                        </td>
-                        <td className="px-5 py-4 text-white/75">
-                          {purchase.store_id ? (
-                            <span className="inline-flex items-center gap-2">
-                              <Store size={14} />
-                              {t("An Outlet")}
-                            </span>
-                          ) : (
-                            "Manifold"
-                          )}
-                        </td>
-                        <td className="whitespace-nowrap px-5 py-4 text-white/75">
-                          {new Date(purchase.created_at).toLocaleDateString(
-                            locale,
-                          )}
-                        </td>
-                        <td className="whitespace-nowrap px-5 py-4 text-right font-bold text-white/85">
-                          {formatMoney(
-                            purchase.price_at_sale,
-                            purchase.currency,
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+          ) : purchases.length ? (
+            <section aria-label={t("Purchase history")}>
+              <div className={css.columns} aria-hidden="true">
+                <span>{t("Game")}</span>
+                <span>{t("Purchase date")}</span>
+                <span>{t("Amount paid")}</span>
               </div>
-
-              <div className="mt-6">
-                <Pagination
-                  pagination={data?.pagination}
-                  onPageChange={setPage}
-                />
-              </div>
-
-              <p className="mt-6 text-xs leading-5 text-white/28">
+              <ul className={css.history} key={page}>
+                {purchases.map((purchase) => (
+                  <PurchaseRow key={purchase.id} purchase={purchase} />
+                ))}
+              </ul>
+              {data.pagination.pages > 1 && (
+                <nav
+                  className={css.pages}
+                  aria-label={t("Purchase history pages")}
+                >
+                  <Pagination
+                    pagination={data.pagination}
+                    onPageChange={(next) => {
+                      setPage(next);
+                      heading.current?.focus({ preventScroll: true });
+                      heading.current?.scrollIntoView({ block: "start" });
+                    }}
+                  />
+                </nav>
+              )}
+              <p className={css.note}>
                 {t(
-                  "Manifold is the seller for these purchases. An Outlet records who referred the purchase; your contract of sale is with Manifold.",
+                  "Manifold sells each game. The Outlet shown is the one that referred you.",
                 )}
               </p>
             </section>
           ) : (
-            <section className="mt-8 flex flex-col items-center rounded-xl border border-white/[0.08] bg-[#14101c] px-6 py-14 text-center">
-              <PackageX size={34} className="text-violet-300" />
-              <h2 className="mt-5 text-xl font-bold">
-                {t("No purchases yet")}
-              </h2>
-              <p className="mt-2 max-w-md text-sm leading-6 text-white/75">
+            <section className={account.empty}>
+              <strong>{t("No purchases yet")}</strong>
+              <p>
                 {t(
-                  "When you buy a game, the exact transaction will appear here.",
+                  "When you buy a game, it will appear here with the amount you paid.",
                 )}
               </p>
-              <div className="mt-6 flex flex-wrap justify-center gap-3">
-                <Link
-                  href="/store"
-                  className="rounded-lg bg-linear-to-r from-fuchsia-600 to-violet-600 px-5 py-3 text-sm font-bold text-white hover:brightness-110"
-                >
-                  {t("Browse games")}
-                </Link>
-                <Link
-                  href="/store#outlets"
-                  className="rounded-lg border border-white/20 px-5 py-3 text-sm font-bold hover:bg-white/10"
-                >
-                  {t("Discover Outlets")}
-                </Link>
+              <div className={library.links}>
+                <Link href="/store">{t("Browse games")}</Link>
+                <Link href="/store#outlets">{t("Discover Outlets")}</Link>
               </div>
             </section>
           )}
@@ -223,5 +293,5 @@ export default function PurchasesPage() {
 }
 
 PurchasesPage.getLayout = function getLayout(page: ReactElement) {
-  return <StoreHomeLayout>{page}</StoreHomeLayout>;
+  return <StoreHomeLayout compactSidebar>{page}</StoreHomeLayout>;
 };

@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { Pencil, Trash2, ThumbsUp, ThumbsDown } from "lucide-react";
 import { useI18n } from "lib/i18n";
+import type { AvatarStyle } from "generated/prisma/enums";
+import { ProfileAvatar } from "./ProfileAvatar";
 
 export type Review = {
   id: string;
@@ -12,6 +14,7 @@ export type Review = {
   user?: {
     id?: string;
     username: string;
+    avatar_style?: AvatarStyle;
   };
   username?: string;
 };
@@ -62,13 +65,15 @@ export function ReviewCard({
     <div
       className={`flex flex-col gap-4 rounded-xl border p-5 ${isOwn ? "border-violet-400/25 bg-violet-500/[0.08]" : "border-white/[0.08] bg-white/[0.025]"}`}
     >
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-violet-400/20 bg-violet-500/15 text-sm font-black uppercase text-violet-300">
-            {username[0]}
-          </div>
-          <div className="flex flex-col">
-            <span className="font-black text-sm">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-3">
+          <ProfileAvatar
+            username={username}
+            variant={review.user?.avatar_style ?? "default"}
+            size={36}
+          />
+          <div className="flex min-w-0 flex-col">
+            <span className="font-black text-sm [overflow-wrap:anywhere]">
               {username}{" "}
               {isOwn && (
                 <span className="ml-2 text-xs text-violet-300">

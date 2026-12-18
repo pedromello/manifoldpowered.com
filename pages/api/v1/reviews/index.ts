@@ -26,6 +26,7 @@ export default createRouter<NextApiRequest, NextApiResponse>()
   .handler(controller.errorHandlers);
 
 async function getHandler(req: NextApiRequest, res: NextApiResponse) {
+  res.setHeader("Cache-Control", "private, no-store");
   const parsedQuery = querySchema.safeParse(req.query);
 
   if (!parsedQuery.success) {

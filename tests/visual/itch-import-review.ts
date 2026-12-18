@@ -232,7 +232,7 @@ async function submit(
   const { source, title } = project;
   const initial = expectedCode === 201 && project === included;
   await page
-    .getByLabel("URL do projeto no itch.io")
+    .getByLabel("Link do jogo", { exact: true })
     .fill(expectedCode === 201 ? source : source + "/?utm_source=browser");
   const [previewResponse] = await Promise.all([
     page.waitForResponse(
@@ -340,7 +340,7 @@ async function submit(
     exact: true,
   });
   assert.equal(await home.getAttribute("href"), "/pt-BR/store");
-  assert.equal(await another.getAttribute("href"), "/pt-BR/games/itch-import");
+  assert.equal(await another.getAttribute("href"), "/pt-BR/games/import");
   await page.waitForURL(
     (url) => url.searchParams.get("receipt") === receipt.id,
   );
@@ -566,8 +566,8 @@ async function exercise(browser: Browser) {
   const submitter = await context(browser, await account("submitter"));
   const page = await enterFromStore(
     submitter,
-    "Importar do itch.io",
-    "/pt-BR/games/itch-import",
+    "Importar jogo",
+    "/pt-BR/games/import",
     true,
   );
   const homeLink = page.getByRole("link", {
@@ -576,7 +576,7 @@ async function exercise(browser: Browser) {
   });
   await page.getByRole("banner").waitFor();
   assert.equal(await homeLink.getAttribute("href"), "/pt-BR/store");
-  const urlField = page.getByLabel("URL do projeto no itch.io");
+  const urlField = page.getByLabel("Link do jogo", { exact: true });
   await urlField.fill(source);
   assert.equal(
     await page.getByRole("combobox", { name: "Edição no itch.io" }).count(),
@@ -637,9 +637,8 @@ async function exercise(browser: Browser) {
   await page.getByRole("link", { name: "Início", exact: true }).click();
   await page.waitForURL(new URL("/pt-BR/store", origin).href);
   await page.getByRole("button", { name: "Menu do usuário" }).first().click();
-  await page
-    .getByRole("link", { name: "Importar do itch.io", exact: true })
-    .click();
+  await page.getByRole("link", { name: "Importar jogo", exact: true }).click();
+  await page.getByText("Meus envios do itch.io", { exact: true }).click();
   const own = page
     .getByRole("region", { name: "Seus envios" })
     .getByRole("listitem")

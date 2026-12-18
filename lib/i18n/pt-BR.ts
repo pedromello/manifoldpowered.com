@@ -474,6 +474,16 @@ export const ptBR: Record<string, string> = {
   "User ID": "ID do usuário",
   "User menu": "Menu do usuário",
   "My account": "Minha conta",
+  "Edit avatar": "Editar avatar",
+  "Avatar style": "Estilo do avatar",
+  Default: "Padrão",
+  Characters: "Personagens",
+  "Save avatar": "Salvar avatar",
+  "Your avatar appears on your reviews.":
+    "Seu avatar aparece nas suas avaliações.",
+  "Could not save your avatar. Try again.":
+    "Não foi possível salvar o avatar. Tente de novo.",
+  "Saving…": "Salvando…",
   "Import games": "Importar jogos",
   "Sign out of account": "Sair da conta",
   "Signing out…": "Saindo…",
@@ -688,6 +698,11 @@ export const ptBR: Record<string, string> = {
   "Backoffice navigation": "Navegação da administração",
   "Creator workspace": "Área de criadores",
   "Creator workspace navigation": "Navegação da área de criadores",
+  "Expand sidebar": "Expandir barra lateral",
+  "Collapse sidebar": "Recolher barra lateral",
+  "Claim a game": "Reivindicar jogo",
+  More: "Mais",
+  "More options": "Mais opções",
   Curation: "Curadoria",
   Currencies: "Moedas",
   "All currencies": "Todas",
@@ -717,7 +732,19 @@ export const ptBR: Record<string, string> = {
   "Files for {game}": "Arquivos de {game}",
   "Connected apps": "Aplicativos conectados",
   "My Outlets": "Minhas Outlets",
+  "Filter by status": "Filtrar por status",
+  "All ({count})": "Todas ({count})",
+  "Published ({count})": "Publicadas ({count})",
+  "Drafts ({count})": "Rascunhos ({count})",
+  Manage: "Gerenciar",
   "My Studios": "Meus Studios",
+  "Filter by role": "Filtrar por função",
+  "All roles ({count})": "Todos ({count})",
+  "Owner ({count})": "Proprietário ({count})",
+  "Member ({count})": "Membro ({count})",
+  "New Studio": "Novo Studio",
+  "Open Studio": "Abrir Studio",
+  "We couldn't load your Studios.": "Não foi possível carregar seus Studios.",
   Rates: "Cotações",
   Revenue: "Receita",
   Store: "Loja",
@@ -931,6 +958,24 @@ export const ptBR: Record<string, string> = {
   "No purchases yet": "Nenhuma compra ainda",
   "Preparing...": "Preparando...",
   "Purchase history": "Histórico de compras",
+  "Purchase date": "Data da compra",
+  "Amount paid": "Valor pago",
+  "Purchase history pages": "Páginas do histórico de compras",
+  "Via {outlet}": "Via {outlet}",
+  "Via an Outlet": "Via uma Outlet",
+  "Purchase details for {game} on {date}":
+    "Detalhes da compra de {game} em {date}",
+  Seller: "Vendedor",
+  "Local time": "Hora local",
+  "Purchase currency": "Moeda",
+  "Purchase ID": "Código da compra",
+  "Copy purchase ID": "Copiar código da compra",
+  "Select the code to copy it manually.":
+    "Selecione o código para copiar manualmente.",
+  "When you buy a game, it will appear here with the amount you paid.":
+    "Quando você comprar um jogo, ele vai aparecer aqui com o valor pago.",
+  "Manifold sells each game. The Outlet shown is the one that referred you.":
+    "A venda é feita pelo Manifold. Quando há uma indicação, mostramos o nome da Outlet.",
   "Purchase History | Manifold": "Histórico de compras | Manifold",
   "Starting...": "Iniciando...",
   "There was an error initiating the download.":
@@ -1168,6 +1213,22 @@ export const ptBR: Record<string, string> = {
     "Tem alguma dúvida ou quer falar sobre o Manifold?",
   "Import a Game from Steam": "Importar um jogo da Steam",
   "Import from Steam": "Importar da Steam",
+  "Add a game to Manifold’s public catalog.":
+    "Adicione um jogo ao catálogo público do Manifold.",
+  "Steam link or App ID": "Link da Steam ou App ID",
+  "Paste a link or enter an ID": "Cole o link ou digite o ID",
+  Paste: "Colar",
+  "Clear field": "Limpar campo",
+  "Paste directly into the field.": "Cole diretamente no campo.",
+  "Enter a Steam game page link or a numeric App ID.":
+    "Use o link da página do jogo na Steam ou um App ID numérico.",
+  "Where do I find the App ID?": "Onde encontro o App ID?",
+  "On the game's Steam page, look for the number after /app/ in the address.":
+    "Na página do jogo na Steam, procure o número depois de /app/ no endereço.",
+  "Importing a game does not grant ownership or link it to a Studio.":
+    "A importação não transfere a propriedade do jogo nem o vincula a um Studio.",
+  "Checking Steam…": "Consultando a Steam…",
+  "Updating the catalog…": "Atualizando o catálogo…",
   "Edit Studio": "Editar Studio",
   "Studio image URL": "Link da imagem do Studio",
   "Studio image preview": "Prévia da imagem do Studio",
@@ -1336,6 +1397,27 @@ export const ptBR: Record<string, string> = {
   "Leave pending": "Manter pendente",
   "Publish catalog link": "Publicar vínculo no catálogo",
   "Import Game": "Importar jogo",
+  "Game link": "Link do jogo",
+  "Paste the game link": "Cole o link do jogo",
+  "Supported stores": "Lojas compatíveis",
+  "View in store": "Ver na loja",
+  "Which links can I use?": "Quais links posso usar?",
+  "Use a Steam game link or its numeric App ID.":
+    "Na Steam, use o link do jogo ou o App ID, o número depois de /app/ no endereço.",
+  "Use a Brazilian or US Nintendo eShop product link.":
+    "Na Nintendo eShop, use o link do produto na loja brasileira ou dos EUA.",
+  "Use the specific edition’s product link from the Brazilian or US PlayStation Store.":
+    "Na PlayStation Store, use o link da edição do jogo na loja brasileira ou dos EUA.",
+  "Use a public itch.io project link. Choose the edition after previewing it.":
+    "No itch.io, use o link público do projeto. Escolha a edição depois de ver a prévia.",
+  "Checking game…": "Consultando o jogo…",
+  "My itch.io submissions": "Meus envios do itch.io",
+  "Paste a game link from one of the supported stores.":
+    "Cole o link de um jogo de uma das lojas compatíveis.",
+  "Your account cannot import from this store.":
+    "Sua conta não tem permissão para importar desta loja.",
+  "You can check the project and choose the edition before submitting it for review.":
+    "Confira a prévia e escolha a edição antes de enviar o jogo para moderação.",
   "Importing into {name}": "Importando para {name}",
   "Importing...": "Importando...",
   "Enter a valid Steam store link (e.g. https://store.steampowered.com/app/400/) or a numeric App ID.":

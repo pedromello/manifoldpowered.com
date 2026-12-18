@@ -102,6 +102,7 @@ describe("Use case: Registration Flow (all successful)", () => {
       username: "registration-flow",
       email: "registration-flow@manifoldpowered.com",
       password: newUserWithPassword.password,
+      avatar_style: "default",
       import_rate_limit_enabled: true,
       features: [
         "create:session",
@@ -185,6 +186,7 @@ describe("Use case: Registration Flow (all successful)", () => {
     expect(getUserResponseJson).toEqual({
       id: newUser.id,
       username: "registration-flow",
+      avatar_style: "default",
       email: "registration-flow@manifoldpowered.com",
       features: [
         "create:session",

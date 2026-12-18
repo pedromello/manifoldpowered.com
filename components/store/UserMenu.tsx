@@ -1,5 +1,5 @@
 import Link from "next/link";
-import useSWR from "swr";
+import useSWR, { useSWRConfig } from "swr";
 import {
   User,
   LogOut,
@@ -11,7 +11,7 @@ import {
   Download,
   Link2,
   Receipt,
-  ChevronDown,
+  Pencil,
   X,
   type LucideIcon,
 } from "lucide-react";
@@ -21,9 +21,16 @@ import { useI18n } from "lib/i18n";
 import { fetchJson } from "lib/api-client";
 import { acceptProductEventContext } from "lib/product-events-client";
 import account from "components/account/Account.module.css";
+import { AvatarEditor, ProfileAvatar } from "./ProfileAvatar";
+import type { AvatarStyle } from "generated/prisma/enums";
 import css from "./UserMenu.module.css";
 
-type MenuUser = { username: string; features: string[] };
+type MenuUser = {
+  id: string;
+  username: string;
+  features: string[];
+  avatar_style?: AvatarStyle;
+};
 
 export function UserMenu({
   variant = "default",
@@ -31,11 +38,17 @@ export function UserMenu({
   variant?: "default" | "store-home";
 }) {
   const router = useRouter();
+  const { mutate: refresh } = useSWRConfig();
   const { t } = useI18n();
   const [isOpen, setIsOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [draft, setDraft] = useState<{
+    userId: string;
+    style: AvatarStyle;
+  } | null>(null);
   const wrapper = useRef<HTMLDivElement>(null);
+  const editButton = useRef<HTMLButtonElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const id = useId();
@@ -49,11 +62,47 @@ export function UserMenu({
     shouldRetryOnError: false,
   });
   const expanded = isOpen && !!user && !error && !isLoading;
+  const avatar = user?.avatar_style ?? "default";
+  const editing = expanded && draft?.userId === user?.id && !!draft;
+  const displayedStyle = editing ? draft.style : avatar;
+
+  async function saveAvatar(style: AvatarStyle) {
+    const response = await fetch("/api/v1/user/avatar", {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Expected-Account": user.id,
+      },
+      body: JSON.stringify({ avatar_style: style }),
+    });
+    if (!response.ok) {
+      if ([401, 403, 409].includes(response.status)) void mutate();
+      throw new Error("Could not save avatar");
+    }
+    const saved = await response.json();
+    if (saved.avatar_style !== style) throw new Error("Unexpected avatar");
+    await mutate(
+      (current) =>
+        current?.id === user.id ? { ...current, avatar_style: style } : current,
+      { revalidate: false },
+    );
+    void refresh(
+      (key) => typeof key === "string" && key.startsWith("/api/v1/reviews?"),
+    );
+  }
+  function returnToMenu() {
+    setDraft(null);
+    requestAnimationFrame(() =>
+      editButton.current?.focus({ preventScroll: true }),
+    );
+  }
   function close() {
+    setDraft(null);
     setIsOpen(false);
   }
   const dismiss = useCallback(() => {
     dialog.current?.close();
+    setDraft(null);
     setIsOpen(false);
     trigger.current?.focus({ preventScroll: true });
   }, []);
@@ -147,18 +196,6 @@ export function UserMenu({
     : can("review:itch_submission:any") || can("read:game:any")
       ? "/backoffice/games"
       : null;
-  const imports = [
-    ["Steam", "/games/steam-import", "Import from Steam"],
-    ...(can("import:itch_game")
-      ? [["itch.io", "/games/itch-import", "Import from itch.io"]]
-      : []),
-    [
-      "PlayStation Store",
-      "/games/playstation-import",
-      "Import from PlayStation Store",
-    ],
-    ["Nintendo eShop", "/games/nintendo-import", "Import from Nintendo eShop"],
-  ];
   function entry(href: string, label: string, Icon: LucideIcon) {
     return (
       <Link
@@ -178,39 +215,75 @@ export function UserMenu({
       <button
         ref={trigger}
         type="button"
-        className={css.trigger}
+        className={`${css.trigger} ${displayedStyle !== "default" ? css.illustrated : ""}`}
         aria-label={t("User menu")}
         aria-expanded={expanded}
         aria-haspopup="dialog"
         aria-controls={expanded ? id : undefined}
         onClick={() => {
           setFailed(false);
+          setDraft(null);
           setIsOpen(!isOpen);
         }}
       >
-        {user.username?.charAt(0).toUpperCase() || <User size={18} />}
+        <ProfileAvatar
+          username={user.username}
+          variant={displayedStyle}
+          size={40}
+        />
       </button>
       {expanded && (
         <dialog
           ref={dialog}
           id={id}
-          className={css.panel}
-          aria-labelledby={id + "-account"}
+          className={`${css.panel} ${editing ? css.editing : ""}`}
+          aria-label={editing ? undefined : t("My account")}
+          aria-labelledby={editing ? id + "-avatar" : undefined}
           onCancel={(event) => {
             event.preventDefault();
-            dismiss();
+            if (editing) returnToMenu();
+            else dismiss();
           }}
           onClick={(event) => {
             if (event.target === event.currentTarget) dismiss();
           }}
         >
-          <div className={css.surface}>
+          {editing && (
+            <AvatarEditor
+              titleId={id + "-avatar"}
+              username={user.username}
+              current={avatar}
+              draft={draft.style}
+              onChange={(style) => setDraft({ userId: user.id, style })}
+              save={saveAvatar}
+              onReturn={returnToMenu}
+            />
+          )}
+          <div className={css.surface} hidden={editing}>
             <div className={css.identity}>
-              <span className={css.pilot} aria-hidden="true" />
-              <div id={id + "-account"}>
-                <span>{t("My account")}</span>
-                <strong title={user.username}>{user.username}</strong>
-              </div>
+              <button
+                type="button"
+                ref={editButton}
+                className={css.editAvatar}
+                aria-label={t("Edit avatar")}
+                aria-describedby={id + "-name"}
+                onClick={() => setDraft({ userId: user.id, style: avatar })}
+              >
+                <ProfileAvatar
+                  username={user.username}
+                  variant={avatar}
+                  size={52}
+                />
+                <span className={css.name}>
+                  <strong id={id + "-name"} title={user.username}>
+                    {user.username}
+                  </strong>
+                  <span>
+                    <Pencil size={13} aria-hidden="true" />
+                    {t("Edit avatar")}
+                  </span>
+                </span>
+              </button>
               <button
                 type="button"
                 className={css.close}
@@ -230,32 +303,7 @@ export function UserMenu({
                   entry("/account/connections", "Connected apps", Link2)}
               </div>
               <div className={css.group}>
-                <details className={css.imports}>
-                  <summary className={css.item}>
-                    <Download size={18} aria-hidden="true" />
-                    {t("Import games")}
-                    <ChevronDown
-                      aria-hidden="true"
-                      size={16}
-                      className={css.chevron}
-                    />
-                  </summary>
-                  <div className={css.sources}>
-                    {imports.map(([name, href, label]) => (
-                      <Link
-                        key={href}
-                        href={href}
-                        onClick={close}
-                        aria-label={t(label)}
-                        aria-current={
-                          router.pathname === href ? "page" : undefined
-                        }
-                      >
-                        {name}
-                      </Link>
-                    ))}
-                  </div>
-                </details>
+                {entry("/games/import", "Import Game", Download)}
                 {entry("/studio", "My Studios", Building2)}
                 {entry("/store/mine", "My Outlets", Store)}
                 {admin && entry(admin, "Backoffice", Shield)}

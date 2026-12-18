@@ -18,10 +18,17 @@ datasource db {
   provider = "postgresql"
 }
 
+enum AvatarStyle {
+  default
+  arcade
+  characters
+}
+
 model User {
-  id       String @id @default(uuid())
+  id           String      @id @default(uuid())
   // For reference, github limits size to 39 characters
-  username String @unique @db.VarChar(30)
+  username     String      @unique @db.VarChar(30)
+  avatar_style AvatarStyle @default(default)
 
   // Why 234 characters? https://stackoverflow.com/a/1199238
   email String @unique @db.VarChar(234)

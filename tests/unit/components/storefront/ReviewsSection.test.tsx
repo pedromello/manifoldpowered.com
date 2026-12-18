@@ -33,6 +33,41 @@ const actions = {
 };
 
 describe("ReviewsSection preview policy", () => {
+  test("each review renders the current style of its author, including the viewer", () => {
+    const markup = renderToStaticMarkup(
+      <ReviewsSection
+        reviews={reviews({
+          userReview: {
+            id: "mine",
+            user: { username: "Caio", avatar_style: "characters" },
+            message: "Gostei da história.",
+            recommended: true,
+          },
+          list: [
+            {
+              id: "another",
+              user: { username: "Ágata", avatar_style: "arcade" },
+              message: "Adorei o final.",
+              recommended: true,
+            },
+            {
+              id: "default",
+              user: { username: "Mika", avatar_style: "default" },
+              message: "Muito bom.",
+              recommended: true,
+            },
+          ],
+          total: 3,
+        })}
+        {...actions}
+      />,
+    );
+    expect(markup).toContain('src="/images/account/personagens/C.webp"');
+    expect(markup).toContain('src="/images/account/arcade/A.webp"');
+    expect(markup).toContain(">M</span>");
+    expect(markup).not.toContain("/M.webp");
+  });
+
   test("hides the review composer action in a read-only preview", () => {
     const markup = renderToStaticMarkup(
       <ReviewsSection reviews={reviews()} readOnly {...actions} />,

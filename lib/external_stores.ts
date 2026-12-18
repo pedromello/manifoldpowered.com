@@ -53,7 +53,18 @@ export const externalStores = {
     endpoint: "/api/v1/items/games/steam-import",
     requestField: "steam_app_id",
     permission: "import:steam_game",
-    normalizeReference: extractSteamAppId,
+    normalizeReference(input) {
+      const value = input.trim();
+      const id = extractSteamAppId(value);
+      // Match the API's positive integer limit before showing a recognized ID.
+      if (!id || !/^[1-9]\d{0,19}$/.test(id)) return null;
+      if (value === id) return id;
+      return /^(?:https?:\/\/)?store\.steampowered\.com\/app\/\d+(?:[/?#]|$)/i.test(
+        value,
+      )
+        ? id
+        : null;
+    },
     input: {
       type: "text",
       placeholder: "https://store.steampowered.com/app/400/Portal/",
@@ -64,8 +75,7 @@ export const externalStores = {
       description:
         "It will join the public catalog as an unclaimed game. Importing it does not give you ownership.",
       inputLabel: "Steam store link or App ID",
-      invalidReference:
-        "Enter a valid Steam store link (e.g. https://store.steampowered.com/app/400/) or a numeric App ID.",
+      invalidReference: "Enter a Steam game page link or a numeric App ID.",
       failure: "Steam import failed.",
       refresh: "Update from Steam",
     },

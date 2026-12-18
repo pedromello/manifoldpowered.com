@@ -679,22 +679,10 @@ export function CatalogCurationWorkspace({
             {t("Your Games")}
           </h2>
           <Link
-            href="/games/nintendo-import"
+            href="/games/import"
             className="mt-3 inline-block text-sm font-bold text-violet-200"
           >
-            {t("Import from Nintendo eShop")}
-          </Link>
-          <Link
-            href="/games/playstation-import"
-            className="ml-4 mt-3 inline-block text-sm font-bold text-violet-200"
-          >
-            {t("Import from PlayStation Store")}
-          </Link>
-          <Link
-            href="/games/itch-import"
-            className="ml-4 mt-3 inline-block text-sm font-bold text-violet-200"
-          >
-            {t("Import from itch.io")}
+            {t("Import Game")}
           </Link>
           <p className="mt-2 max-w-2xl text-sm font-semibold leading-relaxed text-white/50">
             {t(
