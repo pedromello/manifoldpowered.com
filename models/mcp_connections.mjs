@@ -26,15 +26,13 @@ export function connectionStore(
     WHERE owner=? AND id=? AND revoked IS NULL`);
   return {
     list(web) {
-      return list
-        .all(owner(web))
-        .map((row) => ({
-          id: row.id,
-          kind: row.kind,
-          automatic: !!row.offline,
-          connectedAt: row.since * 1000,
-          lastUsedAt: row.last_used === null ? null : row.last_used * 1000,
-        }));
+      return list.all(owner(web)).map((row) => ({
+        id: row.id,
+        kind: row.kind,
+        automatic: !!row.offline,
+        connectedAt: row.since * 1000,
+        lastUsedAt: row.last_used === null ? null : row.last_used * 1000,
+      }));
     },
     revoke(web, id) {
       return remove.run(now(), owner(web), id).changes === 1;
