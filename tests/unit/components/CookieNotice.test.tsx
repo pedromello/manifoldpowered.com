@@ -12,6 +12,7 @@ import { readChoice } from "lib/cookie-preferences";
 import { ANALYTICS, ESSENTIAL, CONSENT_COOKIE } from "contracts/cookie-consent";
 
 const mockRouter = {
+  events: { on: jest.fn(), off: jest.fn() },
   locale: "pt-BR",
   pathname: "/store",
   isReady: true,

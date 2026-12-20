@@ -16,11 +16,12 @@
   inset: 0 0 0 46%;
   z-index: 1;
   overflow: hidden;
+  touch-action: pan-y pinch-zoom;
 }
 .shade {
   position: absolute;
   inset: 0;
-  z-index: 0;
+  z-index: -1;
   background: linear-gradient(
     90deg,
     rgba(11, 8, 18, 0.9) 0%,
@@ -30,14 +31,51 @@
   );
 }
 .copy {
-  position: relative;
-  z-index: 2;
+  /* The artwork inside the link is positioned against the hero. */
   display: flex;
   flex-direction: column;
   width: 46%;
   height: 100%;
   padding: 32px 52px;
   text-shadow: 0 2px 12px #0005;
+}
+.explore {
+  display: flex;
+  border-radius: 8px;
+}
+.explore:focus-visible,
+.explore:focus-visible .artwork {
+  outline: 2px solid #c4b5fd;
+  outline-offset: -3px;
+}
+.explore:focus-visible {
+  outline-offset: 4px;
+}
+.explore:is(:hover, :focus-visible) > span {
+  background-color: #ede9fe;
+}
+.explore:is(:hover, :focus-visible) .artwork {
+  filter: brightness(1.1);
+}
+.explore:active .artwork {
+  filter: brightness(0.8);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .artwork,
+  .explore > span,
+  .explore svg,
+  .thumbnail {
+    transition:
+      filter 160ms,
+      background-color 160ms,
+      transform 160ms;
+  }
+  .explore:is(:hover, :focus-visible) > span svg {
+    transform: translateX(3px);
+  }
+  .explore:active > span {
+    transform: scale(0.96);
+  }
 }
 .title {
   display: -webkit-box;
@@ -138,7 +176,7 @@
 }
 @media (max-width: 767px) {
   .hero {
-    height: 540px;
+    height: 496px;
   }
   .artwork {
     inset: 0 0 auto;
@@ -158,7 +196,7 @@
     padding: 186px 36px 24px;
   }
   .title {
-    font-size: 28px;
+    font-size: clamp(23px, 6.7vw, 28px);
   }
   .footer {
     gap: 12px;

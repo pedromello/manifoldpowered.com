@@ -83,6 +83,7 @@ function Carousel({ slides }: { slides: SelectionPageApi[] }) {
   const choices = useRef<Array<HTMLButtonElement | null>>([]);
   const active = useRef(0);
   const touch = useRef<{ x: number; y: number } | null>(null);
+  const swiped = useRef(false);
   const multiple = slides.length > 1;
 
   useEffect(() => {
@@ -195,10 +196,11 @@ function Carousel({ slides }: { slides: SelectionPageApi[] }) {
         }
       }}
       onTouchStart={(event) => {
+        swiped.current = false;
+        const target = event.target as HTMLElement;
         if (
-          (event.target as HTMLElement).closest(
-            "button, a, [data-carousel-navigation]",
-          )
+          !target.closest("[data-selection-artwork]") &&
+          target.closest("button, a, [data-carousel-navigation]")
         )
           return;
         touch.current = {
@@ -215,19 +217,23 @@ function Carousel({ slides }: { slides: SelectionPageApi[] }) {
           multiple &&
           Math.abs(distance) > 50 &&
           Math.abs(distance) > Math.abs(vertical) * 1.4
-        )
+        ) {
+          swiped.current = true;
           choose(index + (distance < 0 ? 1 : -1));
+        }
         touch.current = null;
         clock.current?.block("touch", false);
       }}
-      onTouchCancel={() => clock.current?.block("touch", false)}
+      onTouchCancel={() => {
+        touch.current = null;
+        clock.current?.block("touch", false);
+      }}
     >
       <article
         className={styles.hero}
         aria-label={entry.selection.title}
         aria-roledescription={t("slide")}
       >
-        <SelectionArtwork src={selectionArtwork(entry)} eager={index === 0} />
         <div className={styles.shade} aria-hidden="true" />
         <div className={styles.copy}>
           <p className="text-xs font-bold uppercase tracking-[.18em] text-violet-200">
@@ -255,10 +261,24 @@ function Carousel({ slides }: { slides: SelectionPageApi[] }) {
             </Link>
             <Link
               href={entry.selection.public_path}
-              className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-white px-5 text-sm font-bold text-[#171120] hover:bg-violet-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-violet-300"
+              className={styles.explore}
+              onPointerDown={() => {
+                swiped.current = false;
+              }}
+              onClick={(event) => {
+                // Some touch browsers synthesize a click after a swipe.
+                if (swiped.current && event.detail > 0) event.preventDefault();
+                swiped.current = false;
+              }}
             >
-              {t("Explore selection")}
-              <ArrowRight size={16} aria-hidden="true" />
+              <SelectionArtwork
+                src={selectionArtwork(entry)}
+                eager={index === 0}
+              />
+              <span className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-white px-5 text-sm font-bold text-[#171120]">
+                {t("Explore selection")}
+                <ArrowRight size={16} aria-hidden="true" />
+              </span>
             </Link>
           </div>
         </div>
