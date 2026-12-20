@@ -95,21 +95,25 @@ export const getServerSideProps: GetServerSideProps = async (context) => {
             webserver.getOrigin(),
           );
           if (isPreview) reviewUrl.searchParams.set("preview", "1");
-          const reviewResponse = await fetch(reviewUrl, { headers });
+          const affiliateUrl = new URL(
+            `/api/v1/stores/${encodeURIComponent(storeSlug)}/affiliate-links`,
+            webserver.getOrigin(),
+          );
+          affiliateUrl.searchParams.set("game_slug", slug);
+          if (isPreview) affiliateUrl.searchParams.set("preview", "1");
+
+          // Once the Outlet is validated these reads can run in parallel.
+          const [reviewResponse, affiliateResponse] = await Promise.all([
+            fetch(reviewUrl, { headers }),
+            fetch(affiliateUrl, { headers }).catch(() => null),
+          ]);
           if (reviewResponse.ok) {
             const payload = await reviewResponse.json();
             outletReview = payload.review ?? null;
           }
           try {
-            const affiliateUrl = new URL(
-              `/api/v1/stores/${encodeURIComponent(storeSlug)}/affiliate-links`,
-              webserver.getOrigin(),
-            );
-            affiliateUrl.searchParams.set("game_slug", slug);
-            if (isPreview) affiliateUrl.searchParams.set("preview", "1");
-            const response = await fetch(affiliateUrl, { headers });
-            if (response.ok) {
-              const payload = await response.json();
+            if (affiliateResponse?.ok) {
+              const payload = await affiliateResponse.json();
               if (
                 !store.published_revision?.id ||
                 isPreview ||

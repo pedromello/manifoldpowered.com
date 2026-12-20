@@ -96,6 +96,7 @@ export function DiscoverOutlets({
               <Link
                 href={`/store/${outlet.slug}`}
                 aria-label={outlet.name}
+                data-storefront="outlet-link"
                 className="block focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-300"
               >
                 <EditorialImage
@@ -106,6 +107,7 @@ export function DiscoverOutlets({
               <div className="p-5">
                 <Link
                   href={`/store/${outlet.slug}`}
+                  data-storefront="outlet-link"
                   className="flex min-w-0 items-center gap-3 rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-300"
                 >
                   <EditorialImage
@@ -143,6 +145,7 @@ export function DiscoverOutlets({
                 <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-4">
                   <Link
                     href={`/store/${outlet.slug}`}
+                    data-storefront="outlet-link"
                     className="inline-flex min-h-11 items-center text-xs font-bold text-violet-200"
                   >
                     {t("Explore community")}

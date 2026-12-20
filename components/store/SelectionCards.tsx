@@ -28,6 +28,7 @@ export function SelectionCards({
         <Link
           key={selection.id}
           id={`selection-${selection.slug}`}
+          data-storefront="selection-link"
           href={
             libraryQuery
               ? selectionLibraryItemPath(selection, libraryQuery, preview)

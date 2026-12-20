@@ -1,0 +1,82 @@
+.feedback {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 100;
+  pointer-events: none;
+}
+
+.track {
+  height: 3px;
+  overflow: hidden;
+  background: #7c3aed;
+}
+
+.track::before {
+  content: "";
+  display: block;
+  height: 100%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    #e9d5ff,
+    #f0abfc,
+    transparent
+  );
+}
+
+.label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  margin: calc(51px + env(safe-area-inset-top)) auto 0;
+  padding: 8px 14px;
+  border: 1px solid #c4b5fd55;
+  border-radius: 999px;
+  color: white;
+  background: #1c152a;
+  box-shadow: 0 4px 18px #0b081255;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.label svg {
+  color: #c4b5fd;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .track::before {
+    width: 45%;
+    animation: glide 1.25s ease-in-out infinite;
+  }
+
+  .label {
+    animation: enter 160ms ease-out;
+  }
+
+  .label svg {
+    animation: rotate 900ms linear infinite;
+  }
+}
+
+@keyframes glide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(225%);
+  }
+}
+
+@keyframes enter {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes rotate {
+  to {
+    transform: rotate(360deg);
+  }
+}

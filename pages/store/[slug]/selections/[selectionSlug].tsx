@@ -109,7 +109,7 @@ export default function SelectionPage({
     }
   }
   return (
-    <main className="min-h-screen bg-sf-bg px-4 py-6 pb-28 text-sf-fg sm:px-6 lg:px-10">
+    <main className="store-arrival min-h-screen bg-sf-bg px-4 py-6 pb-28 text-sf-fg sm:px-6 lg:px-10">
       <Head>
         <style
           key="selection-palette"
