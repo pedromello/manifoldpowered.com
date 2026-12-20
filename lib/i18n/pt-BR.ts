@@ -424,8 +424,6 @@ export const ptBR: Record<string, string> = {
   Library: "Biblioteca",
   "Loading...": "Carregando...",
   "Loading…": "Carregando…",
-  "Opening game…": "Abrindo jogo…",
-  "Opening selection…": "Abrindo seleção…",
   "Log in": "Entrar",
   Maintenance: "Manutenção",
   Member: "Membro",

@@ -11,7 +11,7 @@ jest.mock("next/router", () => ({ useRouter: () => mockRouter }));
 
 let host: HTMLDivElement;
 let root: Root;
-const status = () => host.querySelector('[role="status"]');
+const bar = () => host.querySelector('[role="progressbar"]');
 const emit = (event: string, ...args: unknown[]) =>
   act(() => {
     mockEvents.emit(event, ...args);
@@ -41,45 +41,52 @@ afterEach(() => {
   jest.useRealTimers();
 });
 
-test("shows the bar immediately but skips the announcement for a fast route", () => {
+test("shows an indeterminate bar immediately and removes it on completion", () => {
   start("/pt-BR/store");
-  expect(status().childElementCount).toBe(1);
-  act(() => jest.advanceTimersByTime(150));
-  expect(status().textContent).toBe("");
+  expect(bar().getAttribute("aria-label")).toBe("Carregando…");
+  expect(bar().hasAttribute("aria-valuenow")).toBe(false);
   emit("routeChangeComplete", "/pt-BR/store");
-  act(() => jest.advanceTimersByTime(1000));
-  expect(status().childElementCount).toBe(0);
+  expect(host.childElementCount).toBe(0);
 });
 
-test("slow routes announce the destination and ignore a late cancellation of a previous route", () => {
+test.each([
+  "/pt-BR/store/demo/selections/weekend",
+  "/pt-BR/item/peak?store=demo",
+  "/pt-BR/store",
+])("keeps only the bar on screen even when %s takes several seconds", (url) => {
+  start(url);
+  act(() => jest.advanceTimersByTime(5000));
+  expect(host.childElementCount).toBe(1);
+  expect(bar()).toBe(host.firstElementChild);
+  expect(bar().childNodes).toHaveLength(0);
+  expect(host.textContent).toBe("");
+});
+
+test("a late cancellation cannot hide the bar for the next route", () => {
   const selection = "/pt-BR/store/demo/selections/weekend";
   start(selection);
-  act(() => jest.advanceTimersByTime(400));
-  expect(status().textContent).toBe("Abrindo seleção…");
   start("/pt-BR/item/peak?store=demo");
   emit("routeChangeError", { cancelled: true }, selection);
-  act(() => jest.advanceTimersByTime(400));
-  expect(status().textContent).toBe("Abrindo jogo…");
+  expect(bar()).not.toBeNull();
   emit("routeChangeError", new Error("Unavailable"), "/item/peak?store=demo");
-  expect(status().childElementCount).toBe(0);
+  expect(bar()).toBeNull();
 });
 
 test("keeps in-page changes quiet and clears a pending transition on pagehide", () => {
   start("/store?page=2", true);
-  expect(status().childElementCount).toBe(0);
+  expect(bar()).toBeNull();
   start("/item/peak");
   emit("hashChangeStart", "/store#catalog");
-  expect(status().childElementCount).toBe(0);
+  expect(bar()).toBeNull();
   start("/store");
-  act(() => jest.advanceTimersByTime(400));
-  expect(status().textContent).toBe("Carregando…");
+  expect(bar()).not.toBeNull();
   act(() => {
     window.dispatchEvent(new Event("pagehide"));
   });
-  expect(status().childElementCount).toBe(0);
+  expect(bar()).toBeNull();
 });
 
-test("uses English for the default locale and removes the timer on unmount", () => {
+test("exposes an English accessible name in the default locale", () => {
   mockRouter.locale = "en";
   act(() =>
     root.render(
@@ -89,7 +96,6 @@ test("uses English for the default locale and removes the timer on unmount", () 
     ),
   );
   start("/item/peak");
-  act(() => jest.advanceTimersByTime(400));
-  expect(status().textContent).toBe("Opening game…");
-  start("/store");
+  expect(bar().getAttribute("aria-label")).toBe("Loading…");
+  expect(host.textContent).toBe("");
 });
