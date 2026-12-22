@@ -9,6 +9,8 @@ import authRateLimit from "infra/auth_rate_limit";
 import session from "models/session";
 import authorization from "models/authorization";
 import otp from "models/otp";
+import { desktopProof } from "contracts/desktop/google";
+import { issueDesktopCode } from "models/desktop-login";
 
 const base = process.env.NEXT_PUBLIC_NEON_AUTH_URL;
 const keys =
@@ -22,6 +24,7 @@ const claims = z.object({
 });
 const input = z
   .object({
+    desktop: desktopProof.optional(),
     code: z
       .string()
       .regex(/^\d{6}$/)
@@ -114,6 +117,11 @@ export default createRouter<NextApiRequest, NextApiResponse>()
     }
     if (!authorization.can(account, "create:session"))
       return res.status(403).end();
+    if (body.data.desktop) {
+      const code = await issueDesktopCode(account.id, body.data.desktop);
+      authRateLimit.reset(email);
+      return res.status(201).json({ code });
+    }
     const created = await session.create(account.id);
     authRateLimit.reset(email);
     controller.setSessionCookie(res, created.token);

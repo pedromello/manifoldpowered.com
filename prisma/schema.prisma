@@ -54,6 +54,17 @@ model NeonIdentity {
   @@map("neon_identities")
 }
 
+// Short-lived proof for the native Google sign-in exchange. Like Session,
+// this holds no user data and the account is resolved again on redemption.
+model DesktopLoginGrant {
+  digest     String   @id @db.Char(64)
+  user_id    String
+  expires_at DateTime
+
+  @@index([expires_at])
+  @@map("desktop_login_grants")
+}
+
 model Session {
   id         String   @id @default(uuid())
   token      String   @unique @db.VarChar(96)
