@@ -1,4 +1,5 @@
 import { FeaturedVideoField } from "components/creator/FeaturedVideoField";
+import { SelectionBroadcast } from "components/creator/SelectionBroadcast";
 import { featuredVideoUrl } from "contracts/featured-video";
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
@@ -581,6 +582,13 @@ function SelectionWorkspaceDraft({
                   </>
                 )}
               </div>
+              {canPublish && row.status === "PUBLISHED" && (
+                <SelectionBroadcast
+                  key={row.id + "-" + row.published_revision}
+                  url={`${path}/${encodeURIComponent(row.slug)}/broadcast`}
+                  busy={pending}
+                />
+              )}
             </div>
           )}
         </div>

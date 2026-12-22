@@ -561,8 +561,9 @@ model StoreFollow {
   user_id  String // Logical reference to User.id
   store_id String // Logical reference to Store.id
 
-  // No updated_at: a follow is immutable while it exists. Unfollowing and
-  // following again creates a new relationship with a new created_at.
+  // Opt-in is cleared on email change. A new follow always starts muted.
+  alert_token String? @unique
+  alert_at    DateTime?
   created_at DateTime @default(now())
 
   @@unique([user_id, store_id])
@@ -570,6 +571,47 @@ model StoreFollow {
   // Supports future recommendation fan-out without exposing follower data.
   @@index([store_id, created_at])
   @@map("store_follows")
+}
+
+model OutletAlertPilot {
+  store_id String @id
+  slot     Int    @unique
+
+  @@map("outlet_alert_pilots")
+}
+
+model OutletAlertSuppression {
+  email String @id
+
+  @@map("outlet_alert_suppressions")
+}
+
+// Only contacts created by this pilot are eligible for automatic cleanup.
+model OutletMarketingContact {
+  provider_id String @id
+
+  @@map("outlet_marketing_contacts")
+}
+
+model OutletBroadcast {
+  id             String   @id @default(uuid())
+  selection_id   String   @unique
+  revision_id    String
+  store_id       String
+  owner_id       String
+  week           DateTime @db.Date
+  slot           Int
+  audience       String[]
+  subject        String
+  path           String
+  status         String   @default("queued")
+  provider_id    String?
+  created_at     DateTime @default(now())
+  submitted_at   DateTime?
+  completed_at   DateTime?
+
+  @@unique([store_id, week, slot])
+  @@map("outlet_broadcasts")
 }
 
 enum GamePlatform {

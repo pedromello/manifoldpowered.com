@@ -5,6 +5,7 @@ import useSWR from "swr";
 import { ArrowLeft, Loader2 } from "lucide-react";
 import { BackofficeLayout } from "components/backoffice/BackofficeLayout";
 import { useI18n } from "lib/i18n";
+import { OutletAlertPilot } from "components/backoffice/OutletAlertPilot";
 
 interface BackofficeStore {
   id: string;
@@ -68,6 +69,7 @@ export default function BackofficeStoreDetailPage() {
               )}
             </div>
 
+            <OutletAlertPilot key={store.id} slug={store.slug} />
             <div className="grid grid-cols-2 gap-4 text-sm">
               <div>
                 <div className="text-white/40 font-bold uppercase text-xs tracking-wider mb-1">

@@ -215,6 +215,7 @@ const AVAILABLE_FEATURES = [
   "update:user:features:any",
   "read:studio:any",
   "read:store:any",
+  "manage:outlet_alert_pilot",
   "read:game:any",
   "update:game:status:any",
   "read:dashboard:any",
@@ -293,6 +294,7 @@ const ACTIVATED_USER_FEATURES = [
 // Holding an entry in this set identifies an existing administrator during backfill.
 // Independently delegated permissions belong in the admin grants below.
 const ADMIN_ONLY_FEATURES = [
+  "manage:outlet_alert_pilot",
   "read:home:any",
   "update:home:any",
   "read:user:any",
