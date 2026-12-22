@@ -303,6 +303,20 @@ body:has(.dialog[open]) {
     outline-offset: 0;
   }
 }
+@media (prefers-reduced-motion: no-preference) {
+  .notice {
+    animation: enter 180ms var(--ease);
+  }
+  .dialog[open]::backdrop {
+    animation: backdrop 160ms ease-out;
+  }
+}
+@keyframes backdrop {
+  from {
+    opacity: 0;
+  }
+}
+
 @keyframes enter {
   from {
     opacity: 0;

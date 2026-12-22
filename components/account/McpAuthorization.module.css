@@ -1,0 +1,166 @@
+@font-face {
+  font-family: "Manifold Manrope";
+  src: url("/fonts/manrope/latin.woff2") format("woff2");
+  font-weight: 200 800;
+  font-display: swap;
+}
+
+.page {
+  --ease: cubic-bezier(0.2, 0.75, 0.28, 1);
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  min-height: 100svh;
+  padding: max(20px, env(safe-area-inset-top))
+    max(16px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom))
+    max(16px, env(safe-area-inset-left));
+  background: #100d1b;
+  color: #faf9ff;
+  font:
+    500 1rem/1.55 "Manifold Manrope",
+    system-ui,
+    sans-serif;
+  overflow-wrap: anywhere;
+}
+.card {
+  width: min(100%, 28rem);
+  padding: clamp(1.4rem, 6vw, 2.25rem);
+  border: 1px solid #ffffff1c;
+  border-radius: 24px;
+  background: #1a1727;
+  box-shadow: 0 20px 65px #04020d47;
+}
+.brand,
+.actions button,
+.loading {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.brand {
+  margin-bottom: 26px;
+  letter-spacing: -0.02em;
+  font-weight: 700;
+}
+.brand svg {
+  color: #c4b5fd;
+}
+.card h1 {
+  font-size: clamp(1.48rem, 6vw, 1.72rem);
+  line-height: 1.22;
+  font-weight: 750;
+  letter-spacing: -0.036em;
+  text-wrap: balance;
+}
+.summary {
+  margin-top: 10px;
+  color: #e3e0ed;
+  text-wrap: pretty;
+}
+.note {
+  margin-top: 15px;
+  color: #bdb8ce;
+  font-size: 0.9rem;
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+.note strong {
+  font-weight: 650;
+  color: #ded7f7;
+}
+.actions {
+  display: grid;
+  gap: 10px;
+  margin-top: 26px;
+}
+.actions button {
+  cursor: pointer;
+  justify-content: center;
+  padding: 11px 14px;
+  min-height: 49px;
+  border-radius: 12px;
+  font-size: 0.96rem;
+  font-weight: 680;
+  touch-action: manipulation;
+}
+.primary {
+  background: #753ce0;
+  color: white;
+}
+.secondary {
+  background: transparent;
+  border: 1px solid #ffffff38;
+}
+.actions button:focus-visible {
+  outline: 3px solid #cec0ff;
+  outline-offset: 3px;
+}
+.actions button:disabled {
+  cursor: progress;
+}
+.actions button:enabled:active {
+  filter: brightness(0.91);
+}
+.safety {
+  margin-top: 20px;
+  text-align: center;
+  color: #b4aec6;
+  font-size: 0.82rem;
+  text-wrap: balance;
+}
+.loading {
+  color: #d6cdff;
+}
+@media (hover: hover) and (pointer: fine) {
+  .primary:enabled:hover {
+    background: #8046e4;
+  }
+  .secondary:enabled:hover {
+    background: #ffffff0e;
+    border-color: #ffffff55;
+  }
+}
+@media (max-height: 500px) {
+  .card {
+    padding-block: 18px;
+  }
+  .brand {
+    margin-bottom: 16px;
+  }
+  .actions,
+  .safety {
+    margin-top: 15px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .loading {
+    animation: appear 140ms ease-out 180ms backwards;
+  }
+  .card {
+    animation: appear 220ms var(--ease);
+  }
+  .spinner {
+    animation: spin 0.88s linear infinite;
+  }
+  .actions button {
+    transition:
+      background-color 140ms,
+      border-color 140ms,
+      transform 155ms var(--ease);
+  }
+  .actions button:enabled:active {
+    transform: scale(0.985);
+    transition-duration: 65ms;
+  }
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

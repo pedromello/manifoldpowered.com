@@ -144,8 +144,8 @@ export default function ConnectedApps({
           {apps?.length !== 0 && (
             <p>
               {msg(
-                "Os aplicativos podem ver sua lista de desejos. Eles não podem alterá-la nem fazer compras.",
-                "Apps can view your wishlist. They can’t edit it or make purchases.",
+                "Estes apps só podem ver os títulos da sua lista de desejos.",
+                "These apps can only see the titles on your wishlist.",
               )}
             </p>
           )}
@@ -198,8 +198,8 @@ export default function ConnectedApps({
           </strong>
           <p>
             {msg(
-              "Quando você autorizar um aplicativo a ler sua lista, ele aparecerá aqui.",
-              "Apps will appear here after you authorize them to read your wishlist.",
+              "Os apps que você autorizar aparecerão aqui.",
+              "Apps you authorize will appear here.",
             )}
           </p>
         </div>
@@ -268,8 +268,8 @@ export default function ConnectedApps({
               </summary>
               <p>
                 {msg(
-                  "O app pode renovar o acesso sem pedir sua autorização a cada consulta. Se a conexão expirar, ele poderá pedir que você autorize de novo.",
-                  "The app can renew its access without asking each time it reads your wishlist. If the connection expires, you may need to approve it again.",
+                  "O app pode consultar sua lista sem pedir permissão de novo. Para encerrar o acesso, selecione Desconectar.",
+                  "The app can read your wishlist without asking again. Select Disconnect to stop access.",
                 )}
               </p>
             </details>
@@ -292,15 +292,15 @@ export default function ConnectedApps({
           error={
             error
               ? msg(
-                  "Não foi possível confirmar a desconexão. Tente novamente ou atualize a página.",
-                  "We couldn’t confirm disconnection. Try again or reload the page.",
+                  "Não foi possível desconectar. Tente de novo.",
+                  "We couldn’t disconnect the app. Try again.",
                 )
               : undefined
           }
         >
           {msg(
-            "O app perde o acesso à sua lista na hora. Seus jogos continuam salvos.",
-            "The app loses access to your wishlist immediately. Your saved games stay on the list.",
+            "O app perde o acesso agora. Sua lista fica como está.",
+            "Access ends immediately. Your wishlist stays the same.",
           )}
         </ConfirmAction>
       )}

@@ -1,20 +1,25 @@
 import type { GetServerSideProps } from "next";
 import Head from "next/head";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useCallback } from "react";
 import { googleClient, neonUrl } from "components/GoogleLogin";
 import { parseRequest, checkRedirect, purpose, mcpPath } from "lib/mcp-policy";
-import { ArrowRight, ShieldCheck } from "lucide-react";
+import { ArrowRight, LoaderCircle, ShieldCheck } from "lucide-react";
+import { useI18n } from "lib/i18n";
+import css from "components/account/McpAuthorization.module.css";
 
 type Props = { step: "login" | "consent" };
-type Action = { text: string; run: () => Promise<void> };
-type Screen = {
-  title: string;
-  summary: string;
-  actions?: Action[];
-  client?: string;
-  offline?: boolean;
-  callback?: string;
-};
+type Proceed = () => Promise<void>;
+type Screen =
+  | { kind: "login" | "reconnect" | "link"; client: string; proceed: Proceed }
+  | {
+      kind: "consent";
+      client: string;
+      offline: boolean;
+      local: boolean;
+      proceed: Proceed;
+      decline: Proceed;
+    }
+  | { kind: "error" };
 type Auth = Awaited<ReturnType<typeof googleClient>>;
 
 export const getServerSideProps: GetServerSideProps<Props> = async ({
@@ -38,21 +43,11 @@ export const getServerSideProps: GetServerSideProps<Props> = async ({
   return { props: { step } };
 };
 
-const waiting: Screen = {
-  title: "Verificando a conexão",
-  summary: "Aguarde enquanto conferimos a solicitação.",
-};
-const failed: Screen = {
-  title: "Não foi possível concluir",
-  summary:
-    "Inicie uma nova conexão no aplicativo. Se o erro persistir, confira a seção Aplicativos conectados na sua conta.",
-};
-
 async function begin(step: Props["step"], show: (s: Screen) => void) {
   const query = new URLSearchParams(location.search);
   const issuer = neonUrl!.replace(/\/$/, "");
   const flow = parseRequest(query, location.origin + mcpPath);
-  const { client, offline, redirect } = flow;
+  const { client, offline } = flow;
   const auth: Auth = await googleClient();
   const current = await auth.getSession({ query: {} });
   if (current.error) throw new Error();
@@ -65,12 +60,7 @@ async function begin(step: Props["step"], show: (s: Screen) => void) {
     if (result.error) throw new Error();
   };
   if (!session) {
-    show({
-      title: "Conectar " + client.name,
-      summary:
-        "Use o mesmo login do Google vinculado à sua conta Manifold. Entrar não concede acesso à lista.",
-      actions: [{ text: "Entrar com Google", run: login }],
-    });
+    show({ kind: "login", client: client.name, proceed: login });
     return;
   }
   if (step === "login") {
@@ -115,32 +105,20 @@ async function begin(step: Props["step"], show: (s: Screen) => void) {
       const status = await permission("check");
       if (status === "new_session") {
         show({
-          title: "Entre novamente para reconectar",
-          summary:
-            "Esta conexão foi revogada. Uma nova sessão do Google é necessária.",
-          actions: [
-            {
-              text: "Iniciar nova sessão",
-              run: async () => {
-                if ((await auth.signOut({})).error) throw new Error();
-                location.reload();
-              },
-            },
-          ],
+          kind: "reconnect",
+          client: client.name,
+          proceed: async () => {
+            if ((await auth.signOut({})).error) throw new Error();
+            location.reload();
+          },
         });
         return;
       }
       if (status !== "ready") {
         show({
-          title: "Confira sua conta Manifold",
-          summary:
-            "Entre na loja com o Google e conclua o vínculo da sua conta. Depois, inicie uma nova conexão.",
-          actions: [
-            {
-              text: "Abrir login da loja",
-              run: async () => location.assign("/login"),
-            },
-          ],
+          kind: "link",
+          client: client.name,
+          proceed: async () => location.assign("/login"),
         });
         return;
       }
@@ -161,89 +139,206 @@ async function begin(step: Props["step"], show: (s: Screen) => void) {
     if (result.error) throw new Error();
   }
   show({
-    title: "Conectar " + client.name,
+    kind: "consent",
     client: client.name,
-    callback: new URL(redirect).host,
     offline,
-    summary:
-      "Permitir que " +
-      client.name +
-      " leia a sua lista de desejos da Manifold?",
-    actions: [
-      { text: "Autorizar leitura", run: () => decide(true) },
-      { text: "Recusar", run: () => decide(false) },
-    ],
+    local: client.kind === "codex",
+    proceed: () => decide(true),
+    decline: () => decide(false),
   });
 }
 
+// Keep copy and interaction states separate from the provider's signed flow.
+function screenCopy(screen: Screen, pt: boolean) {
+  const msg = (br: string, en: string) => (pt ? br : en);
+  switch (screen.kind) {
+    case "login":
+      return {
+        title: msg(`Conectar o ${screen.client}`, `Connect ${screen.client}`),
+        summary: msg(
+          "Use a conta Google vinculada à Manifold.",
+          "Use the Google account linked to Manifold.",
+        ),
+        action: msg("Entrar com Google", "Sign in with Google"),
+      };
+    case "consent":
+      return {
+        title: msg(`Conectar o ${screen.client}?`, `Connect ${screen.client}?`),
+        summary: msg(
+          "O app só poderá ver os títulos da sua lista de desejos.",
+          "The app can only see the titles on your wishlist.",
+        ),
+        action: msg("Autorizar leitura", "Allow read access"),
+      };
+    case "link":
+      return {
+        title: msg("Entre na Manifold", "Sign in to Manifold"),
+        summary: msg(
+          `Entre na loja com o Google. Depois, volte ao ${screen.client} e tente de novo.`,
+          `Sign in to the store with Google. Then try again in ${screen.client}.`,
+        ),
+        action: msg("Ir para a loja", "Go to the store"),
+      };
+    case "reconnect":
+      return {
+        title: msg(
+          `Reconectar o ${screen.client}?`,
+          `Reconnect ${screen.client}?`,
+        ),
+        summary: msg(
+          "Entre de novo com o Google para permitir o acesso.",
+          "Sign in again with Google to allow access.",
+        ),
+        action: msg("Entrar novamente", "Sign in again"),
+      };
+    case "error":
+      return {
+        title: msg("Não foi possível conectar", "Unable to connect"),
+        summary: msg(
+          "Volte ao aplicativo e inicie uma nova conexão.",
+          "Go back to the app and start a new connection.",
+        ),
+      };
+  }
+}
+
 export default function McpAuthorization({ step }: Props) {
-  const [screen, show] = useState<Screen>(waiting);
+  const { locale } = useI18n();
+  const pt = locale === "pt-BR";
+  const [screen, setScreen] = useState<Screen | null>(null);
+  const [pending, setPending] = useState<"proceed" | "decline" | null>(null);
   const started = useRef(false);
+  const submitting = useRef(false);
+  const show = useCallback((next: Screen) => {
+    submitting.current = false;
+    setPending(null);
+    setScreen(next);
+  }, []);
   useEffect(() => {
     if (started.current) return;
     started.current = true;
-    void begin(step, show).catch(() => show(failed));
-  }, [step]);
+    void begin(step, show).catch(() => show({ kind: "error" }));
+  }, [step, show]);
+  function submit(action: "proceed" | "decline", run: Proceed) {
+    if (submitting.current) return;
+    submitting.current = true;
+    setPending(action);
+    void run().catch(() => show({ kind: "error" }));
+  }
+  const copy = screen && screenCopy(screen, pt);
+  const busy = (
+    <LoaderCircle className={css.spinner} size={18} aria-hidden="true" />
+  );
+  const proceedLabel =
+    screen?.kind === "consent"
+      ? pt
+        ? "Autorizando…"
+        : "Allowing access…"
+      : pt
+        ? "Continuando…"
+        : "Continuing…";
   return (
     <>
       <Head>
-        <title>Conexão de aplicativo | Manifold</title>
+        <title>
+          {pt ? "Conectar aplicativo | Manifold" : "Connect app | Manifold"}
+        </title>
         <meta name="robots" content="noindex,nofollow" />
+        <meta
+          name="viewport"
+          content="width=device-width, initial-scale=1, viewport-fit=cover"
+        />
+        <meta name="theme-color" content="#100d1b" />
       </Head>
-      <main className="flex min-h-screen items-center justify-center bg-[#100d1b] px-5 py-12 text-white">
-        <section
-          className="w-full max-w-md rounded-3xl border border-white/10 bg-[#1a1727] p-7 shadow-2xl sm:p-9"
-          aria-live="polite"
-        >
-          <div className="mb-7 flex items-center gap-3 font-semibold">
-            <ShieldCheck className="text-violet-300" />
-            Manifold
-          </div>
-          <h1 className="text-2xl font-bold">{screen.title}</h1>
-          <p className="mt-3 leading-relaxed text-white/80">{screen.summary}</p>
-          {screen.client && (
-            <>
-              <div className="my-6 rounded-xl bg-white/5 p-4 text-sm leading-relaxed">
-                <strong>Somente leitura</strong>
-                <p className="mt-2">
-                  Títulos públicos da sua lista real, até 50 por página. O
-                  aplicativo não poderá alterar a lista nem fazer compras.
-                </p>
-                {screen.offline && (
-                  <p className="mt-2">
-                    O aplicativo poderá renovar o acesso automaticamente.
-                  </p>
-                )}
-                <p className="mt-2">
-                  Você pode revogar o acesso em Aplicativos conectados.
-                </p>
-              </div>
-              <p className="break-all text-sm text-white/70">
-                Retorno para {screen.callback}. Continue somente se iniciou esta
-                conexão.
+      <main className={css.page} lang={locale}>
+        {!screen || !copy ? (
+          <p className={css.loading} role="status">
+            {busy}
+            {pt ? "Verificando conexão…" : "Checking connection…"}
+          </p>
+        ) : (
+          <section
+            key={screen.kind}
+            className={css.card}
+            aria-labelledby="connection-heading"
+          >
+            <div className={css.brand}>
+              <ShieldCheck size={22} aria-hidden="true" />
+              Manifold
+            </div>
+            <div role={screen.kind === "error" ? "alert" : "status"}>
+              <h1 id="connection-heading">{copy.title}</h1>
+              <p className={css.summary}>{copy.summary}</p>
+            </div>
+            {screen.kind === "consent" && (
+              <p className={css.note}>
+                {screen.offline
+                  ? pt
+                    ? "O acesso se renova até você desconectar o app em "
+                    : "Access renews until you disconnect the app in "
+                  : pt
+                    ? "Você pode revogar o acesso em "
+                    : "You can revoke access in "}
+                <strong>
+                  {pt ? "Aplicativos conectados" : "Connected apps"}
+                </strong>
+                .
               </p>
-            </>
-          )}
-          {screen.actions?.map(({ text, run }, i) => (
-            <button
-              type="button"
-              key={text}
-              className={
-                "mt-4 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl px-4 font-semibold focus-visible:outline-2 " +
-                (i
-                  ? "border border-white/20 hover:bg-white/10"
-                  : "bg-violet-600 hover:bg-violet-500")
-              }
-              onClick={() => {
-                show(waiting);
-                void run().catch(() => show(failed));
-              }}
-            >
-              {text}
-              {!i && <ArrowRight size={17} />}
-            </button>
-          ))}
-        </section>
+            )}
+            {screen.kind !== "error" && (
+              <div className={css.actions} aria-live="polite">
+                <button
+                  className={css.primary}
+                  type="button"
+                  disabled={!!pending}
+                  onClick={() => submit("proceed", screen.proceed)}
+                >
+                  {pending === "proceed" ? (
+                    <>
+                      {busy}
+                      {proceedLabel}
+                    </>
+                  ) : (
+                    <>
+                      {copy.action}
+                      <ArrowRight size={17} aria-hidden="true" />
+                    </>
+                  )}
+                </button>
+                {screen.kind === "consent" && (
+                  <button
+                    className={css.secondary}
+                    type="button"
+                    disabled={!!pending}
+                    onClick={() => submit("decline", screen.decline)}
+                  >
+                    {pending === "decline" ? (
+                      <>
+                        {busy}
+                        {pt ? "Recusando…" : "Declining…"}
+                      </>
+                    ) : pt ? (
+                      "Recusar"
+                    ) : (
+                      "Decline"
+                    )}
+                  </button>
+                )}
+              </div>
+            )}
+            {screen.kind === "consent" && (
+              <p className={css.safety}>
+                {screen.local
+                  ? pt
+                    ? "Só autorize se você iniciou a conexão neste dispositivo."
+                    : "Only approve a connection you started on this device."
+                  : pt
+                    ? "Só autorize se você iniciou esta conexão."
+                    : "Only allow access if you started this connection."}
+              </p>
+            )}
+          </section>
+        )}
       </main>
     </>
   );

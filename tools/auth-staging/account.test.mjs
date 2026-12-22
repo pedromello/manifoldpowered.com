@@ -222,8 +222,22 @@ test(
     t.after(() => browser.close());
     // Use the real store consent UI and Neon SDK. Only the issuer and
     // return destination are intercepted. No navigation leaves loopback.
+    async function capture(target, name) {
+      if (!env.STAGING_EVIDENCE) return;
+      await target.screenshot({
+        path: join(env.STAGING_EVIDENCE, name + ".png"),
+        animations: "disabled",
+        style: "nextjs-portal { visibility: hidden !important; }",
+      });
+    }
     async function decision(accept) {
-      const context = await browser.newContext({ serviceWorkers: "block" });
+      const context = await browser.newContext({
+        serviceWorkers: "block",
+        viewport: accept
+          ? { width: 390, height: 844 }
+          : { width: 1280, height: 800 },
+        reducedMotion: accept ? "reduce" : "no-preference",
+      });
       const page = await context.newPage();
       const q = oauthRequest(chatGPT);
       const destination = new URL(q.get("redirect_uri"));
@@ -231,7 +245,10 @@ test(
       destination.searchParams.set("iss", issuer);
       if (accept) destination.searchParams.set("code", "local");
       else destination.searchParams.set("error", "access_denied");
+      const gate = Promise.withResolvers();
+      let decisions = 0;
       let decided = false;
+      let signedIn = false;
       await page.route("**/*", async (route) => {
         const req = route.request();
         const url = new URL(req.url());
@@ -249,6 +266,8 @@ test(
         if (req.method() === "OPTIONS")
           return route.fulfill({ status: 204, headers });
         const send = (json) => route.fulfill({ headers, json });
+        if (url.pathname.endsWith("/get-session") && !signedIn)
+          return send(null);
         if (url.pathname.endsWith("/get-session"))
           return send({
             user: { id: b.web.subject },
@@ -264,19 +283,109 @@ test(
           decided =
             body.accept === accept &&
             new URLSearchParams(body.oauth_query).get("sig") === "simulated";
+          decisions++;
+          await gate.promise;
           return send({ redirect: true, url: destination.href });
         }
         return route.abort();
       });
-      await page.goto(site + "/mcp/consent?" + q, {
-        waitUntil: "domcontentloaded",
-        timeout: 90000,
-      });
-      await page
-        .getByRole("button", { name: accept ? "Autorizar leitura" : "Recusar" })
-        .click({ timeout: 15000 });
-      await page.waitForURL(destination.href, { timeout: 10000 });
+      const main = page.locator("main");
+      const noOverflow = () =>
+        page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+      const visit = async (path, query) =>
+        page.goto(site + path + "?" + query, {
+          waitUntil: "domcontentloaded",
+          timeout: 90000,
+        });
+      await visit("/pt-BR/mcp/login", oauthRequest(codex));
+      await main
+        .getByRole("button", { name: "Entrar com Google" })
+        .waitFor({ timeout: 25000 });
+      await page.evaluate(() => document.fonts.ready);
+      assert.ok(await noOverflow());
+      assert.equal(await page.locator("#cookie-heading").count(), 0);
+      assert.equal(
+        await main.getByRole("heading", { name: "Conectar o Codex" }).count(),
+        1,
+      );
+      await capture(page, accept ? "login-mobile" : "login-desktop");
+      signedIn = true;
+      if (!accept) {
+        await visit("/mcp/consent", oauthRequest(codex));
+        await main.getByRole("button", { name: "Allow read access" }).waitFor();
+        assert.match(await main.innerText(), /this device/);
+        await capture(page, "codex-en");
+        // An invalid flow never displays an approval action.
+        await visit("/pt-BR/mcp/consent", "invalid=1");
+        await main.getByRole("alert").waitFor();
+        assert.equal(await main.getByRole("button").count(), 0);
+        await capture(page, "invalid-request");
+      }
+      await visit("/pt-BR/mcp/consent", q);
+      const primary = main.getByRole("button", { name: "Autorizar leitura" });
+      const secondary = main.getByRole("button", { name: "Recusar" });
+      await primary.waitFor({ timeout: 20000 });
+      await page.evaluate(() => document.fonts.ready);
+      assert.ok(await noOverflow());
+      assert.equal(
+        await main
+          .getByRole("heading", { name: "Conectar o ChatGPT?" })
+          .count(),
+        1,
+      );
+      const body = await main.innerText();
+      assert.match(body, /só poderá ver os títulos da sua lista/);
+      assert.match(body, /Aplicativos conectados/);
+      assert.doesNotMatch(
+        body,
+        /50|por página|127\.0\.0\.1|retorno para|chatgpt\.com/i,
+      );
+      const card = main.locator("section");
+      const motion = await card.evaluate(
+        (e) => getComputedStyle(e).animationName,
+      );
+      assert.equal(motion === "none", accept);
+      assert.equal(
+        await primary.evaluate(
+          (e) => getComputedStyle(e).transitionDuration === "0s",
+        ),
+        accept,
+      );
+      if (accept) {
+        await page.setViewportSize({ width: 320, height: 568 });
+        assert.ok(await noOverflow());
+        await capture(page, "consent-small");
+        await page.setViewportSize({ width: 390, height: 844 });
+      }
+      await capture(page, accept ? "consent-mobile" : "consent-desktop");
+      await primary.focus();
+      if (!accept) await page.keyboard.press("Tab");
+      assert.ok(
+        await (accept ? primary : secondary).evaluate(
+          (el) => el === document.activeElement,
+        ),
+      );
+      await card.evaluate((el) =>
+        Promise.all(el.getAnimations().map((animation) => animation.finished)),
+      );
+      const before = await card.boundingBox();
+      await page.keyboard.press("Enter");
+      try {
+        await main
+          .getByRole("button", { name: accept ? "Autorizando…" : "Recusando…" })
+          .waitFor({ timeout: 5000 });
+        assert.equal(await main.locator("button:disabled").count(), 2);
+        const pending = await card.boundingBox();
+        assert.equal(pending.height, before.height);
+        assert.ok(Math.abs(before.y - pending.y) < 1);
+        await page.keyboard.press("Enter");
+        await capture(page, accept ? "consent-pending" : "decline-pending");
+      } finally {
+        gate.resolve();
+      }
+      await page.waitForURL(destination.href, { timeout: 15000 });
       assert.equal(decided, true);
+      assert.equal(decisions, 1);
       await context.close();
     }
     await decision(false);
@@ -434,15 +543,7 @@ test(
     await page.route("**/*", (r) =>
       new URL(r.request().url()).origin === site ? r.continue() : r.abort(),
     );
-    async function shot(name) {
-      if (env.STAGING_EVIDENCE)
-        await page.screenshot({
-          path: join(env.STAGING_EVIDENCE, name + ".png"),
-          animations: "disabled",
-          // Exclude the Next dev toolbar from screenshots, never from the running app.
-          style: "nextjs-portal { visibility: hidden !important; }",
-        });
-    }
+    const shot = (name) => capture(page, name);
     await page.goto(site + "/pt-BR/library", {
       waitUntil: "domcontentloaded",
       timeout: 90000,
