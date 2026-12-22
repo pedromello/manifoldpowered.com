@@ -9,6 +9,7 @@ const logos = "node_modules/@lobehub/icons-static-svg/icons/";
 export async function browserAssets(config) {
   return bundle("browser.js", {
     MOUNT: JSON.stringify(config.mount ?? ""),
+    REAL_WISHLIST: JSON.stringify(config.realWishlist === true),
     ISSUER: JSON.stringify(config.issuer),
     CLIENTS: JSON.stringify(config.clients),
   });
@@ -16,7 +17,10 @@ export async function browserAssets(config) {
 
 // The visual preview has its own entry point. It never receives auth settings.
 export function previewAssets() {
-  return bundle("preview.js", { MOUNT: JSON.stringify("") });
+  return bundle("preview.js", {
+    MOUNT: JSON.stringify(""),
+    REAL_WISHLIST: "false",
+  });
 }
 
 async function bundle(entry, define) {
@@ -62,7 +66,13 @@ async function bundle(entry, define) {
     read("../../public/images/connections/link.webp"),
   ]);
   return {
-    html,
+    html:
+      define.REAL_WISHLIST === "true"
+        ? html.replace(
+            "Somente contas de teste e jogos fictícios",
+            "Lista real da loja · Acesso restrito às contas de teste",
+          )
+        : html,
     files: {
       "/browser.js": [
         "text/javascript; charset=utf-8",

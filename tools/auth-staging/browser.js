@@ -5,6 +5,7 @@ import {
   account,
   consentView,
   denied,
+  unavailable,
   fail,
   loading,
   login,
@@ -33,6 +34,8 @@ async function permission(body, token) {
     },
     body: JSON.stringify(body),
   });
+  if (REAL_WISHLIST && body.prepare && [401, 403].includes(r.status))
+    return false;
   if (!r.ok) throw new Error();
   if (r.status === 200) return r.json();
 }
@@ -152,7 +155,8 @@ async function consent(request) {
     const web = accept ? (await auth.token({ query: {} })).data?.token : null;
     if (accept) {
       if (!web) return fail();
-      await permission({ prepare: true }, web);
+      if ((await permission({ prepare: true }, web)) === false)
+        return unavailable();
     }
     // Better Fetch awaits this callback before the SDK's automatic redirect.
     return auth.oauth2.consent({
@@ -167,7 +171,15 @@ async function consent(request) {
           )
             throw new Error();
           if (accept)
-            await permission({ client: client.id, offline, allow: true }, web);
+            await permission(
+              {
+                client: client.id,
+                offline,
+                allow: true,
+                ...(REAL_WISHLIST ? { purpose: "store-wishlist-v1" } : {}),
+              },
+              web,
+            );
         },
       },
     });
@@ -178,7 +190,12 @@ async function run() {
   if (path === "/callback") return finish();
   const flow =
     ["/login", "/consent"].includes(path) &&
-    authorization(params, origin, CLIENTS, origin + (MOUNT || "/mcp"));
+    authorization(
+      params,
+      origin,
+      CLIENTS,
+      origin + (REAL_WISHLIST ? MOUNT + "/wishlist" : MOUNT || "/mcp"),
+    );
   const { data, error } = await auth.getSession({ query: {} });
   if (error) return fail();
   const start =

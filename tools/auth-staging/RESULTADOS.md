@@ -1,6 +1,17 @@
 # MAN-29 · Evidências de staging
 
-**Em andamento.** A prova confirma a política de leitura em ambiente isolado. A autorização completa com ChatGPT ou Codex contra o Neon ainda não foi demonstrada.
+**Em andamento.** O ChatGPT concluiu uma leitura de dados fictícios com autorização real no Neon. A leitura da lista da loja exige nova autorização.
+
+## Piloto de leitura das listas da loja
+
+Na suíte da função passaram oito testes, incluindo os subtestes de integração em PostgreSQL 16 descartável e Chrome offline. A loja, as contas, os tokens e os títulos usados nessa suíte são artificiais.
+
+- O papel de execução não pôde ler diretamente as tabelas da loja nem a tabela de participantes. Uma terceira conta ficou bloqueada mesmo quando configurada por engano no servidor de teste.
+- O MCP recusou a audiência antiga, uma autorização com a finalidade anterior e parâmetros para escolher outra conta. A função SQL bloqueou permissão de outro cliente, outra conta, token anterior à autorização, vínculo trocado, conta suspensa, e-mail não verificado e perda de acesso à sessão ou à lista.
+- A resposta respeitou a ordem, o limite de 50 títulos e a visibilidade do catálogo. A segunda conta recebeu primeiro uma lista vazia e depois o título recém-adicionado. A revogação da primeira manteve a segunda funcional.
+- A página empacotada exibiu o aviso de dados reais. Com o emissor simulado, recusar não criou uma permissão, o bloqueio de elegibilidade interrompeu o fluxo e o aceite enviou a nova finalidade antes do retorno ao cliente.
+
+Esses testes locais não comprovam a leitura de listas reais no ChatGPT ou no Codex.
 
 ## Teste real do cliente local em 22 de dezembro de 2026
 
@@ -19,6 +30,8 @@ Passaram 12 verificações de staging. Pedidos construídos para os dois documen
 A função respondeu pela rota de produção no domínio da loja. A descoberta específica do recurso retornou 200. Sem token, o recurso e o gerenciamento de permissões recusaram as chamadas (401). O callback local retornou 404. O teste anônimo não recebeu cookies. O papel de execução não tem acesso a outras tabelas da aplicação e não pode apagar concessões.
 
 A descoberta do provedor confirmou S256, CIMD, identificação do emissor e DCR desligado. Os pedidos construídos de ChatGPT e Codex chegaram à página de login assinada. O CLI real do Codex também chegou até esse ponto. Isso ainda não comprova troca ou leitura por esses clientes. A suíte local com a rota específica passou em cinco testes da função, incluindo o PostgreSQL descartável.
+
+Em seguida, uma conta de teste concluiu o login Google e autorizou a leitura fictícia no ChatGPT pelo MCP personalizado. O escopo concedido foi apenas `offline_access`. A chamada sem argumentos retornou os dois títulos sintéticos esperados e atualizou o último uso. O pedido de login do Codex expirou sem concessão.
 
 ## Retomada anterior ao teste real em 22 de dezembro de 2026
 
@@ -88,7 +101,7 @@ Foram verificadas 12 telas em nove dimensões de 320 × 640 a 1440 × 900. Os te
 
 ## Pendências antes de qualquer expansão
 
-1. Confirmar no ChatGPT os escopos pedidos antes do consentimento. Repetir o teste com uma segunda conta verificada no emissor da rota.
+1. Validar o novo recurso com as duas contas de teste após consentimento para a leitura da loja. Conferir os escopos pedidos antes do aceite.
 2. Repetir em cada cliente real a comparação do sujeito web com o delegado e da audiência exclusiva, inclusive após renovação. A inclusão de `userinfo` com `openid offline_access` foi observada no cliente local. O verificador rejeita audiências adicionais.
 3. Confirmar recusa, aprovação, leitura exclusiva, renovação, retirada da permissão e desconexão em cada cliente real. Medir um access token válido imediatamente após revogar o refresh token e antes da retirada na aplicação.
 4. Manter a instância de staging com dados sintéticos até validar a correspondência de identidades reais e a política de implantação. O servidor local usa SQLite. A função usa permissões por cliente e sujeito no PostgreSQL. Verificar persistência no host e separação de famílias de tokens após nova autorização antes de ampliar o uso.

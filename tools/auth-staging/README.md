@@ -1,6 +1,6 @@
 # MAN-29 · OAuth do MCP da Manifold em staging
 
-Prova de conceito isolada com Google no Neon Auth, OAuth 2.1 com PKCE e uma única ferramenta, `read_wishlist`. Os jogos e os IDs internos são fictícios. A área de conta da loja pode listar e remover permissões em um ambiente de teste explícito. O MCP público e o banco de produção ficam fora desse fluxo.
+Prova de conceito isolada com Google no Neon Auth, OAuth 2.1 com PKCE e uma única ferramenta, `read_wishlist`. O ambiente local e os perfis de demonstração usam jogos e IDs fictícios. A área de conta da loja pode listar e remover permissões em um ambiente de teste explícito. O perfil opcional de leitura da loja tem uma lista restrita de participantes e um recurso separado. O MCP público permanece independente.
 
 ## Reprodução local
 
@@ -111,10 +111,11 @@ A alternativa para várias instâncias usa Node 24, uma função com `fetch` e u
 npm ci --prefix hosted --ignore-scripts --no-audit --no-fund
 node hosted/build.mjs
 node hosted/build.mjs --route
+node hosted/build.mjs --wishlist
 node --test hosted/hosted.test.mjs
 ```
 
-O último teste requer PostgreSQL 16 descartável em `127.0.0.1:47833`, banco novo `man29_disposable`, usuário `postgres` e senha temporária em `MAN29_DISPOSABLE_PG_PASSWORD`. Sem essa variável ele é pulado. Descarte o banco após cada execução.
+Os testes de integração da função exigem PostgreSQL 16 descartável em `127.0.0.1:47833`, banco novo `man29_disposable`, usuário `postgres` e senha temporária em `MAN29_DISPOSABLE_PG_PASSWORD`. Sem essa variável os testes que dependem do banco são pulados. Descarte o banco após cada execução.
 
 - O pacote contém apenas `api/index.mjs`, `public/robots.txt`, `vercel.json` e `package.json` dentro de `.state/host-dist/`. Publique somente esses quatro arquivos no projeto próprio do plugin. Exclua o restante de `.state`, os arquivos de ambiente e os de TLS.
 - Aplique `hosted/schema.sql` uma vez no banco de testes `neondb`. O usuário da função `man29_mcp_runtime` precisa de uso do esquema e de SELECT, INSERT e UPDATE em `man29_mcp.grants`. Nunca use uma conexão de administrador. Configure a URI PostgreSQL em `MCP_GRANTS_URL` no gerenciador de segredos, junto das três primeiras variáveis da tabela acima. O provedor do host termina TLS.
@@ -132,5 +133,14 @@ O perfil da rota usa o banco `production` com o esquema separado de `hosted/sche
 Na Vercel, restrinja a regra ao host canônico, à rota `/api/mcp`, aos seus arquivos e páginas conhecidos e a `/.well-known/oauth-protected-resource/api/mcp`. Preserve o caminho, remova Cookie antes de encaminhar e Set-Cookie antes de responder. Não use um redirecionamento global. Configure login e consentimento relativos ao prefixo da rota, com o recurso na própria rota. A área de permissões fica em `/api/mcp/account/connections`. Para testar a descoberta configure também `MCP_TEST_ROUTE` no diagnóstico. Para interromper o ensaio, retire a regra específica e desative o recurso de OAuth mantendo as demais configurações do provedor.
 
 Na conexão privada do ChatGPT e no perfil de teste do Codex, informe a URL HTTPS do recurso correspondente ao perfil. Antes de autorizar, confira cliente, escopos, recurso e callback. Repita recusa, aceite, leitura, troca de conta, renovação, retirada da permissão e desconexão. Interrompa se o cliente pedir outro escopo, emissor, documento CIMD ou audiência. Não publique no diretório.
+
+### Piloto de leitura das listas da loja
+
+O perfil `--wishlist` usa o recurso `/api/mcp/wishlist`. A página exibe a finalidade e pede um novo consentimento. A rota sintética retorna 410 sem redirecionar. O verificador exige a nova audiência e a aplicação separa as concessões por finalidade, emissor, recurso, sujeito e cliente. Cada pedido de leitura consulta a lista atual da própria conta. A resposta contém até 50 títulos públicos por ordem de inclusão, do mais recente para o mais antigo. A conta elegível sem jogos visíveis recebe uma lista vazia. Uma identidade indisponível ou uma permissão inválida bloqueia a leitura.
+
+1. Com aprovação do responsável pelo ambiente, aplique `hosted/wishlist.sql` em uma transação no esquema já instalado. O papel da função precisa apenas de EXECUTE na nova função SQL, além das permissões anteriores. Verifique a ausência de acesso direto às tabelas da loja e à tabela de participantes. Confira os privilégios de PUBLIC e os privilégios padrão do banco antes de habilitar a rota.
+2. Para cada conta de teste já verificada, execute `hosted/enroll.sql` como proprietário com parâmetros privados. Vincule a posição (1 ou 2), o SHA-256 hexadecimal do sujeito de produção, a origem do emissor web, a URL completa do emissor delegado e o recurso canônico. Exija uma linha retornada para cada posição. A consulta exige vínculo prévio com a loja e fixa o identificador interno por hash. Não associe contas pelo e-mail. Uma posição ocupada não pode ser substituída pelo script. O usuário da função não pode cadastrar participantes.
+3. Compile com `node hosted/build.mjs --wishlist` e use somente `.state/wishlist-dist/index.mjs`. Configure `MCP_TEST_ROUTE=/api/mcp/wishlist` e apenas os hashes dos participantes cadastrados. A interface de login, consentimento e permissões continua sob `/api/mcp`. Acrescente somente o novo recurso e `/.well-known/oauth-protected-resource/api/mcp/wishlist` às rotas permitidas com a mesma remoção de cookies. Configure o novo recurso no emissor e no cliente privado. Confira o desafio anônimo e a descoberta antes de conectar.
+4. Peça autorização explícita no cliente de teste com `offline_access`. Verifique os dois acessos, a recusa e a revogação independente em `/api/mcp/account/connections`. Registre apenas resultados agregados. Para suspender as leituras, retire EXECUTE do papel restrito e desabilite a rota do recurso. Para voltar ao perfil sintético, restaure em conjunto o pacote, o recurso e as configurações desse perfil. Não migre permissões entre perfis.
 
 Consulte [as evidências e pendências](RESULTADOS.md) antes de habilitar qualquer acesso externo.

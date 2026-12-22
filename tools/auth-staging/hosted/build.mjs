@@ -7,9 +7,13 @@ import { dedicatedClients } from "../policy.mjs";
 
 const placeholder =
   "https://ep-placeholder.neonauth.us-east-1.aws.neon.tech/neondb/auth";
-const mount = process.argv.includes("--route") ? "/api/mcp" : "";
+const realWishlist = process.argv.includes("--wishlist");
+const mount =
+  realWishlist || process.argv.includes("--route") ? "/api/mcp" : "";
+const route = realWishlist ? mount + "/wishlist" : mount;
 const assets = await browserAssets({
   mount,
+  realWishlist,
   issuer: placeholder,
   clients: dedicatedClients(),
 });
@@ -80,7 +84,7 @@ let handler;
 export default {
   async fetch(request) {
     try{
-      if ((process.env.MCP_TEST_ROUTE??"")!==${JSON.stringify(mount)}) throw new Error("Wrong build");
+      if ((process.env.MCP_TEST_ROUTE??"")!==${JSON.stringify(route)}) throw new Error("Wrong build");
       handler??=createHandler(process.env,assets);
       return await handler(request);
     }catch{
@@ -107,7 +111,11 @@ const result = await build({
   write: false,
 });
 const dir = new URL(
-  mount ? "../.state/route-dist/" : "../.state/host-dist/",
+  realWishlist
+    ? "../.state/wishlist-dist/"
+    : mount
+      ? "../.state/route-dist/"
+      : "../.state/host-dist/",
   import.meta.url,
 );
 if (mount) {
