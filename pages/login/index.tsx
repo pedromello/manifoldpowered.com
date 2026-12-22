@@ -8,6 +8,11 @@ import { ArrowRight, Loader2, Mail } from "lucide-react";
 import AuthLayout from "components/AuthLayout";
 import { acceptProductEventContext } from "lib/product-events-client";
 import { useI18n } from "lib/i18n";
+import {
+  desktopAttempt,
+  desktopCallback,
+  type DesktopAttempt,
+} from "contracts/desktop/google";
 
 type Step = "login" | "code" | "link" | "username";
 function destination(value: unknown) {
@@ -20,6 +25,9 @@ function destination(value: unknown) {
 
 export default function LoginPage() {
   const router = useRouter();
+  const desktop = router.pathname === "/desktop/google";
+  const attempt = useRef<DesktopAttempt | null>(null);
+  const googleKey = desktop ? "manifold.desktop.google" : "manifold.google";
   const { t, translateError } = useI18n();
   const [step, setStep] = useState<Step>("login");
   const [login, setLogin] = useState("");
@@ -41,15 +49,27 @@ export default function LoginPage() {
     try {
       const client = await googleClient();
       const state = crypto.randomUUID();
-      sessionStorage.setItem("manifold.google", state);
+      sessionStorage.setItem(googleKey, state);
       const url = new URL(location.href);
+      if (desktop) {
+        const request = desktopAttempt.parse(attempt.current);
+        sessionStorage.setItem(
+          googleKey + ".request",
+          JSON.stringify({ state, request, expires: Date.now() + 300_000 }),
+        );
+        url.search = "";
+        url.hash = "";
+      }
       url.searchParams.delete("neon_auth_session_verifier");
       url.searchParams.set("google", state);
       const result = await client.signIn.social({
         provider: "google",
         callbackURL: url.href,
         errorCallbackURL:
-          location.origin + location.pathname + "?google=cancelled",
+          location.origin +
+          location.pathname +
+          "?google=cancelled" +
+          (desktop ? "&attempt=" + state : ""),
       });
       if (result.error) throw new Error();
     } catch {
@@ -61,13 +81,22 @@ export default function LoginPage() {
   async function exchangeGoogle(
     details: { username?: string; code?: string } = {},
   ) {
+    const request = desktop ? desktopAttempt.parse(attempt.current) : null;
     const response = await fetch("/api/v1/sessions/google", {
       method: "POST",
+      credentials: desktop ? "omit" : "same-origin",
       headers: {
         "Content-Type": "application/json",
         Authorization: "Bearer " + credential.current,
       },
-      body: JSON.stringify(details),
+      body: JSON.stringify(
+        request
+          ? {
+              ...details,
+              desktop: { state: request.state, challenge: request.challenge },
+            }
+          : details,
+      ),
     });
     if (response.status === 202) {
       const result = await response.json();
@@ -85,6 +114,12 @@ export default function LoginPage() {
     }
     if (!response.ok) throw new Error();
     credential.current = "";
+    if (request) {
+      const { code } = await response.json();
+      if (!code) throw new Error();
+      location.replace(desktopCallback(request, code));
+      return;
+    }
     acceptProductEventContext(response);
     await router.replace(destination(router.query.callbackUrl));
   }
@@ -106,8 +141,28 @@ export default function LoginPage() {
       void (async () => {
         let phase = "state";
         try {
-          const state = sessionStorage.getItem("manifold.google");
-          sessionStorage.removeItem("manifold.google");
+          const state = sessionStorage.getItem(googleKey);
+          sessionStorage.removeItem(googleKey);
+          if (desktop) {
+            const saved = JSON.parse(
+              sessionStorage.getItem(googleKey + ".request") || "null",
+            );
+            sessionStorage.removeItem(googleKey + ".request");
+            const cancelled = router.query.google === "cancelled";
+            if (
+              !state ||
+              state !== saved?.state ||
+              state !==
+                (cancelled ? router.query.attempt : router.query.google) ||
+              !(saved.expires > Date.now())
+            )
+              throw new Error();
+            attempt.current = desktopAttempt.parse(saved.request);
+            if (cancelled) {
+              location.replace(desktopCallback(attempt.current));
+              return;
+            }
+          }
           if (!state || state !== router.query.google) throw new Error();
           phase = "session";
           const client = await googleClient();
@@ -131,6 +186,13 @@ export default function LoginPage() {
           setIsCheckingSession(false);
         }
       })();
+      return;
+    }
+    if (desktop) {
+      const parsed = desktopAttempt.safeParse(router.query);
+      if (parsed.success && neonUrl) attempt.current = parsed.data;
+      else setErrorMessage(googleFailure);
+      setIsCheckingSession(false);
       return;
     }
     let isMounted = true;
@@ -259,6 +321,41 @@ export default function LoginPage() {
     );
   }
 
+  if (desktop && step === "login") {
+    return (
+      <AuthLayout portal title="Manifold Desktop">
+        <div className="flex flex-col gap-5">
+          <h1 className="text-3xl font-black">
+            {t("Sign in to Manifold Desktop")}
+          </h1>
+          {errorMessage && <p role="alert">{errorMessage}</p>}
+          {attempt.current && (
+            <>
+              <p className="text-sm text-white/70">
+                {t(
+                  "Continue only if you started this sign-in in the desktop app on this computer.",
+                )}
+              </p>
+              <GoogleLogin
+                busy={googleBusy}
+                disabled={googleBusy}
+                showEmail={false}
+                onClick={startGoogle}
+              />
+              <button
+                type="button"
+                onClick={() =>
+                  location.replace(desktopCallback(attempt.current))
+                }
+              >
+                {t("Cancel sign-in")}
+              </button>
+            </>
+          )}
+        </div>
+      </AuthLayout>
+    );
+  }
   return (
     <AuthLayout
       portal={!!neonUrl}
@@ -406,15 +503,17 @@ export default function LoginPage() {
           </button>
         )}
 
-        <p className="border-t border-white/[0.08] pt-5 text-center text-sm text-white/65">
-          {t("New to Manifold?")}{" "}
-          <Link
-            href="/signup"
-            className="font-bold text-violet-300 hover:text-violet-200"
-          >
-            {t("Create an account")}
-          </Link>
-        </p>
+        {!desktop && (
+          <p className="border-t border-white/[0.08] pt-5 text-center text-sm text-white/65">
+            {t("New to Manifold?")}{" "}
+            <Link
+              href="/signup"
+              className="font-bold text-violet-300 hover:text-violet-200"
+            >
+              {t("Create an account")}
+            </Link>
+          </p>
+        )}
       </form>
     </AuthLayout>
   );
