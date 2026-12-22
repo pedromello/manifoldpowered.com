@@ -63,7 +63,10 @@ function commercialLabel(game: GameApi, t: (message: string) => string) {
 
 function HeroSkeleton() {
   return (
-    <div className="grid min-h-[340px] animate-pulse overflow-hidden rounded-xl border border-white/[0.08] bg-white/[0.035] md:grid-cols-[minmax(0,1.65fr)_minmax(280px,0.75fr)]">
+    <div
+      aria-hidden="true"
+      className="grid min-h-[340px] motion-safe:animate-pulse overflow-hidden rounded-xl border border-white/[0.08] bg-white/[0.035] md:grid-cols-[minmax(0,1.65fr)_minmax(280px,0.75fr)]"
+    >
       <div className="min-h-[240px] bg-white/[0.04]" />
       <div className="space-y-5 p-7">
         <div className="h-3 w-24 rounded bg-white/10" />
@@ -611,12 +614,25 @@ export function PlatformStorefrontHome({
         )}
 
         {isLoading ? (
-          <div className="grid grid-cols-1 gap-4 pt-6 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+          <div
+            aria-hidden="true"
+            className="grid grid-cols-1 gap-4 pt-6 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4"
+          >
             {Array.from({ length: 8 }).map((_, index) => (
               <div
                 key={index}
-                className="aspect-[1.35] animate-pulse rounded-xl border border-white/[0.06] bg-white/[0.035]"
-              />
+                className="overflow-hidden rounded-xl border border-white/[0.09] bg-[#14101c] motion-safe:animate-pulse"
+              >
+                <div className="aspect-[920/430] bg-white/[0.06]" />
+                <div className="space-y-2 p-4">
+                  <div className="flex justify-between">
+                    <div className="h-5 w-3/5 rounded bg-white/10" />
+                    <div className="h-5 w-1/5 rounded bg-white/10" />
+                  </div>
+                  <div className="h-3 w-2/5 rounded bg-white/[0.06]" />
+                  <div className="h-3 w-1/2 rounded bg-white/[0.06]" />
+                </div>
+              </div>
             ))}
           </div>
         ) : games.length > 0 ? (

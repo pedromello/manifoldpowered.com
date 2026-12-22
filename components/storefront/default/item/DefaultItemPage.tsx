@@ -46,7 +46,7 @@ export function DefaultItemPage({
 
   return (
     <>
-      <main className="w-full bg-[#0b0812] pb-8 text-white">
+      <main className="store-arrival w-full bg-[#0b0812] pb-8 text-white">
         <div className="mx-auto grid max-w-[1500px] grid-cols-1 gap-6 px-4 py-10 sm:px-6 lg:grid-cols-12 lg:px-10 lg:py-10">
           <div className="min-w-0 lg:col-span-8">
             <GameHero

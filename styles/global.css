@@ -57,6 +57,55 @@ html.is-standalone-pwa body {
   overscroll-behavior-y: contain;
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  .store-arrival {
+    animation: store-arrival 180ms ease-out;
+  }
+}
+
+@keyframes store-arrival {
+  from {
+    opacity: 0.78;
+  }
+}
+
+/* The same links appear in the catalog, search, selections and Outlet themes. */
+a:is(
+  [data-storefront="game-link"],
+  [data-storefront="selection-link"],
+  [data-storefront="outlet-link"]
+) {
+  -webkit-tap-highlight-color: #c4b5fd33;
+
+  &:focus-visible {
+    outline: 2px solid #c4b5fd;
+    outline-offset: -3px;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    &:hover {
+      filter: brightness(1.12);
+    }
+  }
+
+  &:active {
+    filter: brightness(0.83);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    transition:
+      scale 160ms ease-out,
+      filter 160ms,
+      background-color 160ms,
+      border-color 160ms;
+
+    &:active {
+      scale: 0.985;
+      transition-duration: 60ms;
+    }
+  }
+}
+
 /*
  * Studio-authored long-form copy on the product page. Rendered from markdown
  * with rehypeRaw, so it can contain arbitrary HTML — these rules are what keep

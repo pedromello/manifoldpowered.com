@@ -1,0 +1,38 @@
+.track {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 100;
+  pointer-events: none;
+  height: 3px;
+  overflow: hidden;
+  background: #7c3aed;
+}
+
+.track::before {
+  content: "";
+  display: block;
+  height: 100%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    #e9d5ff,
+    #f0abfc,
+    transparent
+  );
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .track::before {
+    width: 45%;
+    animation: glide 1.25s ease-in-out infinite;
+  }
+}
+
+@keyframes glide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(225%);
+  }
+}

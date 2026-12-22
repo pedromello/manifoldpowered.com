@@ -94,6 +94,25 @@ test("an unavailable affiliate endpoint leaves the official game and Outlet inta
   });
 });
 
+test("an attributed game starts both Outlet reads before the review arrives", async () => {
+  const original = global.fetch;
+  let reviewPending = false;
+  let overlapped = false;
+  global.fetch = jest.fn(async (input, init) => {
+    const path = String(input);
+    if (path.includes("/game-editorials/")) {
+      reviewPending = true;
+      const result = await original(input, init);
+      reviewPending = false;
+      return result;
+    }
+    if (path.includes("/affiliate-links")) overlapped = reviewPending;
+    return original(input, init);
+  });
+  await getItemProps(context({ slug: game.slug, store: outlet.slug }));
+  expect(overlapped).toBe(true);
+});
+
 test("the Outlet SSR sends only its general link collection into the shared view context", async () => {
   const result = await getOutletProps(context({ slug: outlet.slug }));
   expect(result).toEqual({

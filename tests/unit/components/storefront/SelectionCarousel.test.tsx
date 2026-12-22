@@ -227,9 +227,9 @@ test("one selection has no timer or navigation and uses the selection's artwork"
   act(() => root.render(<SelectionCarousel selections={[entry]} />));
   expect(container.querySelector("button")).toBeNull();
   expect(jest.getTimerCount()).toBe(0);
-  expect(container.querySelector("img").getAttribute("src")).toBe(
-    entry.selection.cover_url,
-  );
+  expect(
+    container.querySelector("[data-selection-artwork] img").getAttribute("src"),
+  ).toBe(entry.selection.cover_url);
   expect(
     container.querySelector(`a[href="${entry.selection.public_path}"]`),
   ).not.toBeNull();
@@ -238,9 +238,58 @@ test("falls back to the first game artwork and removes every timer when unmounte
   const data = entries();
   data[0].selection.cover_url = null;
   act(() => root.render(<SelectionCarousel selections={data} />));
-  expect(container.querySelector("img").getAttribute("src")).toBe(
-    data[0].games[0].media.banner,
-  );
+  expect(
+    container.querySelector("[data-selection-artwork] img").getAttribute("src"),
+  ).toBe(data[0].games[0].media.banner);
   act(() => root.render(null));
   expect(jest.getTimerCount()).toBe(0);
+});
+
+test("artwork and CTA share one link, separate from the Outlet and carousel controls", () => {
+  const slides = entries(2);
+  slides[1].selection.public_path = "/store/example-outlet/selections/next";
+  act(() => root.render(<SelectionCarousel selections={slides} />));
+  const artwork = () => container.querySelector("[data-selection-artwork] img");
+  const link = () => artwork().closest("a");
+  expect(link().getAttribute("href")).toBe(slides[0].selection.public_path);
+  expect(link().textContent).toContain("Explore selection");
+  expect(link().querySelector("button, a")).toBeNull();
+  expect(
+    container
+      .querySelector("article a:not(:has([data-selection-artwork]))")
+      .getAttribute("href"),
+  ).toBe("/store/example-outlet");
+  act(() =>
+    container
+      .querySelector<HTMLButtonElement>('[aria-label="Next selection"]')
+      .click(),
+  );
+  expect(link().getAttribute("href")).toBe(slides[1].selection.public_path);
+});
+
+test("a horizontal swipe on the cover switches slides without opening the new link", () => {
+  act(() => root.render(<SelectionCarousel selections={entries(2)} />));
+  const art = container.querySelector("[data-selection-artwork]");
+  act(() => {
+    art.dispatchEvent(
+      new TouchEvent("touchstart", {
+        bubbles: true,
+        touches: [{ clientX: 220, clientY: 80 } as Touch],
+      }),
+    );
+    art.dispatchEvent(
+      new TouchEvent("touchend", {
+        bubbles: true,
+        changedTouches: [{ clientX: 60, clientY: 85 } as Touch],
+      }),
+    );
+  });
+  expect(title()).toBe("Selection 1");
+  const click = new MouseEvent("click", {
+    bubbles: true,
+    cancelable: true,
+    detail: 1,
+  });
+  art.dispatchEvent(click);
+  expect(click.defaultPrevented).toBe(true);
 });

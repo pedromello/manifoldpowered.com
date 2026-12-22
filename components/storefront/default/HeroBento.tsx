@@ -94,6 +94,7 @@ export function HeroBento({
         <Link
           key={activeGame.id}
           href={itemHref(activeGame.slug)}
+          data-storefront="game-link"
           className="grid flex-1 md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]"
           aria-label={t("View {title}", { title: activeGame.title })}
         >

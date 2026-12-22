@@ -12,10 +12,12 @@ export default function GoogleLogin({
   busy,
   disabled,
   onClick,
+  showEmail = true,
 }: {
   busy: boolean;
   disabled: boolean;
   onClick: () => void;
+  showEmail?: boolean;
 }) {
   const { t } = useI18n();
   return (
@@ -61,11 +63,13 @@ export default function GoogleLogin({
           {t("How we use your Google account data")}
         </Link>
       </p>
-      <div className="flex items-center gap-4 text-xs text-white/55">
-        <span className="h-px flex-1 bg-white/15" />
-        {t("or use your email")}
-        <span className="h-px flex-1 bg-white/15" />
-      </div>
+      {showEmail && (
+        <div className="flex items-center gap-4 text-xs text-white/55">
+          <span className="h-px flex-1 bg-white/15" />
+          {t("or use your email")}
+          <span className="h-px flex-1 bg-white/15" />
+        </div>
+      )}
     </>
   );
 }

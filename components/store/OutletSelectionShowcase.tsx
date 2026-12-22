@@ -46,6 +46,7 @@ export function OutletSelectionShowcase({
       >
         <Link
           href={href(lead)}
+          data-storefront="selection-link"
           className="group min-w-0 overflow-hidden rounded-2xl border border-sf-border bg-sf-surface focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-sf-accent"
         >
           <GameArtwork src={lead.cover_url} className="aspect-video" />
@@ -71,6 +72,7 @@ export function OutletSelectionShowcase({
               <Link
                 key={selection.id}
                 href={href(selection)}
+                data-storefront="selection-link"
                 className="group grid min-w-0 grid-cols-[minmax(0,0.85fr)_minmax(0,1fr)] items-center gap-4 overflow-hidden rounded-2xl border border-sf-border bg-sf-surface p-3 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-sf-accent"
               >
                 <GameArtwork

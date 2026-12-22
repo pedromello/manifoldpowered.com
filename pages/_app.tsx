@@ -10,6 +10,7 @@ import { NextPage } from "next";
 import Head from "next/head";
 import { useRouter } from "next/router";
 import { PullToRefresh } from "components/PullToRefresh";
+import { NavigationFeedback } from "components/NavigationFeedback";
 import { GoogleAnalytics } from "components/GoogleAnalytics";
 import { I18nProvider } from "lib/i18n";
 import { isNoIndexRoute } from "lib/seo";
@@ -40,6 +41,7 @@ export default function App({ Component, pageProps }: AppPropsWithLayout) {
   const measure =
     choice === ANALYTICS &&
     router.isReady &&
+    router.pathname !== "/desktop/google" &&
     !router.pathname.startsWith("/signup/activate/") &&
     !router.query.neon_auth_session_verifier &&
     !router.query.google;
@@ -58,6 +60,7 @@ export default function App({ Component, pageProps }: AppPropsWithLayout) {
         )}
       </Head>
       {getLayout(<Component {...pageProps} />)}
+      <NavigationFeedback />
       <PullToRefresh />
       <CookieNotice />
       {measure && (
