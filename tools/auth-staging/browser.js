@@ -14,6 +14,8 @@ import { openConnections } from "./connections.jsx";
 
 const auth = createAuthClient(ISSUER);
 const origin = location.origin;
+const path = location.pathname.slice(MOUNT.length);
+const home = MOUNT ? MOUNT + "/account" : "/";
 const local = CLIENTS.find((c) => c.kind === "local");
 const config = { issuer: ISSUER, origin, client: local?.id };
 const params = new URLSearchParams(location.search);
@@ -21,7 +23,7 @@ const params = new URLSearchParams(location.search);
 async function permission(body, token) {
   const jwt = token || (await auth.token({ query: {} })).data?.token;
   if (!jwt) throw new Error();
-  const r = await fetch("/permissions", {
+  const r = await fetch(MOUNT + "/permissions", {
     method: "POST",
     redirect: "error",
     credentials: "omit",
@@ -173,10 +175,10 @@ async function consent(request) {
 }
 
 async function run() {
-  if (location.pathname === "/callback") return finish();
+  if (path === "/callback") return finish();
   const flow =
-    ["/login", "/consent"].includes(location.pathname) &&
-    authorization(params, origin, CLIENTS);
+    ["/login", "/consent"].includes(path) &&
+    authorization(params, origin, CLIENTS, origin + (MOUNT || "/mcp"));
   const { data, error } = await auth.getSession({ query: {} });
   if (error) return fail();
   const start =
@@ -194,24 +196,25 @@ async function run() {
         auth.signIn.social({ provider: "google", callbackURL: location.href }),
       start,
     );
-  } else if (location.pathname === "/login") {
+  } else if (path === "/login") {
     if ((await auth.oauth2.continue({ selected: true })).error) fail();
-  } else if (location.pathname === "/consent") {
+  } else if (path === "/consent") {
     return consent(flow);
-  } else if (location.pathname === "/account/connections") {
+  } else if (path === "/account/connections") {
     openConnections(
       async () => (await permission({ list: true })).connections,
       async (id) => {
         await permission({ revoke: id });
       },
+      home,
     );
   } else {
     account(
-      () => location.assign("/account/connections"),
+      () => location.assign(MOUNT + "/account/connections"),
       async () => {
         const result = await auth.signOut({});
         if (result.error) return fail();
-        location.replace("/");
+        location.replace(home);
       },
       start,
     );

@@ -8,6 +8,7 @@ const logos = "node_modules/@lobehub/icons-static-svg/icons/";
 
 export async function browserAssets(config) {
   return bundle("browser.js", {
+    MOUNT: JSON.stringify(config.mount ?? ""),
     ISSUER: JSON.stringify(config.issuer),
     CLIENTS: JSON.stringify(config.clients),
   });
@@ -15,7 +16,7 @@ export async function browserAssets(config) {
 
 // The visual preview has its own entry point. It never receives auth settings.
 export function previewAssets() {
-  return bundle("preview.js", {});
+  return bundle("preview.js", { MOUNT: JSON.stringify("") });
 }
 
 async function bundle(entry, define) {

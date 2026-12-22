@@ -39,6 +39,7 @@ jobs:
       - run: npm run test:browser
       - run: npm ci --prefix hosted --ignore-scripts --no-audit --no-fund
       - run: node hosted/build.mjs
+      - run: node hosted/build.mjs --route
       - run: node --test hosted/hosted.test.mjs
         env:
           MAN29_DISPOSABLE_PG_PASSWORD: ${{ github.run_id }}-disposable

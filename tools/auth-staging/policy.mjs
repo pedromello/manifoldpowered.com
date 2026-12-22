@@ -56,7 +56,7 @@ function one(q, name) {
 }
 
 // UI guard. Neon verifies the signature on the query before returning the code.
-export function authorization(q, origin, clients) {
+export function authorization(q, origin, clients, resource = origin + "/mcp") {
   const id = one(q, "client_id");
   const client = clients.find((c) => c.id === id);
   const redirect = one(q, "redirect_uri");
@@ -66,7 +66,7 @@ export function authorization(q, origin, clients) {
     !client ||
     !validCallback(client, redirect, origin) ||
     !validScopes(scope, client) ||
-    one(q, "resource") !== origin + "/mcp" ||
+    one(q, "resource") !== resource ||
     one(q, "response_type") !== "code" ||
     one(q, "code_challenge_method") !== "S256" ||
     !/^[a-zA-Z0-9_-]{43}$/.test(one(q, "code_challenge")) ||

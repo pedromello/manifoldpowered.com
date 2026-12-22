@@ -156,7 +156,8 @@ async function check() {
   const url = target && new URL(target, issuer);
   const login =
     !!url &&
-    url.origin + url.pathname === origin + "/login" &&
+    url.origin + url.pathname ===
+      origin + (targetServer.mount ?? "") + "/login" &&
     url.searchParams.get("state") === q.get("state") &&
     url.searchParams.get("resource") === resource;
   console.log({
@@ -171,6 +172,7 @@ async function check() {
       url.searchParams,
       origin,
       dedicated ? targetServer.clients : allowedClients(null, true),
+      resource,
     );
   }
 }

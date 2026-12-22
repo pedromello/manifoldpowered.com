@@ -110,6 +110,7 @@ A alternativa para várias instâncias usa Node 24, uma função com `fetch` e u
 ```powershell
 npm ci --prefix hosted --ignore-scripts --no-audit --no-fund
 node hosted/build.mjs
+node hosted/build.mjs --route
 node --test hosted/hosted.test.mjs
 ```
 
@@ -122,6 +123,14 @@ O último teste requer PostgreSQL 16 descartável em `127.0.0.1:47833`, banco no
 - A [documentação da OpenAI](https://developers.openai.com/plugins/build/auth) informa que o ChatGPT pode pedir os escopos OIDC anunciados pelo provedor. O perfil dedicado recusa esses pedidos. Verifique os escopos reais antes do consentimento e a audiência após a troca.
 - Para desativar, interrompa o acesso da função, restaure os valores anteriores no emissor e retire apenas a origem adicionada para o teste. Preserve outras origens e recursos.
 
-Na conexão privada do ChatGPT e no perfil de teste do Codex, informe a URL HTTPS de `/mcp`. Antes de autorizar, confira cliente, escopos, recurso e callback. Repita recusa, aceite, leitura, troca de conta, renovação, retirada da permissão e desconexão. Interrompa se o cliente pedir outro escopo, emissor, documento CIMD ou audiência. Não publique no diretório.
+### Rota específica em um projeto existente
+
+A opção `--route` gera apenas `.state/route-dist/index.mjs` com a interface e os arquivos estáticos otimizados pelo Chrome offline. Para rodar a função em Node 24, envie apenas esse arquivo na raiz do ZIP. Nunca envie a pasta de estado. Configure `MCP_TEST_ROUTE=/api/mcp`, a origem canônica, o emissor de produção, `MCP_INGRESS_HOST` com o nome exato do host da função e um ou dois hashes de sujeitos previamente verificados. Cada posição corresponde a uma lista fictícia. Nenhuma identidade ausente é autorizada automaticamente.
+
+O perfil da rota usa o banco `production` com o esquema separado de `hosted/schema.sql`. O usuário de execução deve ter apenas uso do esquema e SELECT, INSERT e UPDATE na tabela de concessões. Não herde o acesso do proprietário do banco. A URI de conexão e os hashes ficam em segredos da função. A falta de configuração bloqueia o serviço.
+
+Na Vercel, restrinja a regra ao host canônico, à rota `/api/mcp`, aos seus arquivos e páginas conhecidos e a `/.well-known/oauth-protected-resource/api/mcp`. Preserve o caminho, remova Cookie antes de encaminhar e Set-Cookie antes de responder. Não use um redirecionamento global. Configure login e consentimento relativos ao prefixo da rota, com o recurso na própria rota. A área de permissões fica em `/api/mcp/account/connections`. Para testar a descoberta configure também `MCP_TEST_ROUTE` no diagnóstico. Para interromper o ensaio, retire a regra específica e desative o recurso de OAuth mantendo as demais configurações do provedor.
+
+Na conexão privada do ChatGPT e no perfil de teste do Codex, informe a URL HTTPS do recurso correspondente ao perfil. Antes de autorizar, confira cliente, escopos, recurso e callback. Repita recusa, aceite, leitura, troca de conta, renovação, retirada da permissão e desconexão. Interrompa se o cliente pedir outro escopo, emissor, documento CIMD ou audiência. Não publique no diretório.
 
 Consulte [as evidências e pendências](RESULTADOS.md) antes de habilitar qualquer acesso externo.

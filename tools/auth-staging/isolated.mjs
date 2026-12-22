@@ -25,10 +25,14 @@ export function dedicatedServer(env) {
     throw new Error(
       "Supply a dedicated HTTPS origin and an isolated Auth issuer",
     );
+  const mount = env.MCP_TEST_ROUTE ?? "";
+  if (mount !== "" && mount !== "/api/mcp")
+    throw new Error("Unexpected MCP route");
   return {
     origin,
     issuer,
-    resource: origin + "/mcp",
+    mount,
+    resource: origin + (mount || "/mcp"),
     clients: dedicatedClients(),
   };
 }
@@ -38,12 +42,12 @@ export function isolatedConfig(env) {
   const subjects = (env.MCP_TEST_SUBJECTS_SHA256 || "").split(",");
   const hashes = new Set(subjects);
   if (
-    subjects.length !== 2 ||
-    hashes.size !== 2 ||
+    (subjects.length !== 2 && !(server.mount && subjects.length === 1)) ||
+    hashes.size !== subjects.length ||
     ![...hashes].every((hash) => /^[a-f0-9]{64}$/.test(hash))
   )
     throw new Error(
-      "Supply an isolated HTTPS origin, branch issuer and two distinct test subject hashes",
+      "Supply an isolated HTTPS origin, branch issuer and distinct test subject hashes",
     );
   const fixtureNumber = (sub) =>
     subjects.indexOf(createHash("sha256").update(sub).digest("hex")) + 1;

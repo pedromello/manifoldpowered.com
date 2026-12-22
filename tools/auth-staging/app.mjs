@@ -15,7 +15,8 @@ const decision = z.strictObject({
 const metadataPath = "/.well-known/oauth-protected-resource";
 
 export function createApp(config, store, assets, keys) {
-  const { issuer, origin, resource, clients } = config;
+  const { issuer, origin, resource, clients, mount = "" } = config;
+  const endpoint = new URL(resource).pathname;
   const auth = verifier(config, keys);
   const scopes = clients.every(renewalOnly)
     ? [renewalScope]
@@ -44,17 +45,17 @@ export function createApp(config, store, assets, keys) {
     bodyLimit({ maxSize: 32768, onError: (c) => c.body(null, 413) }),
   );
   for (const path of [
-    "/",
+    mount ? "/account" : "/",
     "/login",
     "/consent",
     "/account/connections",
     ...(clients.some((c) => c.kind === "local") ? ["/callback"] : []),
   ])
-    app.get(path, (c) => c.html(assets.html));
-  serveAssets(app, assets);
+    app.get(mount + path, (c) => c.html(assets.html));
+  serveAssets(app, assets, mount);
 
   // Only a verified Neon web identity can manage its synthetic account and grants.
-  app.post("/permissions", async (c) => {
+  app.post(mount + "/permissions", async (c) => {
     if (
       c.req.header("origin") !== origin ||
       c.req.header("content-type") !== "application/json"
@@ -85,7 +86,9 @@ export function createApp(config, store, assets, keys) {
       (await store.decide(web, client, allow, offline)) ? 204 : 403,
     );
   });
-  for (const path of [metadataPath, metadataPath + "/mcp"])
+  for (const path of mount
+    ? [metadataPath + endpoint]
+    : [metadataPath, metadataPath + endpoint])
     app.get(path, (c) =>
       c.json({
         resource,
@@ -94,7 +97,7 @@ export function createApp(config, store, assets, keys) {
       }),
     );
 
-  app.all("/mcp", async (c) => {
+  app.all(endpoint, async (c) => {
     const header = c.req.header("authorization");
     const token = await auth.delegated(header);
     if (!token) {
@@ -102,7 +105,7 @@ export function createApp(config, store, assets, keys) {
         'Bearer resource_metadata="' +
         origin +
         metadataPath +
-        `/mcp", scope="${scopes.join(" ")}"`;
+        `${endpoint}", scope="${scopes.join(" ")}"`;
       if (header) challenge += ', error="invalid_token"';
       return c.body(null, 401, { "WWW-Authenticate": challenge });
     }

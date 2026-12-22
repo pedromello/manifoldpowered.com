@@ -22,7 +22,7 @@ gallery();
 
 function image(src) {
   const img = el("img");
-  img.src = "/" + src;
+  img.src = MOUNT + "/" + src;
   img.alt = "";
   return img;
 }
@@ -111,7 +111,7 @@ function home() {
 function techDetails(redirect, scope) {
   const items = el("dl");
   for (const [name, value] of [
-    ["Recurso", location.origin + "/mcp"],
+    ["Recurso", location.origin + (MOUNT || "/mcp")],
     ["Retorno", redirect],
     ["Escopos", scope],
   ])

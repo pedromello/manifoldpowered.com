@@ -14,6 +14,12 @@ O perfil separado anuncia e aceita somente `offline_access` para os dois cliente
 
 Passaram 12 verificações de staging. Pedidos construídos para os dois documentos CIMD chegaram até o login assinado do Neon com o escopo restrito. O Codex CLI 0.179.0 completou a troca simulada e rejeitou a recusa e o emissor divergente sem trocar código. Continua pendente a autorização real dos dois clientes.
 
+### Rota de produção restrita
+
+A função respondeu pela rota de produção no domínio da loja. A descoberta específica do recurso retornou 200. Sem token, o recurso e o gerenciamento de permissões recusaram as chamadas (401). O callback local retornou 404. O teste anônimo não recebeu cookies. O papel de execução não tem acesso a outras tabelas da aplicação e não pode apagar concessões.
+
+A descoberta do provedor confirmou S256, CIMD, identificação do emissor e DCR desligado. Os pedidos construídos de ChatGPT e Codex chegaram à página de login assinada. O CLI real do Codex também chegou até esse ponto. Isso ainda não comprova troca ou leitura por esses clientes. A suíte local com a rota específica passou em cinco testes da função, incluindo o PostgreSQL descartável.
+
 ## Retomada anterior ao teste real em 22 de dezembro de 2026
 
 Passaram 15 testes locais e 3 no Chrome com provedor simulado. O novo teste controla a ordem de três leituras concorrentes. Depois de um 403, o cliente descarta a lista que chega atrasada, evita nova leitura e tenta revogar também o refresh token recebido durante o bloqueio.
@@ -82,7 +88,7 @@ Foram verificadas 12 telas em nove dimensões de 320 × 640 a 1440 × 900. Os te
 
 ## Pendências antes de qualquer expansão
 
-1. Validar HTTPS dedicado e a configuração efetiva do emissor. Confirmar nos clientes reais os escopos pedidos antes do consentimento.
+1. Confirmar no ChatGPT os escopos pedidos antes do consentimento. Repetir o teste com uma segunda conta verificada no emissor da rota.
 2. Repetir em cada cliente real a comparação do sujeito web com o delegado e da audiência exclusiva, inclusive após renovação. A inclusão de `userinfo` com `openid offline_access` foi observada no cliente local. O verificador rejeita audiências adicionais.
 3. Confirmar recusa, aprovação, leitura exclusiva, renovação, retirada da permissão e desconexão em cada cliente real. Medir um access token válido imediatamente após revogar o refresh token e antes da retirada na aplicação.
 4. Manter a instância de staging com dados sintéticos até validar a correspondência de identidades reais e a política de implantação. O servidor local usa SQLite. A função usa permissões por cliente e sujeito no PostgreSQL. Verificar persistência no host e separação de famílias de tokens após nova autorização antes de ampliar o uso.

@@ -117,6 +117,64 @@ test("built function fails closed and exposes only the dedicated profile", async
   }
 });
 
+test("mounted build scopes discovery, UI and challenge to one route", async () => {
+  const { default: app } = await import("../.state/route-dist/index.mjs");
+  const ingress = "internal.example.test";
+  Object.assign(process.env, settings, {
+    MCP_TEST_ROUTE: "/api/mcp",
+    MCP_TEST_SUBJECTS_SHA256: settings.MCP_TEST_SUBJECTS_SHA256.split(",")[0],
+    MCP_INGRESS_HOST: ingress,
+    MCP_GRANTS_URL:
+      "postgresql://man29_mcp_runtime:fixture@ep-example.us-east-1.aws.neon.tech/production",
+  });
+  const cfg = isolatedConfig(process.env);
+  assert.equal(cfg.acceptsSubject("a"), true);
+  assert.equal(cfg.acceptsSubject("b"), false);
+  const get = (path, host = ingress) =>
+    app.fetch(
+      new Request("https://" + host + path, {
+        headers: { host, cookie: "fixture=unused" },
+      }),
+    );
+  for (const path of [
+    "/",
+    "/login",
+    "/mcp",
+    "/api/mcp/callback",
+    "/.well-known/oauth-protected-resource",
+  ])
+    assert.equal((await get(path)).status, 404);
+  assert.equal((await get("/api/mcp", "other.example.test")).status, 403);
+  const metaPath = "/.well-known/oauth-protected-resource/api/mcp";
+  const r = await get("/api/mcp");
+  assert.equal(r.status, 401);
+  assert.ok(
+    r.headers.get("www-authenticate").includes(origin + metaPath + '"'),
+  );
+  assert.equal(
+    (await (await get(metaPath)).json()).resource,
+    origin + "/api/mcp",
+  );
+  for (const path of [
+    "/api/mcp/login",
+    "/api/mcp/consent",
+    "/api/mcp/account",
+    "/api/mcp/account/connections",
+  ]) {
+    const response = await get(path);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("set-cookie"), null);
+    const html = await response.text();
+    for (const [, url] of html.matchAll(/(?:src|href)="([^"]+)"/g)) {
+      assert.ok(url.startsWith("/api/mcp/"));
+      assert.equal((await get(url)).status, 200);
+    }
+  }
+  const css = await (await get("/api/mcp/style.css")).text();
+  for (const [, url] of css.matchAll(/url\(["']?(\/[^"')]+)/g))
+    assert.ok(url.startsWith("/api/mcp/"));
+});
+
 test(
   "Postgres 16: two instances share grants and reject stale reads",
   { skip: !process.env.MAN29_DISPOSABLE_PG_PASSWORD },

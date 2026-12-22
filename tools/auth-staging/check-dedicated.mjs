@@ -4,7 +4,10 @@ import { createHash, randomBytes } from "node:crypto";
 import { dedicatedServer } from "./isolated.mjs";
 import { authorization, renewalScope } from "./policy.mjs";
 
-const { origin, resource, issuer, clients } = dedicatedServer(process.env);
+const { origin, resource, issuer, clients, mount } = dedicatedServer(
+  process.env,
+);
+const endpoint = new URL(resource).pathname;
 const random = () => randomBytes(32).toString("base64url");
 const request = (url, options = {}) =>
   fetch(url, {
@@ -27,7 +30,7 @@ try {
     "/mcp",
   ]) {
     step = path;
-    const r = await request(origin + path);
+    const r = await request(path === "/mcp" ? resource : origin + mount + path);
     expect(
       r.status === (path === "/callback" ? 404 : path === "/mcp" ? 401 : 200),
     );
@@ -43,7 +46,9 @@ try {
         challenge?.includes(
           'resource_metadata="' +
             origin +
-            '/.well-known/oauth-protected-resource/mcp"',
+            "/.well-known/oauth-protected-resource" +
+            endpoint +
+            '"',
         ),
       );
       expect(challenge?.includes('scope="' + renewalScope + '"'));
@@ -51,7 +56,7 @@ try {
     await r.body?.cancel();
   }
   step = "protected resource metadata";
-  for (const suffix of ["", "/mcp"]) {
+  for (const suffix of mount ? [endpoint] : ["", endpoint]) {
     const r = await request(
       origin + "/.well-known/oauth-protected-resource" + suffix,
     );
@@ -117,8 +122,8 @@ try {
     });
     const target = r.headers.get("location") || (await r.json()).url;
     const url = new URL(target, issuer);
-    expect(url.origin + url.pathname === origin + "/login");
-    const flow = authorization(url.searchParams, origin, clients);
+    expect(url.origin + url.pathname === origin + mount + "/login");
+    const flow = authorization(url.searchParams, origin, clients, resource);
     expect(
       flow.client.id === client.id &&
         flow.state === q.get("state") &&
