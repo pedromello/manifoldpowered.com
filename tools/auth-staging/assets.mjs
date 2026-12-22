@@ -87,7 +87,4 @@ async function bundle(entry, define) {
   };
 }
 
-export function serveAssets(app, assets) {
-  for (const [path, [type, body]] of Object.entries(assets.files ?? {}))
-    app.get(path, (c) => c.body(body, 200, { "Content-Type": type }));
-}
+export { serveAssets } from "./serve-assets.mjs";

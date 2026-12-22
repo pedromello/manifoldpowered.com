@@ -1,4 +1,4 @@
-import { localScope } from "./policy.mjs";
+import { renewalScope } from "./policy.mjs";
 
 export async function startRequest(
   { issuer, origin, client, diagnostic = false },
@@ -23,7 +23,7 @@ export async function startRequest(
       client_id: client,
       redirect_uri: origin + "/callback",
       response_type: "code",
-      scope: localScope,
+      scope: renewalScope,
       prompt: "consent",
       resource: origin + "/mcp",
       state,

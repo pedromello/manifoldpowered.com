@@ -3,9 +3,9 @@ import { bodyLimit } from "hono/body-limit";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { z } from "zod";
-import { localScope } from "./policy.mjs";
+import { renewalOnly, renewalScope } from "./policy.mjs";
 import { verifier, ownWishlist } from "./identity.mjs";
-import { serveAssets } from "./assets.mjs";
+import { serveAssets } from "./serve-assets.mjs";
 
 const decision = z.strictObject({
   client: z.string(),
@@ -17,8 +17,9 @@ const metadataPath = "/.well-known/oauth-protected-resource";
 export function createApp(config, store, assets, keys) {
   const { issuer, origin, resource, clients } = config;
   const auth = verifier(config, keys);
-  const localOnly = clients.length === 1 && clients[0].kind === "local";
-  const scopes = localOnly ? [localScope] : ["openid", "offline_access"];
+  const scopes = clients.every(renewalOnly)
+    ? [renewalScope]
+    : ["openid", renewalScope];
   const app = new Hono();
   app.onError((_, c) => c.body(null, 500));
   app.use("*", async (c, next) => {
@@ -63,12 +64,15 @@ export function createApp(config, store, assets, keys) {
     if (!web) return c.body(null, 401);
     const body = await c.req.json().catch(() => null);
     if (z.strictObject({ list: z.literal(true) }).safeParse(body).success)
-      return c.json({ connections: store.list(web) });
+      return c.json({ connections: await store.list(web) });
     const revoke = z.strictObject({ revoke: z.uuid() }).safeParse(body);
     if (revoke.success)
-      return c.body(null, store.revoke(web, revoke.data.revoke) ? 204 : 404);
+      return c.body(
+        null,
+        (await store.revoke(web, revoke.data.revoke)) ? 204 : 404,
+      );
     if (z.strictObject({ prepare: z.literal(true) }).safeParse(body).success)
-      return c.body(null, store.prepare(web) ? 204 : 403);
+      return c.body(null, (await store.prepare(web)) ? 204 : 403);
     const result = decision.safeParse(body);
     if (
       !result.success ||
@@ -76,7 +80,10 @@ export function createApp(config, store, assets, keys) {
     )
       return c.body(null, 400);
     const { client, allow, offline } = result.data;
-    return c.body(null, store.decide(web, client, allow, offline) ? 204 : 403);
+    return c.body(
+      null,
+      (await store.decide(web, client, allow, offline)) ? 204 : 403,
+    );
   });
   for (const path of [metadataPath, metadataPath + "/mcp"])
     app.get(path, (c) =>
@@ -100,13 +107,11 @@ export function createApp(config, store, assets, keys) {
       return c.body(null, 401, { "WWW-Authenticate": challenge });
     }
     if (c.req.method !== "POST") return c.body(null, 405, { Allow: "POST" });
-    const grant = store.permitted(token);
+    const grant = await store.permitted(token);
     if (!grant) return c.body(null, 403);
-    const local = clients.some(
-      (c) => c.id === token.client && c.kind === "local",
-    );
+    const client = clients.find((c) => c.id === token.client);
     const server = new McpServer({
-      name: "manifold-staging",
+      name: config.serverName ?? "manifold-staging",
       version: "0.2.0",
     });
     server.registerTool(
@@ -122,15 +127,18 @@ export function createApp(config, store, assets, keys) {
         },
         _meta: {
           securitySchemes: [
-            { type: "oauth2", scopes: [local ? localScope : "openid"] },
+            {
+              type: "oauth2",
+              scopes: [renewalOnly(client) ? renewalScope : "openid"],
+            },
           ],
         },
       },
       async () => {
-        if (store.permitted(token) !== grant)
+        if ((await store.permitted(token)) !== grant)
           throw new Error("Permissão indisponível.");
         const games = await ownWishlist(store.reader, token);
-        if (!games || !store.recordRead(grant))
+        if (!games || !(await store.recordRead(grant)))
           throw new Error("Permissão indisponível.");
         return {
           content: [

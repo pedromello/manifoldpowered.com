@@ -7,7 +7,7 @@ import {
   resultView,
 } from "./views.js";
 import { openConnections, closeConnections } from "./connections.jsx";
-import { allowedClients, localScope } from "./policy.mjs";
+import { allowedClients, renewalScope } from "./policy.mjs";
 import { el, icon } from "./gallery.js";
 import { ChevronDown } from "lucide";
 
@@ -109,7 +109,7 @@ function display() {
       consentView(
         {
           client,
-          scope: client === local ? localScope : "openid offline_access",
+          scope: client === local ? renewalScope : "openid offline_access",
           offline: true,
           redirect:
             client === chat

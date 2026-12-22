@@ -2,7 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { randomBytes, createHash } from "node:crypto";
 import { issuer, clientId, origin, resource, config } from "./config.mjs";
-import { authorization, allowedClients, chatGPT, codex } from "./policy.mjs";
+import {
+  authorization,
+  allowedClients,
+  dedicatedClients,
+  chatGPT,
+  codex,
+} from "./policy.mjs";
 import { testDatabase } from "./fixtures.mjs";
 import { createApp } from "./app.mjs";
 
@@ -188,4 +194,17 @@ for (const [name, id, redirect] of [
     });
     assert.ok(login);
     authorization(url.searchParams, origin, allowedClients(null, true));
+    const restricted = await authorize({
+      client_id: id,
+      redirect_uri: redirect,
+      scope: "offline_access",
+    });
+    assert.ok(restricted.login);
+    const signed = authorization(
+      restricted.url.searchParams,
+      origin,
+      dedicatedClients(),
+    );
+    assert.equal(signed.scope, "offline_access");
+    assert.equal(signed.client.id, id);
   });

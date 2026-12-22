@@ -5,7 +5,7 @@ import { once } from "node:events";
 import { createHash, randomBytes } from "node:crypto";
 import { codex } from "./policy.mjs";
 
-export async function simulatedIssuer(scenario) {
+export async function simulatedIssuer(scenario, scope = "openid") {
   let auth;
   const code = randomBytes(32).toString("base64url");
   const checks = {};
@@ -16,7 +16,7 @@ export async function simulatedIssuer(scenario) {
       return reply({
         resource,
         authorization_servers: [issuer],
-        scopes_supported: ["openid"],
+        scopes_supported: [scope],
       });
     }
     if (req.url.includes("/.well-known/")) {
@@ -68,7 +68,7 @@ export async function simulatedIssuer(scenario) {
           access_token: "synthetic-only",
           token_type: "Bearer",
           expires_in: 60,
-          scope: "openid offline_access",
+          scope: auth.get("scope"),
         });
       res.statusCode = 400;
       return reply({ error: "invalid_request" });

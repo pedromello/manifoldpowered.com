@@ -39,7 +39,7 @@ Se a porta 47827 estiver livre, rode `npm start`. Para o teste humano, abra [o c
 
 ## Autorização e integração com a MAN-28
 
-- A beta do [Neon OAuth Provider](https://neon.com/docs/auth/guides/plugins/oauth-provider) oferece escopos fixos. A tentativa com `openid wishlist:read` recebeu `invalid_scope`. O cliente local pede apenas `offline_access` para renovação. No teste local com `openid offline_access`, o token incluiu `userinfo` como segunda audiência e a leitura foi bloqueada. O login Google continua na sessão web separada. Os clientes CIMD mantêm a política anterior com `openid` e renovação opcional. Para clientes que só pedem `openid`, a tela omite a renovação. O servidor exige sempre uma autorização própria de leitura.
+- A beta do [Neon OAuth Provider](https://neon.com/docs/auth/guides/plugins/oauth-provider) oferece escopos fixos. A tentativa com `openid wishlist:read` recebeu `invalid_scope`. O cliente local pede apenas `offline_access` para renovação. No teste local com `openid offline_access`, o token incluiu `userinfo` como segunda audiência e a leitura foi bloqueada. O login Google continua na sessão web separada. O servidor local com `STAGING_CIMD=1` mantém `openid` e renovação opcional. O perfil HTTPS dedicado exige apenas `offline_access` nos dois clientes e continua exigindo a permissão explícita de leitura. Para clientes que só pedem `openid`, a tela omite a renovação. O servidor exige sempre uma autorização própria de leitura.
 - `/permissions` exige a origem exata e um JWT web do Neon verificado. A tela usa o SDK para submeter a consulta assinada. No aceite, verifica o retorno de consentimento antes de registrar `wishlist:read`. A recusa mantém as conexões anteriores. O MCP nunca aceita o JWT web, um token Google ou o cookie `session_id` como credencial.
 - A permissão fica ativa até a desconexão e é verificada a cada leitura por emissor, sujeito, cliente, recurso e modalidade de renovação. A revogação invalida imediatamente o acesso do aplicativo ao recurso, inclusive com tokens ainda válidos ou renovados. Cada reautorização substitui o identificador da conexão. A comparação de `iat` tem resolução de segundos. Uma nova emissão no mesmo segundo da revogação pode exigir nova tentativa. A autorização cobre o cliente inteiro. Não individualiza dispositivos ou famílias de refresh tokens.
 - O cliente local guarda os tokens apenas na memória da aba. Ao consultar perto da expiração, ou após um 401, usa o refresh token atual e guarda o novo par. Um 403 interrompe o uso e o cliente tenta revogar a renovação no Neon. Fechar a aba descarta o par. A permissão continua visível até ser retirada. Cada cliente externo gerencia a própria renovação. A Manifold não possui o refresh token de clientes terceiros e não promete invalidar seus tokens no Neon. Expiração ou revogação pelo provedor pode exigir outra autorização.
@@ -97,11 +97,30 @@ O perfil `npm run staging` é separado. Ele não carrega `.env.local`, não ofer
 | Variável                                  | Valor esperado                                                                                                  |
 | ----------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
 | `MCP_TEST_ORIGIN`                         | Origem HTTPS canônica do host dedicado, sem caminho nem barra final                                             |
-| `MCP_TEST_ISSUER`                         | URL completa de outra branch de Auth isolada                                                                    |
+| `MCP_TEST_ISSUER`                         | URL completa do emissor de Auth reservado para o teste                                                          |
 | `MCP_TEST_SUBJECTS_SHA256`                | Dois hashes SHA-256 hexadecimais dos `sub` de teste em UTF-8 separados por vírgula, obtidos em ambiente privado |
 | `MCP_TEST_CERT_PATH`, `MCP_TEST_KEY_PATH` | Caminhos privados do certificado PEM e da chave TLS fora do checkout                                            |
 
-Use uma única instância. O serviço escuta apenas em loopback na porta 47828. O ingresso HTTPS dedicado deve verificar TLS e preservar o Host, sem registrar query strings, cookies, corpos ou Authorization. Use `npm run staging -- --check` para validar as rotas localmente no host. Cadastre a origem, as páginas de login e consentimento e o recurso exato apenas na branch isolada. Não mude o Google, o cliente, as cotas ou as URLs da branch compartilhada.
+Use uma única instância. O serviço escuta apenas em loopback na porta 47828. O ingresso HTTPS dedicado deve verificar TLS e preservar o Host, sem registrar query strings, cookies, corpos ou Authorization. Use `npm run staging -- --check` para validar as rotas localmente no host. Antes de configurar a origem, guarde em local privado o estado anterior do emissor. O provedor usa um único par de páginas de login e consentimento. Mudar essas URLs afeta o ensaio em loopback. Use um emissor reservado para o ensaio e confirme as URLs, o recurso canônico, CIMD ligado e DCR desligado. Preserve o Google e as cotas.
+
+### Função HTTPS com permissões persistentes
+
+A alternativa para várias instâncias usa Node 24, uma função com `fetch` e um esquema PostgreSQL exclusivo. Em `tools/auth-staging`, depois da instalação local pelo lockfile, rode os comandos abaixo.
+
+```powershell
+npm ci --prefix hosted --ignore-scripts --no-audit --no-fund
+node hosted/build.mjs
+node --test hosted/hosted.test.mjs
+```
+
+O último teste requer PostgreSQL 16 descartável em `127.0.0.1:47833`, banco novo `man29_disposable`, usuário `postgres` e senha temporária em `MAN29_DISPOSABLE_PG_PASSWORD`. Sem essa variável ele é pulado. Descarte o banco após cada execução.
+
+- O pacote contém apenas `api/index.mjs`, `public/robots.txt`, `vercel.json` e `package.json` dentro de `.state/host-dist/`. Publique somente esses quatro arquivos no projeto próprio do plugin. Exclua o restante de `.state`, os arquivos de ambiente e os de TLS.
+- Aplique `hosted/schema.sql` uma vez no banco de testes `neondb`. O usuário da função `man29_mcp_runtime` precisa de uso do esquema e de SELECT, INSERT e UPDATE em `man29_mcp.grants`. Nunca use uma conexão de administrador. Configure a URI PostgreSQL em `MCP_GRANTS_URL` no gerenciador de segredos, junto das três primeiras variáveis da tabela acima. O provedor do host termina TLS.
+- Mantenha fixa a ordem dos dois hashes para identificar as listas sintéticas. A função verifica o sujeito do token web e do token delegado antes de consultar permissões. A falta de configuração retorna 503. O host recusa o callback local. Não registre dados de autorização em logs.
+- Para conferir HTTPS e o início da autorização sem login, forneça apenas `MCP_TEST_ORIGIN` e `MCP_TEST_ISSUER` ao processo de diagnóstico e execute `node check-dedicated.mjs` e `node codex-probe.mjs $exe --dedicated`. Os cenários com `--simulate`, `--deny` e `--wrong-issuer` usam um emissor fictício.
+- A [documentação da OpenAI](https://developers.openai.com/plugins/build/auth) informa que o ChatGPT pode pedir os escopos OIDC anunciados pelo provedor. O perfil dedicado recusa esses pedidos. Verifique os escopos reais antes do consentimento e a audiência após a troca.
+- Para desativar, interrompa o acesso da função, restaure os valores anteriores no emissor e retire apenas a origem adicionada para o teste. Preserve outras origens e recursos.
 
 Na conexão privada do ChatGPT e no perfil de teste do Codex, informe a URL HTTPS de `/mcp`. Antes de autorizar, confira cliente, escopos, recurso e callback. Repita recusa, aceite, leitura, troca de conta, renovação, retirada da permissão e desconexão. Interrompa se o cliente pedir outro escopo, emissor, documento CIMD ou audiência. Não publique no diretório.
 

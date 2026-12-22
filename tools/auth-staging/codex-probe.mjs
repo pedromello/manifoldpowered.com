@@ -3,19 +3,32 @@ import { spawn } from "node:child_process";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { config, origin } from "./config.mjs";
+import { dedicatedServer } from "./isolated.mjs";
 import { simulatedIssuer } from "./codex-test-provider.mjs";
-import { authorization as checkLogin, allowedClients } from "./policy.mjs";
-const scenario = process.argv[3];
+import {
+  authorization as checkLogin,
+  allowedClients,
+  renewalScope,
+} from "./policy.mjs";
+const dedicated = process.argv.includes("--dedicated");
+const scenario = process.argv.slice(3).find((arg) => arg !== "--dedicated");
 if (scenario && !["--simulate", "--deny", "--wrong-issuer"].includes(scenario))
   throw new Error("Use a CLI path followed by an optional test scenario");
-const simulated = scenario ? await simulatedIssuer(scenario) : null;
-const { issuer, resource } = simulated || config;
+const scope = dedicated ? renewalScope : "openid";
+const simulated = scenario ? await simulatedIssuer(scenario, scope) : null;
+const targetServer =
+  simulated ||
+  (dedicated
+    ? dedicatedServer(process.env)
+    : (await import("./config.mjs")).config);
+const { issuer, resource, origin } = targetServer;
 
 const profile = await mkdtemp(join(tmpdir(), "man29-"));
 const cli = spawn(
   process.argv[2] || "codex",
   [
+    "-c",
+    "analytics.enabled=false",
     "-c",
     'mcp_oauth_credentials_store="file"',
     "-c",
@@ -24,7 +37,7 @@ const cli = spawn(
     "login",
     "man29",
     "--scopes",
-    "openid",
+    scope,
     "--no-browser",
     "--oauth-client-registration",
     "cimd",
@@ -91,11 +104,13 @@ async function check() {
       q.get("code_challenge_method") === "S256" &&
       q.get("code_challenge")?.length === 43,
     state: !!q.get("state"),
-    openid: q.get("scope")?.split(" ").includes("openid"),
-    allowedScopes: q
-      .get("scope")
-      ?.split(" ")
-      .every((s) => ["openid", "offline_access"].includes(s)),
+    allowedScopes:
+      q.getAll("scope").length === 1 &&
+      (dedicated
+        ? q.get("scope") === renewalScope
+        : ["openid", "openid offline_access", "offline_access openid"].includes(
+            q.get("scope"),
+          )),
   };
   console.log(checks, {
     offline: q.get("scope")?.includes("offline_access"),
@@ -152,7 +167,11 @@ async function check() {
   });
   if (!login) process.exitCode = 1;
   else {
-    checkLogin(url.searchParams, origin, allowedClients(null, true));
+    checkLogin(
+      url.searchParams,
+      origin,
+      dedicated ? targetServer.clients : allowedClients(null, true),
+    );
   }
 }
 check().catch(() => {

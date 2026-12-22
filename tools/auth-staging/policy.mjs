@@ -15,11 +15,22 @@ export function allowedClients(localId, cimd = false) {
 }
 
 // In staging, openid also targets UserInfo. Keep the local MCP token single-audience.
-export const localScope = "offline_access";
+export const renewalScope = "offline_access";
+
+export function dedicatedClients() {
+  return allowedClients(null, true).map((client) => ({
+    ...client,
+    renewalOnly: true,
+  }));
+}
+
+export function renewalOnly(client) {
+  return client.kind === "local" || client.renewalOnly === true;
+}
 
 export function validScopes(scope, client) {
   if (!client) return false;
-  if (client.kind === "local") return scope === localScope;
+  if (renewalOnly(client)) return scope === renewalScope;
   return ["openid", "openid offline_access", "offline_access openid"].includes(
     scope,
   );

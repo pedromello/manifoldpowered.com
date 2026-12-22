@@ -6,6 +6,7 @@ import {
   allowedClients,
   authorization,
   callbackResult,
+  dedicatedClients,
   chatGPT,
   codex,
 } from "./policy.mjs";
@@ -175,6 +176,15 @@ test("isolated HTTPS rejects missing configuration, the local client and unliste
   assert.throws(() =>
     isolatedConfig({ ...env, MCP_TEST_ORIGIN: "http://staging.example.test" }),
   );
+  assert.throws(() =>
+    isolatedConfig({
+      ...env,
+      MCP_TEST_SUBJECTS_SHA256:
+        env.MCP_TEST_SUBJECTS_SHA256 +
+        "," +
+        env.MCP_TEST_SUBJECTS_SHA256.split(",")[0],
+    }),
+  );
   const profile = isolatedConfig(env);
   assert.deepEqual(
     profile.clients.map((c) => c.id),
@@ -187,7 +197,13 @@ test("isolated HTTPS rejects missing configuration, the local client and unliste
       "Bearer " + (await browser(sub, { iss: webOrigin, aud: webOrigin })),
     );
     const delegated = await auth.delegated(
-      "Bearer " + (await sign({ sub, iss: profile.issuer, client_id: codex })),
+      "Bearer " +
+        (await sign({
+          sub,
+          iss: profile.issuer,
+          client_id: codex,
+          scope: "offline_access",
+        })),
     );
     assert.equal(!!verified, sub !== "unlisted");
     assert.equal(!!delegated, sub !== "unlisted");
@@ -593,8 +609,18 @@ test("exact CIMD client, callback, state and signed parameters, no resource omis
   ]) {
     const q = make(id, redirect);
     assert.equal(authorization(q, origin, config.clients).client.id, id);
-    if (id !== client)
+    if (id !== client) {
       assert.throws(() => authorization(q, origin, allowedClients(client)));
+      assert.throws(() => authorization(q, origin, dedicatedClients()));
+      const limited = new URLSearchParams(q);
+      limited.set("scope", "offline_access");
+      assert.equal(
+        authorization(limited, origin, dedicatedClients()).client.id,
+        id,
+      );
+      limited.set("scope", "openid offline_access");
+      assert.throws(() => authorization(limited, origin, dedicatedClients()));
+    }
     for (const [name, value] of [
       ["resource", null],
       ["resource", web],

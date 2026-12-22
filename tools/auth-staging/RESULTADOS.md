@@ -6,7 +6,13 @@
 
 Com `openid offline_access`, o token inicial e o renovado tinham duas audiências, o MCP e `/oauth2/userinfo` do emissor. O servidor confirmou assinatura, emissor e presença do recurso, mas recusou ambos por exigir audiência exclusiva. As duas tentativas retornaram HTTP 401.
 
-O cliente local passou a pedir apenas `offline_access`. Após consentimento explícito, o MCP respondeu HTTP 200 e registrou a leitura da lista sintética. O verificador continuou exigindo audiência exclusiva e uma permissão de leitura para o mesmo sujeito, recurso e cliente. A política dos clientes CIMD permanece inalterada. Esse resultado cobre a leitura inicial no cliente local. Renovação, revogação e isolamento entre contas com o novo escopo ainda precisam de validação real.
+O cliente local passou a pedir apenas `offline_access`. Após consentimento explícito, o MCP respondeu HTTP 200 e registrou a leitura da lista sintética. O verificador continuou exigindo audiência exclusiva e uma permissão de leitura para o mesmo sujeito, recurso e cliente. Duas contas de teste receberam listas sintéticas distintas. A renovação na primeira preservou a lista. Revogar a renovação bloqueou o reuso com `invalid_grant`. O token de acesso ainda permitiu leitura (200) até a retirada da permissão no aplicativo (403). A segunda conta continuou com 200. A recusa posterior retornou `access_denied` sem código, e a segunda conta manteve a leitura.
+
+### Perfil HTTPS dedicado
+
+O perfil separado anuncia e aceita somente `offline_access` para os dois clientes CIMD. Passaram 17 testes locais, 3 testes de navegador com emissor simulado e 4 testes da função. O PostgreSQL 16 descartável confirmou que uma segunda instância observa a revogação, bloqueia a atualização tardia e preserva a outra conta e o outro cliente. Os testes da função usaram configuração sintética local.
+
+Passaram 12 verificações de staging. Pedidos construídos para os dois documentos CIMD chegaram até o login assinado do Neon com o escopo restrito. O Codex CLI 0.179.0 completou a troca simulada e rejeitou a recusa e o emissor divergente sem trocar código. Continua pendente a autorização real dos dois clientes.
 
 ## Retomada anterior ao teste real em 22 de dezembro de 2026
 
@@ -76,9 +82,9 @@ Foram verificadas 12 telas em nove dimensões de 320 × 640 a 1440 × 900. Os te
 
 ## Pendências antes de qualquer expansão
 
-1. Validar a recusa, a renovação e a revogação no cliente local em 47827 com participação humana. Para ChatGPT, preparar o host HTTPS e a branch de Auth isolados após a revisão das telas. Só a branch compartilhada foi encontrada no projeto de teste. Não foi encontrado projeto separado de staging na Vercel. O servidor de desenvolvimento não foi exposto.
-2. Com duas identidades Google de teste, confirmar igualdade real dos `sub` web e OAuth e audiência exclusiva, inclusive após renovação. A inclusão de `userinfo` com `openid offline_access` foi observada no cliente local. O verificador rejeita audiências adicionais.
+1. Validar HTTPS dedicado e a configuração efetiva do emissor. Confirmar nos clientes reais os escopos pedidos antes do consentimento.
+2. Repetir em cada cliente real a comparação do sujeito web com o delegado e da audiência exclusiva, inclusive após renovação. A inclusão de `userinfo` com `openid offline_access` foi observada no cliente local. O verificador rejeita audiências adicionais.
 3. Confirmar recusa, aprovação, leitura exclusiva, renovação, retirada da permissão e desconexão em cada cliente real. Medir um access token válido imediatamente após revogar o refresh token e antes da retirada na aplicação.
-4. Manter a instância de staging com dados sintéticos até validar a correspondência de identidades reais e a política de implantação. A prova usa instância única, arquivo local privado e conexão por cliente e sujeito. Validar a separação de famílias de tokens após nova autorização e a persistência em infraestrutura compartilhada antes de ampliar o uso.
+4. Manter a instância de staging com dados sintéticos até validar a correspondência de identidades reais e a política de implantação. O servidor local usa SQLite. A função usa permissões por cliente e sujeito no PostgreSQL. Verificar persistência no host e separação de famílias de tokens após nova autorização antes de ampliar o uso.
 
 Referências de protocolo no [Neon OAuth Provider](https://neon.com/docs/auth/guides/plugins/oauth-provider), na [autenticação da OpenAI](https://developers.openai.com/plugins/build/auth) e na [especificação MCP](https://modelcontextprotocol.io/specification/latest/basic/authorization).
