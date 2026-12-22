@@ -31,7 +31,7 @@ export function renderAlert(page: Message, slot: number) {
  <p style="margin:28px 0"><a style="display:inline-block;border-radius:12px;padding:12px 18px;background:#7c3aed;color:white;font-weight:bold;text-decoration:none" href="${origin}${escape(page.path)}">Ver a seleção</a></p>
  <div style="border-top:1px solid #41384b;color:#bcb4c9;font-size:13px">
  <p>Você ativou os avisos de ${escape(page.outlet)} no Manifold.</p>
- <a style="color:#c4b5fd" href="${origin}/outlet-alerts/unsubscribe#${token}">Cancelar avisos desta outlet</a> ·
+ <a style="color:#c4b5fd" href="${origin}/pt-BR/outlet-alerts/unsubscribe#${token}">Cancelar avisos desta Outlet</a> ·
  <a style="color:#c4b5fd" href="{{{RESEND_UNSUBSCRIBE_URL}}}">Cancelar todos os avisos</a>
  </div></div></body></html>`;
 }
@@ -53,7 +53,7 @@ type Request = (
 export function marketingRequest(key: string): Request {
   let next = 0;
   return async (path, method = "GET", body) => {
-    await sleep(Math.max(0, next - Date.now()));
+    if (next > Date.now()) await sleep(next - Date.now());
     next = Date.now() + 600;
     const response = await fetch("https://api.resend.com" + path, {
       method,
@@ -68,7 +68,11 @@ export function marketingRequest(key: string): Request {
     });
     if (!response.ok)
       throw new Error(`Marketing API failed (${response.status})`);
-    return response.json();
+    const data = await response.json();
+    // Finish the cooldown before the worker rechecks consent and commits a send.
+    if (path.startsWith("/segments/") && next > Date.now())
+      await sleep(next - Date.now());
+    return data;
   };
 }
 

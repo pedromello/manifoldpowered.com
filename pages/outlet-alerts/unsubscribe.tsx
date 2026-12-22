@@ -26,7 +26,7 @@ export default function Unsubscribe() {
   return (
     <main className="grid min-h-screen place-items-center bg-[#0d0913] px-5 text-white">
       <Head>
-        <title>{t("Selection email")} | Manifold</title>
+        <title>{`${t("Selection email")} | Manifold`}</title>
         <meta name="robots" content="noindex,nofollow" />
         <meta name="referrer" content="no-referrer" />
       </Head>

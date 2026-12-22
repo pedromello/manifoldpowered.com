@@ -141,7 +141,7 @@ export function SelectionBroadcast({
                   Você ativou os avisos de {data.outlet} no Manifold.
                 </p>
                 <p className="text-xs text-white/60">
-                  Cancelar avisos desta outlet · Cancelar todos os avisos
+                  Cancelar avisos desta Outlet · Cancelar todos os avisos
                 </p>
               </div>
               <p className="text-white/70">

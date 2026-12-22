@@ -315,6 +315,7 @@ test("template escapes creator HTML and placeholders, includes both unsubscribe 
   expect(html).not.toContain("{{{contact.email}}}");
   expect(html).toContain("{{{RESEND_UNSUBSCRIBE_URL}}}");
   expect(html).toContain("{{{contact.manifold_alert_2}}}");
+  expect(html).toContain("/pt-BR/outlet-alerts/unsubscribe#");
   expect(html).toContain(
     "https://manifoldpowered.com/store/arcade/selections/games",
   );
