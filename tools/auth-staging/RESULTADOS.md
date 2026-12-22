@@ -2,11 +2,17 @@
 
 **Em andamento.** A prova confirma a política de leitura em ambiente isolado. A autorização completa com ChatGPT ou Codex contra o Neon ainda não foi demonstrada.
 
-## Retomada em 22 de dezembro de 2026
+## Teste real do cliente local em 22 de dezembro de 2026
+
+Com `openid offline_access`, o token inicial e o renovado tinham duas audiências, o MCP e `/oauth2/userinfo` do emissor. O servidor confirmou assinatura, emissor e presença do recurso, mas recusou ambos por exigir audiência exclusiva. As duas tentativas retornaram HTTP 401.
+
+O cliente local passou a pedir apenas `offline_access`. Após consentimento explícito, o MCP respondeu HTTP 200 e registrou a leitura da lista sintética. O verificador continuou exigindo audiência exclusiva e uma permissão de leitura para o mesmo sujeito, recurso e cliente. A política dos clientes CIMD permanece inalterada. Esse resultado cobre a leitura inicial no cliente local. Renovação, revogação e isolamento entre contas com o novo escopo ainda precisam de validação real.
+
+## Retomada anterior ao teste real em 22 de dezembro de 2026
 
 Passaram 15 testes locais e 3 no Chrome com provedor simulado. O novo teste controla a ordem de três leituras concorrentes. Depois de um 403, o cliente descarta a lista que chega atrasada, evita nova leitura e tenta revogar também o refresh token recebido durante o bloqueio.
 
-A suíte de staging passou em 9 de 12 verificações na primeira execução e em 12 de 12 na repetição sem alterações. As falhas iniciais ocorreram na descoberta, no redirecionamento Google e no pedido do cliente local. A causa não foi confirmada. Não houve login nem troca de código. A suíte HTTPS local exige OpenSSL, ausente no caminho esperado nesta máquina. Continuam pendentes os ensaios com duas contas e os clientes reais descritos abaixo.
+A suíte de staging passou em 9 de 12 verificações na primeira execução e em 12 de 12 na repetição sem alterações. As falhas iniciais ocorreram na descoberta, no redirecionamento Google e no pedido do cliente local. A causa não foi confirmada. Não houve login nem troca de código. O OpenSSL não estava no caminho esperado. As oito rotas HTTPS em loopback passaram com certificado efêmero gerado em memória pelo .NET nessa execução. Continuam pendentes os ensaios com duas contas e os clientes reais descritos abaixo.
 
 ## Integração com a MAN-28 em 18 de dezembro de 2026
 
@@ -70,8 +76,8 @@ Foram verificadas 12 telas em nove dimensões de 320 × 640 a 1440 × 900. Os te
 
 ## Pendências antes de qualquer expansão
 
-1. Validar a nova autorização no cliente local em 47827 com participação humana. Para ChatGPT, preparar o host HTTPS e a branch de Auth isolados após a revisão das telas. Só a branch compartilhada foi encontrada no projeto de teste. Não foi encontrado projeto separado de staging na Vercel. O servidor de desenvolvimento não foi exposto.
-2. Com duas identidades Google de teste, confirmar igualdade real dos `sub` web e OAuth e audiência exclusiva, inclusive após renovação. O pacote Better Auth instalado contém lógica que pode incluir `userinfo` quando se pede `openid`. O comportamento do serviço gerenciado precisa ser medido. O verificador rejeita audiências adicionais.
+1. Validar a recusa, a renovação e a revogação no cliente local em 47827 com participação humana. Para ChatGPT, preparar o host HTTPS e a branch de Auth isolados após a revisão das telas. Só a branch compartilhada foi encontrada no projeto de teste. Não foi encontrado projeto separado de staging na Vercel. O servidor de desenvolvimento não foi exposto.
+2. Com duas identidades Google de teste, confirmar igualdade real dos `sub` web e OAuth e audiência exclusiva, inclusive após renovação. A inclusão de `userinfo` com `openid offline_access` foi observada no cliente local. O verificador rejeita audiências adicionais.
 3. Confirmar recusa, aprovação, leitura exclusiva, renovação, retirada da permissão e desconexão em cada cliente real. Medir um access token válido imediatamente após revogar o refresh token e antes da retirada na aplicação.
 4. Manter a instância de staging com dados sintéticos até validar a correspondência de identidades reais e a política de implantação. A prova usa instância única, arquivo local privado e conexão por cliente e sujeito. Validar a separação de famílias de tokens após nova autorização e a persistência em infraestrutura compartilhada antes de ampliar o uso.
 

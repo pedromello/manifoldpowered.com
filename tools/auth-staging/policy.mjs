@@ -14,7 +14,12 @@ export function allowedClients(localId, cimd = false) {
   return clients;
 }
 
-export function validScopes(scope) {
+// In staging, openid also targets UserInfo. Keep the local MCP token single-audience.
+export const localScope = "offline_access";
+
+export function validScopes(scope, client) {
+  if (!client) return false;
+  if (client.kind === "local") return scope === localScope;
   return ["openid", "openid offline_access", "offline_access openid"].includes(
     scope,
   );
@@ -49,7 +54,7 @@ export function authorization(q, origin, clients) {
   if (
     !client ||
     !validCallback(client, redirect, origin) ||
-    !validScopes(scope) ||
+    !validScopes(scope, client) ||
     one(q, "resource") !== origin + "/mcp" ||
     one(q, "response_type") !== "code" ||
     one(q, "code_challenge_method") !== "S256" ||
@@ -68,7 +73,13 @@ export function authorization(q, origin, clients) {
     ].every((k) => q.getAll("ba_param").includes(k))
   )
     throw new Error("Authorization request refused");
-  return { client, redirect, state, offline: scope.includes("offline_access") };
+  return {
+    client,
+    redirect,
+    state,
+    scope,
+    offline: scope.includes("offline_access"),
+  };
 }
 
 export function callbackResult(query, issuer, state) {

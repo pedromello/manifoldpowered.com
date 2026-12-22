@@ -1,5 +1,7 @@
+import { localScope } from "./policy.mjs";
+
 export async function startRequest(
-  { issuer, origin, client, offline = true, diagnostic = false },
+  { issuer, origin, client, diagnostic = false },
   storage,
 ) {
   const b64 = (bytes) =>
@@ -13,10 +15,7 @@ export async function startRequest(
   const code_challenge = b64(
     await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)),
   );
-  storage.setItem(
-    "pkce",
-    JSON.stringify({ state, verifier, offline, diagnostic }),
-  );
+  storage.setItem("pkce", JSON.stringify({ state, verifier, diagnostic }));
   return (
     issuer +
     "/oauth2/authorize?" +
@@ -24,7 +23,7 @@ export async function startRequest(
       client_id: client,
       redirect_uri: origin + "/callback",
       response_type: "code",
-      scope: offline ? "openid offline_access" : "openid",
+      scope: localScope,
       prompt: "consent",
       resource: origin + "/mcp",
       state,

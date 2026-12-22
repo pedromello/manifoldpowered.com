@@ -32,7 +32,8 @@ async function authorize(changes = {}) {
     client_id: clientId,
     redirect_uri: origin + "/callback",
     response_type: "code",
-    scope: "openid",
+    scope: "offline_access",
+    prompt: "consent",
     resource,
     state: random(),
     code_challenge: createHash("sha256").update(random()).digest("base64url"),
@@ -109,7 +110,8 @@ check("Google returns a redirect for the staging callback", async () => {
 check("Local client, signed login, state, resource and S256", async () => {
   const { login, url, query } = await authorize();
   assert.ok(login);
-  authorization(url.searchParams, origin, config.clients);
+  const flow = authorization(url.searchParams, origin, config.clients);
+  assert.equal(flow.scope, "offline_access");
   for (const [k, v] of query) assert.ok(url.searchParams.get(k) === v);
 });
 for (const invalid of [false, true])
@@ -126,11 +128,19 @@ for (const invalid of [false, true])
         };
         const r = await app.request(resource, { method: "POST", headers });
         assert.equal(r.status, 401);
+        if (config.clients.length === 1)
+          assert.ok(
+            r.headers
+              .get("www-authenticate")
+              .includes('scope="offline_access"'),
+          );
         const metadata = r.headers
           .get("www-authenticate")
           .match(/resource_metadata="([^"]+)"/)[1];
         assert.ok(new URL(metadata).origin === origin);
         const m = await (await app.request(metadata, { headers })).json();
+        if (config.clients.length === 1)
+          assert.deepEqual(m.scopes_supported, ["offline_access"]);
         assert.ok(
           m.resource === resource && m.authorization_servers.includes(issuer),
         );

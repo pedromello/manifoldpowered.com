@@ -36,7 +36,7 @@ const now = Math.floor(Date.now() / 1000);
 const claims = {
   iss: issuer,
   aud: resource,
-  client_id: client,
+  client_id: chatGPT,
   scope: "openid",
   sub: "a",
   iat: now,
@@ -56,7 +56,7 @@ const browser = (sub, changes = {}) =>
     emailVerified: true,
     ...changes,
   });
-const decision = { client, allow: true, offline: false };
+const decision = { client: chatGPT, allow: true, offline: false };
 const call = (args = {}, name = "read_wishlist") => ({
   method: "tools/call",
   params: { name, arguments: args },
@@ -136,6 +136,29 @@ test("401 and RFC 9728 discovery on both paths, no cookie login", async (t) => {
   );
 });
 
+test("local-only discovery and challenge request just the renewal scope", async (t) => {
+  const profile = { ...config, clients: allowedClients(client) };
+  const store = testDatabase(profile);
+  t.after(() => store.close());
+  const app = createApp(profile, store, {}, keys);
+  const headers = { host: new URL(origin).host };
+  const response = await app.request(resource, { method: "POST", headers });
+  assert.equal(response.status, 401);
+  assert.match(
+    response.headers.get("www-authenticate"),
+    /, scope="offline_access"$/,
+  );
+  for (const suffix of ["", "/mcp"]) {
+    const metadata = await app.request(
+      origin + "/.well-known/oauth-protected-resource" + suffix,
+      { headers },
+    );
+    assert.deepEqual((await metadata.json()).scopes_supported, [
+      "offline_access",
+    ]);
+  }
+});
+
 test("isolated HTTPS rejects missing configuration, the local client and unlisted subjects", async () => {
   const env = {
     MCP_TEST_ORIGIN: origin,
@@ -170,7 +193,14 @@ test("isolated HTTPS rejects missing configuration, the local client and unliste
     assert.equal(!!delegated, sub !== "unlisted");
   }
   assert.equal(
-    await auth.delegated("Bearer " + (await sign({ iss: profile.issuer }))),
+    await auth.delegated(
+      "Bearer " +
+        (await sign({
+          iss: profile.issuer,
+          client_id: client,
+          scope: "offline_access",
+        })),
+    ),
     null,
   );
 });
@@ -184,7 +214,7 @@ test("access JWT requires EdDSA, exact issuer and audience, valid time, subject,
     { iss: web + "/other/auth" },
     { iss: "https://accounts.google.com" },
     { aud: resource + "/" },
-    { aud: client },
+    { aud: chatGPT },
     { aud: origin },
     { aud: [resource, web] },
     { aud: [resource, issuer + "/oauth2/userinfo"] },
@@ -198,6 +228,7 @@ test("access JWT requires EdDSA, exact issuer and audience, valid time, subject,
     { sub: undefined },
     { client_id: undefined },
     { client_id: client + "x" },
+    { scope: "offline_access" },
     { azp: "different" },
     { scope: "" },
     { scope: "openid email" },
@@ -213,6 +244,30 @@ test("access JWT requires EdDSA, exact issuer and audience, valid time, subject,
   ])
     assert.equal((await rpc(bad)).status, 401);
   assert.equal((await rpc(await sign({ aud: [resource] }))).status, 200);
+});
+
+test("local renewal scope requires a matching grant and sole MCP audience", async (t) => {
+  const { grant, rpc, games } = fixture(t);
+  const local = { client_id: client, scope: "offline_access" };
+  const access = await sign(local);
+  assert.equal((await rpc(access)).status, 403);
+  await grant("a", { client, offline: true });
+  assert.deepEqual(await games(access), ["Órbita 1", "Farol 1"]);
+  assert.equal((await rpc(await sign({ ...local, sub: "b" }))).status, 403);
+  for (const extra of [
+    { scope: "openid offline_access" },
+    { scope: "openid" },
+    { client_id: codex },
+    { client_id: chatGPT },
+    { aud: [resource, issuer + "/oauth2/userinfo"] },
+    { aud: [resource, web] },
+    { aud: web },
+  ])
+    assert.equal((await rpc(await sign({ ...local, ...extra }))).status, 401);
+  const listed = await (await rpc(access, { method: "tools/list" })).json();
+  assert.deepEqual(listed.result.tools[0]._meta.securitySchemes[0].scopes, [
+    "offline_access",
+  ]);
 });
 
 test("only a verified web identity at the app origin manages grants", async (t) => {
@@ -454,6 +509,7 @@ test("MCP initialization and only one read-only tool", async (t) => {
     ["read_wishlist"],
   );
   assert.equal(result.tools[0].annotations.readOnlyHint, true);
+  assert.deepEqual(result.tools[0]._meta.securitySchemes[0].scopes, ["openid"]);
   assert.equal(result.tools[0].inputSchema.additionalProperties, false);
   const bad = await (await rpc(token, call({}, "write_wishlist"))).json();
   assert.ok(bad.error || bad.result?.isError);
@@ -478,13 +534,14 @@ test("PKCE S256, state and identical resource at authorize, code exchange and re
   let saved;
   const url = new URL(
     await startRequest(
-      { issuer, origin, client, offline: true },
+      { issuer, origin, client },
       { setItem: (k, v) => (saved = JSON.parse(v)) },
     ),
   );
   const q = url.searchParams;
   assert.equal(q.get("resource"), resource);
   assert.equal(q.get("state"), saved.state);
+  assert.equal(q.get("scope"), "offline_access");
   assert.equal(q.get("code_challenge_method"), "S256");
   assert.equal(
     q.get("code_challenge"),
@@ -519,7 +576,7 @@ test("exact CIMD client, callback, state and signed parameters, no resource omis
       client_id: id,
       redirect_uri: redirect,
       resource,
-      scope: "openid",
+      scope: id === client ? "offline_access" : "openid",
       state: "s",
       response_type: "code",
       code_challenge: "A".repeat(43),
@@ -546,6 +603,7 @@ test("exact CIMD client, callback, state and signed parameters, no resource omis
       ["code_challenge_method", "plain"],
       ["code_challenge", "x"],
       ["scope", "email openid"],
+      ["scope", id === client ? "openid offline_access" : "offline_access"],
       ["state", ""],
       ["ba_param", null],
     ]) {

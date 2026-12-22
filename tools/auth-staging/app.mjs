@@ -3,6 +3,7 @@ import { bodyLimit } from "hono/body-limit";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { z } from "zod";
+import { localScope } from "./policy.mjs";
 import { verifier, ownWishlist } from "./identity.mjs";
 import { serveAssets } from "./assets.mjs";
 
@@ -16,6 +17,8 @@ const metadataPath = "/.well-known/oauth-protected-resource";
 export function createApp(config, store, assets, keys) {
   const { issuer, origin, resource, clients } = config;
   const auth = verifier(config, keys);
+  const localOnly = clients.length === 1 && clients[0].kind === "local";
+  const scopes = localOnly ? [localScope] : ["openid", "offline_access"];
   const app = new Hono();
   app.onError((_, c) => c.body(null, 500));
   app.use("*", async (c, next) => {
@@ -80,7 +83,7 @@ export function createApp(config, store, assets, keys) {
       c.json({
         resource,
         authorization_servers: [issuer],
-        scopes_supported: ["openid", "offline_access"],
+        scopes_supported: scopes,
       }),
     );
 
@@ -92,13 +95,16 @@ export function createApp(config, store, assets, keys) {
         'Bearer resource_metadata="' +
         origin +
         metadataPath +
-        '/mcp", scope="openid offline_access"';
+        `/mcp", scope="${scopes.join(" ")}"`;
       if (header) challenge += ', error="invalid_token"';
       return c.body(null, 401, { "WWW-Authenticate": challenge });
     }
     if (c.req.method !== "POST") return c.body(null, 405, { Allow: "POST" });
     const grant = store.permitted(token);
     if (!grant) return c.body(null, 403);
+    const local = clients.some(
+      (c) => c.id === token.client && c.kind === "local",
+    );
     const server = new McpServer({
       name: "manifold-staging",
       version: "0.2.0",
@@ -114,7 +120,11 @@ export function createApp(config, store, assets, keys) {
           destructiveHint: false,
           openWorldHint: false,
         },
-        _meta: { securitySchemes: [{ type: "oauth2", scopes: ["openid"] }] },
+        _meta: {
+          securitySchemes: [
+            { type: "oauth2", scopes: [local ? localScope : "openid"] },
+          ],
+        },
       },
       async () => {
         if (store.permitted(token) !== grant)

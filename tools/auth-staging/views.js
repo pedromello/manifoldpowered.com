@@ -108,12 +108,12 @@ function home() {
   link.href = "/";
   return link;
 }
-function techDetails(redirect, offline) {
+function techDetails(redirect, scope) {
   const items = el("dl");
   for (const [name, value] of [
     ["Recurso", location.origin + "/mcp"],
     ["Retorno", redirect],
-    ["Escopos", offline ? "openid offline_access" : "openid"],
+    ["Escopos", scope],
   ])
     items.append(el("dt", null, name), el("dd", null, value));
   return el(
@@ -124,7 +124,7 @@ function techDetails(redirect, offline) {
   );
 }
 
-export function consentView({ client, offline, redirect }, choose) {
+export function consentView({ client, offline, redirect, scope }, choose) {
   const permissions = el(
     "ul",
     "permissions",
@@ -151,7 +151,7 @@ export function consentView({ client, offline, redirect }, choose) {
   const details = el(
     "div",
     "meta",
-    techDetails(redirect, offline),
+    techDetails(redirect, scope),
     el("span", "return", new URL(redirect).host),
   );
   const actions = el(

@@ -80,7 +80,7 @@ async function finish() {
         detail: "HTTP " + first.status,
         failed: true,
       });
-    } else if (saved.offline) {
+    } else {
       if (!refresh) throw new Error();
       const renewed = await oauth.renew(refresh);
       if (!renewed.ok) throw new Error();
@@ -121,21 +121,19 @@ async function finish() {
         });
       }
     }
-    if (saved.offline) {
-      try {
-        await permission({ client: local.id, offline: true, allow: false });
-        const check = await oauth.wishlist(access);
-        checks.push({
-          label: "Leitura após retirar a permissão",
-          detail: "HTTP " + check.status,
-          failed: check.status !== 403,
-        });
-      } catch {
-        checks.push({
-          label: "Confira a permissão na página inicial",
-          failed: true,
-        });
-      }
+    try {
+      await permission({ client: local.id, offline: true, allow: false });
+      const check = await oauth.wishlist(access);
+      checks.push({
+        label: "Leitura após retirar a permissão",
+        detail: "HTTP " + check.status,
+        failed: check.status !== 403,
+      });
+    } catch {
+      checks.push({
+        label: "Confira a permissão na página inicial",
+        failed: true,
+      });
     }
   }
   resultView(games, checks);
@@ -185,10 +183,7 @@ async function run() {
     local && !flow
       ? async (diagnostic) => {
           location.assign(
-            await startRequest(
-              { ...config, offline: true, diagnostic },
-              sessionStorage,
-            ),
+            await startRequest({ ...config, diagnostic }, sessionStorage),
           );
         }
       : null;

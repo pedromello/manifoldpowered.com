@@ -166,7 +166,9 @@ test("Chrome with simulated Neon • deny, allow, independent lists, refresh, re
           return json({
             access_token: await issue({
               iss: issuer,
-              aud: resource,
+              aud: q.get("scope").split(" ").includes("openid")
+                ? [resource, issuer + "/oauth2/userinfo"]
+                : resource,
               scope: q.get("scope"),
               client_id: client,
             }),
@@ -200,7 +202,11 @@ test("Chrome with simulated Neon • deny, allow, independent lists, refresh, re
       assert.doesNotMatch(await page.locator("main").innerText(), /15 minutos/);
       assert.match(await page.locator("main").innerText(), /automaticamente/);
       await page.locator("summary").click();
-      assert.ok((await page.locator("dl").innerText()).includes(resource));
+      const details = await page.locator("dl").innerText();
+      assert.ok(details.includes(resource));
+      assert.match(details, /offline_access/);
+      assert.doesNotMatch(details, /openid/);
+      assert.equal(q.get("scope"), "offline_access");
       await page.locator("summary").click();
       if (mode === "deny") {
         assert.equal(

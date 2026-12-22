@@ -47,10 +47,10 @@ export function verifier(
     },
     async delegated(header) {
       const p = await verify(header, issuer, resource);
+      if (!p) return null;
+      const client = clients.find((c) => c.id === p.client_id);
       if (
-        !p ||
-        !clients.some((c) => c.id === p.client_id) ||
-        !validScopes(p.scope) ||
+        !validScopes(p.scope, client) ||
         (p.azp !== undefined && p.azp !== p.client_id) ||
         p.cnf !== undefined
       )
