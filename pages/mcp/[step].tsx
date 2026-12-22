@@ -1,10 +1,18 @@
 import type { GetServerSideProps } from "next";
 import Head from "next/head";
 import { useEffect, useRef, useState, useCallback } from "react";
-import { googleClient, neonUrl } from "components/GoogleLogin";
+import { googleClient, GoogleMark, neonUrl } from "components/GoogleLogin";
 import { parseRequest, checkRedirect, purpose, mcpPath } from "lib/mcp-policy";
-import { ArrowRight, LoaderCircle, ShieldCheck } from "lucide-react";
+import {
+  ArrowRight,
+  CircleAlert,
+  Heart,
+  Link2,
+  LoaderCircle,
+  RefreshCw,
+} from "lucide-react";
 import { useI18n } from "lib/i18n";
+import ConnectionArt from "components/account/ConnectionArt";
 import css from "components/account/McpAuthorization.module.css";
 
 type Props = { step: "login" | "consent" };
@@ -154,19 +162,22 @@ function screenCopy(screen: Screen, pt: boolean) {
   switch (screen.kind) {
     case "login":
       return {
-        title: msg(`Conectar o ${screen.client}`, `Connect ${screen.client}`),
+        title: msg("Entrar na Manifold", "Sign in to Manifold"),
         summary: msg(
-          "Use a conta Google vinculada à Manifold.",
-          "Use the Google account linked to Manifold.",
+          `Use a conta Google vinculada à Manifold para conectar o ${screen.client}.`,
+          `Use the Google account linked to Manifold to connect ${screen.client}.`,
         ),
         action: msg("Entrar com Google", "Sign in with Google"),
       };
     case "consent":
       return {
-        title: msg(`Conectar o ${screen.client}?`, `Connect ${screen.client}?`),
+        title: msg(
+          `Conectar ao ${screen.client}?`,
+          `Connect ${screen.client}?`,
+        ),
         summary: msg(
-          "O app só poderá ver os títulos da sua lista de desejos.",
-          "The app can only see the titles on your wishlist.",
+          "Você pode revogar o acesso em ",
+          "You can revoke access in ",
         ),
         action: msg("Autorizar leitura", "Allow read access"),
       };
@@ -248,98 +259,161 @@ export default function McpAuthorization({ step }: Props) {
           name="viewport"
           content="width=device-width, initial-scale=1, viewport-fit=cover"
         />
-        <meta name="theme-color" content="#100d1b" />
+        <meta name="theme-color" content="#0e0d13" />
       </Head>
-      <main className={css.page} lang={locale}>
-        {!screen || !copy ? (
-          <p className={css.loading} role="status">
-            {busy}
-            {pt ? "Verificando conexão…" : "Checking connection…"}
-          </p>
-        ) : (
-          <section
-            key={screen.kind}
-            className={css.card}
-            aria-labelledby="connection-heading"
-          >
-            <div className={css.brand}>
-              <ShieldCheck size={22} aria-hidden="true" />
-              Manifold
-            </div>
-            <div role={screen.kind === "error" ? "alert" : "status"}>
-              <h1 id="connection-heading">{copy.title}</h1>
-              <p className={css.summary}>{copy.summary}</p>
-            </div>
-            {screen.kind === "consent" && (
-              <p className={css.note}>
-                {screen.offline
-                  ? pt
-                    ? "O acesso se renova até você desconectar o app em "
-                    : "Access renews until you disconnect the app in "
-                  : pt
-                    ? "Você pode revogar o acesso em "
-                    : "You can revoke access in "}
-                <strong>
-                  {pt ? "Aplicativos conectados" : "Connected apps"}
-                </strong>
-                .
-              </p>
-            )}
-            {screen.kind !== "error" && (
-              <div className={css.actions} aria-live="polite">
-                <button
-                  className={css.primary}
-                  type="button"
-                  disabled={!!pending}
-                  onClick={() => submit("proceed", screen.proceed)}
-                >
-                  {pending === "proceed" ? (
+      <div className={css.page} lang={locale}>
+        <ConnectionArt pt={pt} />
+        <main className={css.workspace}>
+          {!screen || !copy ? (
+            <p className={css.loading} role="status">
+              {busy}
+              {pt ? "Verificando conexão…" : "Checking connection…"}
+            </p>
+          ) : (
+            <section
+              key={screen.kind}
+              className={css.card}
+              aria-labelledby="connection-heading"
+            >
+              {screen.kind === "error" ? (
+                <CircleAlert
+                  size={44}
+                  className={css.alert}
+                  aria-hidden="true"
+                />
+              ) : (
+                <div className={css.connection} aria-hidden="true">
+                  <span className={css.manifold} />
+                  <span className={css.bridge}>
+                    <Link2 size={18} />
+                  </span>
+                  <span
+                    className={
+                      screen.client === "Codex" ? css.codex : css.chatgpt
+                    }
+                  />
+                </div>
+              )}
+              <div role={screen.kind === "error" ? "alert" : "status"}>
+                <h1 id="connection-heading">{copy.title}</h1>
+                <p className={css.summary}>
+                  {copy.summary}
+                  {screen.kind === "consent" && (
                     <>
-                      {busy}
-                      {proceedLabel}
-                    </>
-                  ) : (
-                    <>
-                      {copy.action}
-                      <ArrowRight size={17} aria-hidden="true" />
+                      <strong>
+                        {pt ? "Aplicativos conectados" : "Connected apps"}
+                      </strong>
+                      .
                     </>
                   )}
-                </button>
-                {screen.kind === "consent" && (
+                </p>
+              </div>
+              {screen.kind === "consent" && (
+                <ul className={css.permissions}>
+                  <li>
+                    <span>
+                      <Heart size={21} aria-hidden="true" />
+                    </span>
+                    <div>
+                      <strong>
+                        {pt ? "Ler sua lista de desejos" : "Read your wishlist"}
+                      </strong>
+                      <p>
+                        {pt
+                          ? "Apenas os títulos, sem alterar a lista."
+                          : "Titles only. The app can't change your list."}
+                      </p>
+                    </div>
+                  </li>
+                  {screen.offline && (
+                    <li>
+                      <span>
+                        <RefreshCw size={20} aria-hidden="true" />
+                      </span>
+                      <div>
+                        <strong>
+                          {pt ? "Manter a conexão ativa" : "Stay connected"}
+                        </strong>
+                        <p>
+                          {pt
+                            ? "O app pode renovar o acesso automaticamente."
+                            : "The app can renew access automatically."}
+                        </p>
+                      </div>
+                    </li>
+                  )}
+                </ul>
+              )}
+              {screen.kind !== "error" && (
+                <div className={css.actions} aria-live="polite">
+                  {screen.kind === "consent" && (
+                    <button
+                      className={css.secondary}
+                      type="button"
+                      disabled={!!pending}
+                      onClick={() => submit("decline", screen.decline)}
+                    >
+                      {pending === "decline" ? (
+                        <>
+                          {busy}
+                          {pt ? "Recusando…" : "Declining…"}
+                        </>
+                      ) : pt ? (
+                        "Recusar"
+                      ) : (
+                        "Decline"
+                      )}
+                    </button>
+                  )}
                   <button
-                    className={css.secondary}
+                    className={
+                      screen.kind === "login" ? css.google : css.primary
+                    }
                     type="button"
                     disabled={!!pending}
-                    onClick={() => submit("decline", screen.decline)}
+                    onClick={() => submit("proceed", screen.proceed)}
                   >
-                    {pending === "decline" ? (
+                    {pending === "proceed" ? (
                       <>
                         {busy}
-                        {pt ? "Recusando…" : "Declining…"}
+                        {proceedLabel}
                       </>
-                    ) : pt ? (
-                      "Recusar"
+                    ) : screen.kind === "login" ? (
+                      <>
+                        <GoogleMark />
+                        {copy.action}
+                      </>
                     ) : (
-                      "Decline"
+                      <>
+                        {copy.action}
+                        <ArrowRight size={17} aria-hidden="true" />
+                      </>
                     )}
                   </button>
-                )}
-              </div>
-            )}
-            {screen.kind === "consent" && (
-              <p className={css.safety}>
-                {screen.local
-                  ? pt
-                    ? "Só autorize se você iniciou a conexão neste dispositivo."
-                    : "Only approve a connection you started on this device."
-                  : pt
-                    ? "Só autorize se você iniciou esta conexão."
-                    : "Only allow access if you started this connection."}
-              </p>
-            )}
-          </section>
-        )}
-      </main>
+                </div>
+              )}
+              {screen.kind === "login" && (
+                <p className={css.safety}>
+                  {pt
+                    ? "Você decide na próxima etapa se autoriza a leitura."
+                    : "You decide whether to allow read access in the next step."}
+                </p>
+              )}
+              {screen.kind === "consent" && (
+                <p className={css.safety}>
+                  {screen.local
+                    ? pt
+                      ? "Só autorize se você iniciou a conexão neste dispositivo."
+                      : "Only approve a connection you started on this device."
+                    : pt
+                      ? "Só autorize se você iniciou esta conexão."
+                      : "Only allow access if you started this connection."}
+                </p>
+              )}
+            </section>
+          )}
+        </main>
+      </div>
     </>
   );
 }

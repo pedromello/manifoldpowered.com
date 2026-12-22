@@ -305,9 +305,31 @@ test(
       assert.ok(await noOverflow());
       assert.equal(await page.locator("#cookie-heading").count(), 0);
       assert.equal(
-        await main.getByRole("heading", { name: "Conectar o Codex" }).count(),
+        await main.getByRole("heading", { name: "Entrar na Manifold" }).count(),
         1,
       );
+      assert.match(await main.innerText(), /Codex/);
+      const art = page.locator("[data-paused] > svg");
+      const motionStates = () =>
+        art.evaluate((el) => [
+          ...new Set(
+            el.getAnimations({ subtree: true }).map((a) => a.playState),
+          ),
+        ]);
+      const pause = page.getByRole("button", { name: "Pausar movimento" });
+      if (accept) {
+        assert.ok(await pause.isHidden());
+        assert.deepEqual(await motionStates(), []);
+      } else {
+        assert.deepEqual(await motionStates(), ["running"]);
+        await pause.click();
+        const resume = page.getByRole("button", { name: "Retomar movimento" });
+        await resume.waitFor();
+        assert.deepEqual(await motionStates(), ["paused"]);
+        await resume.click();
+        await pause.waitFor();
+        assert.deepEqual(await motionStates(), ["running"]);
+      }
       await capture(page, accept ? "login-mobile" : "login-desktop");
       signedIn = true;
       if (!accept) {
@@ -329,12 +351,14 @@ test(
       assert.ok(await noOverflow());
       assert.equal(
         await main
-          .getByRole("heading", { name: "Conectar o ChatGPT?" })
+          .getByRole("heading", { name: "Conectar ao ChatGPT?" })
           .count(),
         1,
       );
       const body = await main.innerText();
-      assert.match(body, /só poderá ver os títulos da sua lista/);
+      assert.match(body, /Ler sua lista de desejos/);
+      assert.match(body, /Apenas os títulos, sem alterar a lista/);
+      assert.match(body, /renovar o acesso automaticamente/);
       assert.match(body, /Aplicativos conectados/);
       assert.doesNotMatch(
         body,
@@ -358,8 +382,8 @@ test(
         await page.setViewportSize({ width: 390, height: 844 });
       }
       await capture(page, accept ? "consent-mobile" : "consent-desktop");
-      await primary.focus();
-      if (!accept) await page.keyboard.press("Tab");
+      await secondary.focus();
+      if (accept) await page.keyboard.press("Tab");
       assert.ok(
         await (accept ? primary : secondary).evaluate(
           (el) => el === document.activeElement,

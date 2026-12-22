@@ -1,0 +1,156 @@
+.panel {
+  --inset: clamp(12px, 1.2vw, 24px);
+  position: sticky;
+  top: var(--inset);
+  height: calc(100svh - 2 * var(--inset));
+  margin: var(--inset) 0 var(--inset) var(--inset);
+  border-radius: 24px;
+  overflow: hidden;
+  isolation: isolate;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: clamp(24px, 3vw, 64px);
+  background:
+    radial-gradient(ellipse at 14% 64%, #7431ac50, transparent 64%),
+    radial-gradient(ellipse at 95% 32%, #5a3ed74d, transparent 68%),
+    radial-gradient(ellipse at 45% 90%, #6119844f, transparent 64%), #141021;
+  box-shadow: inset 0 0 0 1px #e4cbff18;
+}
+.lines {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -1;
+}
+.light {
+  opacity: 0;
+  stroke: #fff4ff;
+  stroke-dasharray: 15 110;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  font-size: 1.04rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.155em;
+}
+.brand::before {
+  content: "";
+  width: 36px;
+  aspect-ratio: 1;
+  background: url("/images/brand/manifold-logo.png") center / contain no-repeat;
+}
+.panel button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 1px solid #ffffff30;
+  background: #170f2b55;
+  cursor: pointer;
+}
+.panel button:hover {
+  background: #ffffff1c;
+}
+.panel button:focus-visible {
+  outline: 3px solid #cec0ff;
+  outline-offset: 3px;
+}
+@media (max-width: 800px) {
+  .panel {
+    position: relative;
+    top: auto;
+    margin: 10px 10px 0;
+    height: clamp(124px, 22svh, 212px);
+    padding: 14px 18px;
+    border-radius: 18px;
+  }
+  .brand {
+    font-size: 0.83rem;
+    gap: 9px;
+  }
+  .brand::before {
+    width: 29px;
+  }
+  .lines {
+    top: -20%;
+    height: 160%;
+    mask-image: radial-gradient(
+      ellipse 170px 95px at 56px calc(12.5% + 32px),
+      transparent 28%,
+      #000 90%
+    );
+  }
+}
+@media (max-width: 800px) and (max-height: 660px) {
+  .panel {
+    height: 92px;
+    padding: 10px 14px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .panel button {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .inner,
+  .outer {
+    transform-origin: 50% 100%;
+    animation: drift 17s ease-in-out infinite alternate;
+  }
+  .outer {
+    animation-duration: 21s;
+    animation-delay: -14s;
+  }
+  .right .inner {
+    animation-delay: -7s;
+  }
+  .right .outer {
+    animation-delay: -3s;
+  }
+  .light {
+    animation: flow 12s ease-in-out -4s infinite;
+  }
+  .outer .light {
+    animation-delay: -7s;
+  }
+  .right .light {
+    animation-delay: -5s;
+  }
+  .right .outer .light {
+    animation-delay: -10s;
+  }
+  .panel[data-paused="true"] :is(.inner, .outer, .light) {
+    animation-play-state: paused;
+  }
+}
+@keyframes drift {
+  from {
+    transform: skewX(-3deg) scaleY(0.97);
+  }
+  to {
+    transform: skewX(3deg) scaleY(1.035);
+  }
+}
+@keyframes flow {
+  0% {
+    stroke-dashoffset: 16;
+  }
+  18%,
+  84% {
+    opacity: 0;
+  }
+  53% {
+    opacity: 0.56;
+  }
+  100% {
+    stroke-dashoffset: -100;
+  }
+}
