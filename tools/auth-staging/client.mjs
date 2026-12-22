@@ -63,6 +63,8 @@ export function rotatingClient(oauth, initial, clock = Date.now) {
           throw new Error("Renewal failed");
         }
         accept(await response.json());
+        // A parallel read may have lost permission during rotation.
+        if (blocked) await oauth.revoke(current.refresh_token).catch(() => {});
       })().finally(() => {
         flight = undefined;
       });
@@ -71,12 +73,14 @@ export function rotatingClient(oauth, initial, clock = Date.now) {
   return async function read() {
     if (blocked) return { status: 403 };
     if (clock() >= expiresAt - 30000) await renew(current);
+    if (blocked) return { status: 403 };
     const used = current;
     let result = await oauth.wishlist(used.access_token);
     if (result.status === 401) {
       await renew(used);
       if (!blocked) result = await oauth.wishlist(current.access_token);
     }
+    if (blocked) return { status: 403 };
     if (result.status === 403) {
       blocked = true;
       await oauth.revoke(current.refresh_token).catch(() => {});

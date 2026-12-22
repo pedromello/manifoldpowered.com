@@ -329,6 +329,36 @@ test("grants survive a restart, stale revocations cannot remove a new connection
   assert.ok(second.permitted({ ...token, issuedAt: now + 86401 }));
 });
 
+test("a concurrent 403 discards late reads and revokes a pending rotation", async () => {
+  const rotation = Promise.withResolvers();
+  const late = Promise.withResolvers();
+  const revoked = [];
+  let ms = 0;
+  let calls = 0;
+  const read = rotatingClient(
+    {
+      wishlist: async () => (++calls === 1 ? late.promise : { status: 403 }),
+      renew: () => rotation.promise,
+      revoke: async (token) => revoked.push(token),
+    },
+    { access_token: "first", refresh_token: "old", expires_in: 60 },
+    () => ms,
+  );
+  const pending = read();
+  const denied = read();
+  ms = 31000;
+  const renewing = read();
+  assert.deepEqual(await denied, { status: 403 });
+  late.resolve({ status: 200, games: ["Synthetic"] });
+  rotation.resolve(
+    Response.json({ access_token: "second", refresh_token: "new" }),
+  );
+  for (const result of [await pending, await renewing, await read()])
+    assert.deepEqual(result, { status: 403 });
+  assert.equal(calls, 2);
+  assert.deepEqual(revoked, ["old", "new"]);
+});
+
 test("on-demand rotation is single-flight, uses the latest refresh and stops on 403", async () => {
   let n = 0,
     ms = 0,

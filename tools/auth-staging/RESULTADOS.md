@@ -2,6 +2,12 @@
 
 **Em andamento.** A prova confirma a política de leitura em ambiente isolado. A autorização completa com ChatGPT ou Codex contra o Neon ainda não foi demonstrada.
 
+## Retomada em 22 de dezembro de 2026
+
+Passaram 15 testes locais e 3 no Chrome com provedor simulado. O novo teste controla a ordem de três leituras concorrentes. Depois de um 403, o cliente descarta a lista que chega atrasada, evita nova leitura e tenta revogar também o refresh token recebido durante o bloqueio.
+
+A suíte de staging passou em 9 de 12 verificações na primeira execução e em 12 de 12 na repetição sem alterações. As falhas iniciais ocorreram na descoberta, no redirecionamento Google e no pedido do cliente local. A causa não foi confirmada. Não houve login nem troca de código. A suíte HTTPS local exige OpenSSL, ausente no caminho esperado nesta máquina. Continuam pendentes os ensaios com duas contas e os clientes reais descritos abaixo.
+
 ## Integração com a MAN-28 em 18 de dezembro de 2026
 
 A PR parte da `main` em `75fde9e`, que contém o login Google da MAN-28. O teste aplicou as migrations dessa base em PostgreSQL 16 descartável e leu `NeonIdentity` e `WishlistItem` com o Prisma gerado. Duas contas sintéticas retornaram listas distintas. A desconexão pela conta bloqueou o mesmo token no MCP (403), preservou o outro aplicativo e manteve a leitura da segunda conta (200). O teste usou emissor simulado e dados de teste, sem consultar usuários reais.
