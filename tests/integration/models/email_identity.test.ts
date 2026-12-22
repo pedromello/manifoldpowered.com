@@ -1,3 +1,4 @@
+import { beforeAll, describe, expect, test } from "@jest/globals";
 import { prisma } from "infra/database";
 import activation from "models/activation";
 import otp from "models/otp";
