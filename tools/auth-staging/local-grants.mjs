@@ -1,5 +1,4 @@
-// Shared by the staging MCP and the signed-in account API on the same host.
-// Only the OAuth service can grant access. The account API can list or revoke.
+// Local SQLite simulator only. The storefront uses its own API and data model.
 import { createHash, randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 

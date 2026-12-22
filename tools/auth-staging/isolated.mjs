@@ -25,17 +25,14 @@ export function dedicatedServer(env) {
     throw new Error(
       "Supply a dedicated HTTPS origin and an isolated Auth issuer",
     );
-  const route = env.MCP_TEST_ROUTE ?? "";
-  const realWishlist = route === "/api/mcp/wishlist";
-  const mount = realWishlist ? "/api/mcp" : route;
+  const mount = env.MCP_TEST_ROUTE ?? "";
   if (mount !== "" && mount !== "/api/mcp")
     throw new Error("Unexpected MCP route");
   return {
     origin,
     issuer,
     mount,
-    realWishlist,
-    resource: origin + (route || "/mcp"),
+    resource: origin + (mount || "/mcp"),
     clients: dedicatedClients(),
   };
 }

@@ -121,7 +121,7 @@ export function UserMenu({
               {t("My Library")}
             </Link>
 
-            {process.env.NEXT_PUBLIC_MCP_STAGING === "1" && user?.username && (
+            {user?.username && (
               <Link
                 href="/account/connections"
                 onClick={() => setIsOpen(false)}

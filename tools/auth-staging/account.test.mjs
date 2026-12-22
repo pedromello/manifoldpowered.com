@@ -1,145 +1,390 @@
-// Run only with a disposable MAN-29 Postgres database and synthetic grants.
+// Real Next, Postgres, browser and MCP transport. Only the OAuth issuer is simulated.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
-import { join, basename } from "node:path";
+import { createServer } from "node:http";
+import { once } from "node:events";
+import { join } from "node:path";
 import { chromium } from "playwright-core";
-import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from "jose";
-import { testDatabase } from "./fixtures.mjs";
-import { createApp } from "./app.mjs";
-import { allowedClients, codex, chatGPT } from "./policy.mjs";
+import { exportJWK, generateKeyPair, SignJWT } from "jose";
+import { codex, chatGPT } from "./policy.mjs";
 
 const env = process.env;
 const site = "http://127.0.0.1:47831",
-  origin = "http://localhost:47827";
-const issuer = "https://ep-example.neonauth.us-east-1.aws.neon.tech/db/auth";
-const resource = origin + "/mcp";
+  issuer = "http://127.0.0.1:47835/test/auth";
+const resource = site + "/api/v1/mcp";
 const endpoint = site + "/api/v1/user/connections";
+const features = [
+  "read:session",
+  "read:user:self",
+  "read:library",
+  "read:store_follow",
+  "read:wishlist",
+  "create:session",
+];
 
 test(
-  "Manifold user menu → connected apps → revoke only that user's grant, including previously issued tokens",
-  { skip: env.RUN_MAN29_ACCOUNT_TEST !== "1", timeout: 180000 },
+  "Manifold API and MCP share store policies, grants, account isolation and revocation",
+  { skip: env.RUN_MAN29_ACCOUNT_TEST !== "1", timeout: 240000 },
   async (t) => {
     assert.ok(
       env.POSTGRES_HOST === "127.0.0.1" &&
-        env.POSTGRES_PORT === "47832" &&
-        env.POSTGRES_DB === "man29_test" &&
-        env.MCP_ACCOUNT_ORIGIN === site &&
-        env.STAGING_ISSUER === issuer &&
-        basename(env.MCP_GRANTS_DB) === "integration.sqlite",
+        env.POSTGRES_PORT === "47833" &&
+        env.POSTGRES_DB === "man29_disposable" &&
+        env.MANIFOLD_PREVIEW_ORIGIN === site &&
+        env.NEXT_PUBLIC_NEON_AUTH_URL === issuer,
     );
     const { Client } = await import("pg");
-    const { PrismaPg } = await import("@prisma/adapter-pg");
-    const { PrismaClient } = await import("../../generated/prisma/client.ts");
-    const database = {
+    const db = new Client({
       host: "127.0.0.1",
-      port: 47832,
-      database: "man29_test",
+      port: 47833,
+      database: env.POSTGRES_DB,
       user: "postgres",
       password: env.POSTGRES_PASSWORD,
       ssl: false,
-    };
-    const db = new Client(database);
-    const reader = new PrismaClient({ adapter: new PrismaPg(database) });
-    await db.connect();
-    const config = {
-      origin,
-      resource,
-      issuer,
-      clients: allowedClients(null, true),
-    };
-    const store = testDatabase(config, undefined, env.MCP_GRANTS_DB);
-    const pair = await generateKeyPair("EdDSA");
-    const keys = createLocalJWKSet({ keys: [await exportJWK(pair.publicKey)] });
-    const app = createApp(config, { ...store, reader }, {}, keys);
-    const accounts = [];
-    t.after(async () => {
-      try {
-        for (const { id, web } of accounts) {
-          for (const grant of store.list(web)) store.revoke(web, grant.id);
-          await db.query("DELETE FROM wishlist_items WHERE user_id=$1", [id]);
-          await db.query("DELETE FROM sessions WHERE user_id=$1", [id]);
-          await db.query("DELETE FROM users WHERE id=$1", [id]);
-        }
-      } finally {
-        store.close();
-        await reader.$disconnect();
-        await db.end();
-      }
     });
+    await db.connect();
+    t.after(() => db.end());
+    const pair = await generateKeyPair("EdDSA");
+    const jwks = JSON.stringify({ keys: [await exportJWK(pair.publicKey)] });
+    const as = createServer((req, res) => {
+      if (req.url !== "/test/auth/.well-known/jwks.json") {
+        res.writeHead(404);
+        return res.end();
+      }
+      res.setHeader("content-type", "application/json");
+      res.end(jwks);
+    });
+    as.listen(47835, "127.0.0.1");
+    await once(as, "listening");
+    t.after(() => as.close());
+    const accounts = [];
     for (const prefix of ["luna", "sol"]) {
       const id = randomUUID(),
-        cookie = randomBytes(48).toString("hex");
-      const web = { issuer: new URL(issuer).origin, subject: randomUUID() };
-      const name = prefix + id.slice(0, 6);
+        cookie = randomBytes(48).toString("hex"),
+        subject = randomUUID(),
+        sid = randomUUID(),
+        name = prefix + id.slice(0, 6);
       await db.query(
-        "INSERT INTO users(id, username, email, features, updated_at) VALUES($1,$2,$3,$4,NOW())",
-        [
-          id,
-          name,
-          name + "@example.test",
-          [
-            "read:session",
-            "read:user:self",
-            "read:library",
-            "read:store_follow",
-            "create:session",
-          ],
-        ],
+        "INSERT INTO users(id, username,email,features,updated_at) VALUES ($1,$2,$3,$4,NOW())",
+        [id, name, name + "@example.test", features],
       );
-      accounts.push({ id, web, cookie });
       await db.query(
-        "INSERT INTO sessions(id, token, user_id, expires_at, updated_at) VALUES($1,$2,$3,NOW()+interval '10 minutes',NOW())",
+        "INSERT INTO sessions(id,token,user_id,expires_at,updated_at) VALUES ($1,$2,$3,NOW()+interval '10 minutes',NOW())",
         [randomUUID(), cookie, id],
       );
       await db.query(
-        "INSERT INTO neon_identities(issuer,subject,user_id) VALUES($1,$2,$3)",
-        [web.issuer, web.subject, id],
+        "INSERT INTO neon_identities(issuer,subject,user_id) VALUES ($1,$2,$3)",
+        [new URL(issuer).origin, subject, id],
       );
-      await reader.wishlistItem.create({
-        data: { user_id: id, game_id: "test-" + prefix },
-      });
-      store.prepare(web);
-      for (const client of [chatGPT, codex])
-        store.decide(web, client, true, true);
+      const game = randomUUID();
+      await db.query(
+        "INSERT INTO games(id,title,slug,description,detailed_description,status,price,developer_name,updated_at) VALUES($1,$2,$3,'test','test','ACTIVE',9,'studio',NOW())",
+        [game, "test-" + prefix, name],
+      );
+      await db.query(
+        "INSERT INTO wishlist_items(id,user_id,game_id) VALUES ($1,$2,$3)",
+        [randomUUID(), id, game],
+      );
+      accounts.push({ id, cookie, web: { subject }, sid });
     }
     const [a, b] = accounts;
-    async function signed(user, client) {
-      return new SignJWT({ client_id: client, scope: "openid offline_access" })
+    async function signed(user, client, claims = {}) {
+      const origin = new URL(issuer).origin;
+      return new SignJWT({
+        iss: client ? issuer : origin,
+        aud: client ? resource : origin,
+        sub: user.web.subject,
+        ...(client
+          ? { client_id: client, sid: user.sid, scope: "offline_access" }
+          : { emailVerified: true }),
+        ...claims,
+      })
         .setProtectedHeader({ alg: "EdDSA" })
-        .setSubject(user.web.subject)
-        .setIssuer(issuer)
-        .setAudience(resource)
         .setIssuedAt()
         .setExpirationTime("1h")
         .sign(pair.privateKey);
     }
-    async function read(token, expectedGame) {
-      const response = await app.request(resource, {
+    function oauthRequest(client) {
+      const q = new URLSearchParams({
+        client_id: client,
+        redirect_uri:
+          client === chatGPT
+            ? "https://chatgpt.com/connector_platform_oauth_redirect"
+            : "http://127.0.0.1:45555/callback",
+        resource,
+        state: randomUUID(),
+        scope: "offline_access",
+        response_type: "code",
+        code_challenge_method: "S256",
+        code_challenge: randomBytes(32).toString("base64url"),
+      });
+      for (const key of [...q.keys()]) q.append("ba_param", key);
+      q.append("ba_param", "ba_param");
+      q.set("sig", "simulated");
+      return q;
+    }
+    async function grant(user, client, options = {}) {
+      return fetch(resource + "/consent", {
         method: "POST",
         headers: {
-          host: "localhost:47827",
-          authorization: "Bearer " + token,
-          "Content-Type": "application/json",
-          Accept: "application/json, text/event-stream",
+          "content-type": "application/json",
+          origin: site,
+          authorization: "Bearer " + (await signed(user)),
         },
         body: JSON.stringify({
-          jsonrpc: "2.0",
-          id: 1,
-          method: "tools/call",
-          params: { name: "read_wishlist", arguments: {} },
+          action: "approve",
+          purpose: "wishlist:read:store:v1",
+          session: user.sid,
+          request: oauthRequest(client).toString(),
+          ...options,
         }),
       });
-      if (response.status === 200) {
-        const { result } = await response.json();
-        assert.ok(result && !result.isError && result.content.length === 1);
-        const games = JSON.parse(result.content[0].text);
-        if (expectedGame) assert.deepEqual(games, [expectedGame]);
+    }
+    async function rpc(method, params, token) {
+      const response = await fetch(resource, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          accept: "application/json, text/event-stream",
+          ...(token ? { authorization: "Bearer " + token } : {}),
+        },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+      });
+      assert.equal(response.status, 200, method);
+      const body = await response.json();
+      assert.ok(body.result, method);
+      return body.result;
+    }
+    const call = (name, args, token) =>
+      rpc("tools/call", { name, arguments: args }, token);
+    async function result(name, args, token) {
+      const r = await call(name, args, token);
+      assert.ok(!r.isError, r.isError ? r.content[0].text : "ok");
+      return JSON.parse(r.content[0].text);
+    }
+    async function read(token, expected) {
+      const r = await call("read_wishlist", {}, token);
+      if (r.isError) return 403;
+      if (expected)
+        assert.deepEqual(JSON.parse(r.content[0].text).titles, [expected]);
+      return 200;
+    }
+    assert.equal(
+      (await fetch(resource + "/metadata")).status,
+      200,
+      "metadata endpoint",
+    );
+    const meta = await fetch(
+      site + "/.well-known/oauth-protected-resource/api/v1/mcp",
+      { redirect: "manual" },
+    );
+    assert.equal(meta.status, 200, "discovery rewrite");
+    assert.equal((await meta.json()).resource, resource);
+    assert.ok(
+      (
+        await rpc("initialize", {
+          protocolVersion: "2025-11-25",
+          capabilities: {},
+          clientInfo: { name: "test", version: "1" },
+        })
+      ).capabilities.tools,
+    );
+    const { tools } = await rpc("tools/list", {});
+    assert.deepEqual(
+      tools.map((t) => t.name),
+      ["search_games", "read_wishlist"],
+    );
+    assert.equal(tools[0].securitySchemes[0].type, "noauth");
+    assert.equal(tools[1]._meta.securitySchemes[0].type, "oauth2");
+    assert.ok((await call("read_wishlist", {}))._meta["mcp/www_authenticate"]);
+    const pub = await result("search_games", {});
+    assert.equal(pub.games.length, 2);
+    assert.equal(
+      (await result("search_games", { q: "test-luna" })).games.length,
+      1,
+    );
+    assert.deepEqual(
+      pub.games.map((g) => g.title),
+      (await (await fetch(site + "/api/v1/games")).json()).games.map(
+        (g) => g.title,
+      ),
+    );
+    assert.equal(await read(await signed(a, chatGPT)), 403);
+    assert.equal(
+      (await grant(a, chatGPT, { purpose: "synthetic" })).status,
+      400,
+    );
+    const browser = await chromium.launch({
+      channel: "chrome",
+      headless: true,
+    });
+    t.after(() => browser.close());
+    // Use the real store consent UI and Neon SDK. Only the issuer and
+    // return destination are intercepted. No navigation leaves loopback.
+    async function decision(accept) {
+      const context = await browser.newContext({ serviceWorkers: "block" });
+      const page = await context.newPage();
+      const q = oauthRequest(chatGPT);
+      const destination = new URL(q.get("redirect_uri"));
+      destination.searchParams.set("state", q.get("state"));
+      destination.searchParams.set("iss", issuer);
+      if (accept) destination.searchParams.set("code", "local");
+      else destination.searchParams.set("error", "access_denied");
+      let decided = false;
+      await page.route("**/*", async (route) => {
+        const req = route.request();
+        const url = new URL(req.url());
+        if (url.origin === site) return route.continue();
+        if (url.href === destination.href)
+          return route.fulfill({ status: 200, body: "Finished" });
+        if (url.origin !== new URL(issuer).origin) return route.abort();
+        const headers = {
+          "access-control-allow-origin": site,
+          "access-control-allow-credentials": "true",
+          "access-control-allow-methods": "GET, POST, OPTIONS",
+          "access-control-allow-headers":
+            req.headers()["access-control-request-headers"] || "content-type",
+        };
+        if (req.method() === "OPTIONS")
+          return route.fulfill({ status: 204, headers });
+        const send = (json) => route.fulfill({ headers, json });
+        if (url.pathname.endsWith("/get-session"))
+          return send({
+            user: { id: b.web.subject },
+            session: {
+              id: b.sid,
+              expiresAt: new Date(Date.now() + 600000).toISOString(),
+            },
+          });
+        if (url.pathname.endsWith("/token"))
+          return send({ token: await signed(b) });
+        if (url.pathname.endsWith("/oauth2/consent")) {
+          const body = req.postDataJSON();
+          decided =
+            body.accept === accept &&
+            new URLSearchParams(body.oauth_query).get("sig") === "simulated";
+          return send({ redirect: true, url: destination.href });
+        }
+        return route.abort();
+      });
+      await page.goto(site + "/mcp/consent?" + q, {
+        waitUntil: "domcontentloaded",
+        timeout: 90000,
+      });
+      await page
+        .getByRole("button", { name: accept ? "Autorizar leitura" : "Recusar" })
+        .click({ timeout: 15000 });
+      await page.waitForURL(destination.href, { timeout: 10000 });
+      assert.equal(decided, true);
+      await context.close();
+    }
+    await decision(false);
+    assert.equal(await read(await signed(b, chatGPT)), 403);
+    assert.equal((await result("search_games", {})).games.length, 2);
+    await decision(true);
+    assert.equal(await read(await signed(b, chatGPT), "test-sol"), 200);
+    for (const user of accounts)
+      for (const client of [chatGPT, codex]) {
+        assert.equal((await grant(user, client)).status, 200);
+        assert.equal(await read(await signed(user, client)), 200);
       }
-      return response.status;
+    for (const changes of [
+      { sid: b.sid },
+      { sid: undefined },
+      { iss: "https://other.example.test" },
+      { aud: site + "/api/mcp" },
+      { aud: [resource, issuer + "/userinfo"] },
+      { scope: "openid offline_access" },
+      { scope: "" },
+      { azp: codex },
+      { sub: randomUUID() },
+      { client_id: "unknown" },
+    ]) {
+      assert.equal(await read(await signed(a, chatGPT, changes)), 403);
     }
     const existing = await signed(a, chatGPT);
+    assert.equal(await read(await signed(a)), 403);
+    const expired = await new SignJWT({
+      iss: issuer,
+      sub: a.web.subject,
+      aud: resource,
+      client_id: chatGPT,
+      sid: a.sid,
+      scope: "offline_access",
+    })
+      .setProtectedHeader({ alg: "EdDSA" })
+      .setIssuedAt(1000)
+      .setExpirationTime(1100)
+      .sign(pair.privateKey);
+    assert.equal(await read(expired), 403);
+    for (const [token, title] of [
+      [existing, "test-luna"],
+      [await signed(b, chatGPT), "test-sol"],
+    ]) {
+      await Promise.all([read(token, title), read(existing, "test-luna")]).then(
+        (values) => assert.deepEqual(values, [200, 200]),
+      );
+    }
+    const invalid = await fetch(resource, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        origin: "https://other.example.test",
+      },
+      body: "{}",
+    });
+    assert.equal(invalid.status, 403);
     assert.equal(await read(existing, "test-luna"), 200);
+    const empty = await db.query(
+      "UPDATE games SET status='PRIVATE' WHERE title='test-luna'",
+    );
+    assert.equal(empty.rowCount, 1);
+    assert.deepEqual((await result("read_wishlist", {}, existing)).titles, []);
+    await db.query("UPDATE games SET status='ACTIVE' WHERE title='test-luna'");
+    const firstItem = randomUUID();
+    await db.query(
+      "INSERT INTO wishlist_items(id,user_id,game_id,added_at) SELECT $1,$2,id,now()+interval '2 seconds' FROM games WHERE title='test-sol'",
+      [firstItem, a.id],
+    );
+    const first = await result("read_wishlist", { limit: 1 }, existing);
+    assert.deepEqual(first.titles, ["test-sol"]);
+    assert.ok(first.next_cursor);
+    assert.deepEqual(
+      (await result("read_wishlist", { cursor: first.next_cursor }, existing))
+        .titles,
+      ["test-luna"],
+    );
+    assert.ok(
+      (
+        await call(
+          "read_wishlist",
+          { cursor: first.next_cursor },
+          await signed(b, chatGPT),
+        )
+      ).isError,
+    );
+    assert.ok(
+      (await call("read_wishlist", { user_id: b.id }, existing)).isError,
+    );
+    await db.query("DELETE FROM wishlist_items WHERE id=$1", [firstItem]);
+    const ownUrl = site + "/api/v1/user/wishlist";
+    assert.equal((await fetch(ownUrl)).status, 401);
+    const session = { headers: { cookie: "session_id=" + a.cookie } };
+    assert.equal((await fetch(ownUrl + "?user_id=other", session)).status, 400);
+    assert.deepEqual((await (await fetch(ownUrl, session)).json()).titles, [
+      "test-luna",
+    ]);
+    await db.query(
+      "UPDATE users SET features=ARRAY['read:wishlist'] WHERE id=$1",
+      [a.id],
+    );
+    assert.equal(await read(existing), 403);
+    assert.equal((await fetch(ownUrl, session)).status, 403);
+    await db.query("UPDATE users SET features=$1 WHERE id=$2", [
+      features,
+      a.id,
+    ]);
     assert.equal(await read(await signed(b, chatGPT), "test-sol"), 200);
     assert.equal((await fetch(endpoint)).status, 401);
     const request = (user, body, from = site) =>
@@ -166,11 +411,7 @@ test(
     );
     assert.equal((await request(a, { id, user_id: b.id })).status, 400);
     assert.equal(await read(existing), 200);
-    const browser = await chromium.launch({
-      channel: "chrome",
-      headless: true,
-    });
-    t.after(() => browser.close());
+
     const ctx = await browser.newContext({
       hasTouch: true,
       viewport: { width: 1440, height: 960 },
@@ -270,8 +511,36 @@ test(
       ),
     );
     await shot("sem-aplicativos");
-    assert.equal(store.list(a.web).length, 0);
-    assert.equal(store.list(b.web).length, 2);
+    assert.equal((await (await request(a)).json()).connections.length, 0);
+    assert.equal((await (await request(b)).json()).connections.length, 2);
+    assert.equal((await grant(a, chatGPT)).status, 403);
+    const fresh = { ...a, sid: randomUUID() };
+    assert.equal((await grant(fresh, chatGPT)).status, 200);
+    assert.equal(await read(await signed(fresh, chatGPT)), 200);
+    assert.equal(await read(await signed(a, chatGPT)), 403);
+    // Freeze a read after the first permission check, revoke A, then
+    // let the query finish. Nothing private may cross the response boundary.
+    await db.query("BEGIN");
+    let pending;
+    try {
+      await db.query("LOCK TABLE wishlist_items IN ACCESS EXCLUSIVE MODE");
+      pending = read(await signed(fresh, chatGPT));
+      let blocked = false;
+      for (let i = 0; i < 100 && !blocked; i++) {
+        const { rowCount } = await db.query(
+          "SELECT 1 FROM pg_locks WHERE relation='wishlist_items'::regclass AND NOT granted",
+        );
+        blocked = rowCount > 0;
+        if (!blocked) await new Promise((resolve) => setTimeout(resolve, 40));
+      }
+      assert.ok(blocked, "waiting for the in-flight read");
+      const { connections } = await (await request(a)).json();
+      assert.equal((await request(a, { id: connections[0].id })).status, 204);
+    } finally {
+      await db.query("ROLLBACK");
+    }
+    assert.equal(await pending, 403);
+    assert.equal(await read(await signed(b, chatGPT), "test-sol"), 200);
     assert.deepEqual(errors, []);
   },
 );

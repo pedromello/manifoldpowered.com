@@ -2,11 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { dirname, isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
-import {
-  digest,
-  grantService,
-  openGrantDatabase,
-} from "../../models/mcp_connections.mjs";
+import { digest, grantService, openGrantDatabase } from "./local-grants.mjs";
 
 // The staging process and account API share one private file. Unit tests use memory.
 export function stagingDatabase(config) {

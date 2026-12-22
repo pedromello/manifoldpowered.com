@@ -41,6 +41,7 @@ export default function App({ Component, pageProps }: AppPropsWithLayout) {
   const measure =
     choice === ANALYTICS &&
     router.isReady &&
+    !router.pathname.startsWith("/mcp/") &&
     router.pathname !== "/desktop/google" &&
     !router.pathname.startsWith("/signup/activate/") &&
     !router.query.neon_auth_session_verifier &&

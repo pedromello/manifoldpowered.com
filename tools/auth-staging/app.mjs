@@ -54,11 +54,7 @@ export function createApp(config, store, assets, keys) {
     app.get(mount + path, (c) => c.html(assets.html));
   serveAssets(app, assets, mount);
 
-  const consent = config.realWishlist
-    ? decision.extend({ purpose: z.literal("store-wishlist-v1") })
-    : decision;
-  if (config.realWishlist) app.all(mount, (c) => c.body(null, 410));
-  // Only a verified Neon web identity can manage its grants.
+  // Only a verified Neon web identity can manage its synthetic account and grants.
   app.post(mount + "/permissions", async (c) => {
     if (
       c.req.header("origin") !== origin ||
@@ -78,7 +74,7 @@ export function createApp(config, store, assets, keys) {
       );
     if (z.strictObject({ prepare: z.literal(true) }).safeParse(body).success)
       return c.body(null, (await store.prepare(web)) ? 204 : 403);
-    const result = consent.safeParse(body);
+    const result = decision.safeParse(body);
     if (
       !result.success ||
       !clients.some((item) => item.id === result.data.client)
@@ -124,9 +120,8 @@ export function createApp(config, store, assets, keys) {
     server.registerTool(
       "read_wishlist",
       {
-        description: config.realWishlist
-          ? "Ler até 50 títulos públicos da sua lista de desejos real da Manifold, dos mais recentes para os mais antigos."
-          : "Ler até 50 jogos fictícios da sua própria lista de desejos.",
+        description:
+          "Ler até 50 jogos fictícios da sua própria lista de desejos.",
         inputSchema: z.strictObject({}),
         annotations: {
           readOnlyHint: true,
@@ -145,15 +140,13 @@ export function createApp(config, store, assets, keys) {
       async () => {
         if ((await store.permitted(token)) !== grant)
           throw new Error("Permissão indisponível.");
-        const titles = config.realWishlist
-          ? await store.titles(token, grant).catch(() => null)
-          : (await ownWishlist(store.reader, token))?.map(
-              (game) => game.game_id,
-            );
-        if (!titles || !(await store.recordRead(grant)))
+        const games = await ownWishlist(store.reader, token);
+        if (!games || !(await store.recordRead(grant)))
           throw new Error("Permissão indisponível.");
         return {
-          content: [{ type: "text", text: JSON.stringify(titles) }],
+          content: [
+            { type: "text", text: JSON.stringify(games.map((g) => g.game_id)) },
+          ],
         };
       },
     );

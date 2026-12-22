@@ -111,10 +111,7 @@ function home() {
 function techDetails(redirect, scope) {
   const items = el("dl");
   for (const [name, value] of [
-    [
-      "Recurso",
-      location.origin + (REAL_WISHLIST ? MOUNT + "/wishlist" : MOUNT || "/mcp"),
-    ],
+    ["Recurso", location.origin + (MOUNT || "/mcp")],
     ["Retorno", redirect],
     ["Escopos", scope],
   ])
@@ -138,14 +135,8 @@ export function consentView({ client, offline, redirect, scope }, choose) {
     ),
     row(
       Heart,
-      REAL_WISHLIST
-        ? "Ler sua lista de desejos real da Manifold"
-        : "Ler sua lista de desejos",
-      REAL_WISHLIST
-        ? "Compartilhar até 50 títulos públicos com " +
-            client.name +
-            ", sem compras ou alterações."
-        : "Até 50 jogos, sem compras ou alterações.",
+      "Ler sua lista de desejos",
+      "Até 50 jogos, sem compras ou alterações.",
     ),
   );
   if (offline)
@@ -274,14 +265,6 @@ export function denied() {
     symbol(CircleX),
     "Acesso recusado",
     "Nenhuma nova permissão foi concedida. Suas conexões atuais foram mantidas.",
-    home(),
-  );
-}
-export function unavailable() {
-  show(
-    symbol(CircleAlert, "warning"),
-    "Conta indisponível para este teste",
-    "Entre na loja com uma conta de teste habilitada e inicie a conexão novamente.",
     home(),
   );
 }

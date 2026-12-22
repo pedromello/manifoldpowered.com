@@ -190,6 +190,7 @@ const controller = {
   setSessionCookie,
   clearSessionCookie,
   injectAnonymousOrUser,
+  injectAnonymousUser,
   requireAuthentication,
   logServerError,
   canRequest,

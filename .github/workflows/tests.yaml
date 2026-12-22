@@ -37,11 +37,10 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run test:browser
-      - run: npm ci --prefix hosted --ignore-scripts --no-audit --no-fund
-      - run: node hosted/build.mjs
-      - run: node hosted/build.mjs --route
-      - run: node hosted/build.mjs --wishlist
-      - run: node --test hosted/hosted.test.mjs
+      - run: npm ci --prefix ../.. --ignore-scripts --no-audit --no-fund
+      - run: npm run prisma:generate --prefix ../..
+      - run: node tools/auth-staging/shop-test.mjs
+        working-directory: .
         env:
           MAN29_DISPOSABLE_PG_PASSWORD: ${{ github.run_id }}-disposable
   production-build:

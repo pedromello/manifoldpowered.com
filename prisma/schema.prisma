@@ -65,6 +65,24 @@ model DesktopLoginGrant {
   @@map("desktop_login_grants")
 }
 
+// The signed provider session never leaves the request. Revoked bindings are
+// retained to prevent an old refresh from reopening a disconnected app.
+model McpGrant {
+  id           String    @id @default(uuid())
+  user_id      String
+  client       String
+  binding      String    @unique @db.Char(64)
+  transaction  String    @unique @db.Char(64)
+  automatic    Boolean
+  created_at   DateTime  @default(now())
+  activated_at DateTime?
+  last_used_at DateTime?
+  revoked_at   DateTime?
+
+  @@index([user_id, client, revoked_at])
+  @@map("mcp_grants")
+}
+
 model Session {
   id         String   @id @default(uuid())
   token      String   @unique @db.VarChar(96)

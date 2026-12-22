@@ -21,8 +21,6 @@ const config = isolated
       resource: localOrigin + "/mcp",
       clients: allowedClients(null, true),
     };
-if (config.realWishlist)
-  throw new Error("Use the restricted hosted build for store data");
 const openssl =
   process.env.OPENSSL ||
   (process.platform === "win32"

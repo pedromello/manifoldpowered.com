@@ -10,11 +10,6 @@ import { StoreHomeLayout } from "components/store/StoreHomeLayout";
 import { useI18n } from "lib/i18n";
 
 export function getServerSideProps() {
-  if (
-    process.env.NEXT_PUBLIC_MCP_STAGING !== "1" ||
-    process.env.VERCEL_ENV === "production"
-  )
-    return { notFound: true };
   return { props: {} };
 }
 export default function ConnectionsPage() {
