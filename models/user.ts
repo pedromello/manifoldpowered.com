@@ -31,8 +31,7 @@ const create = async (createUserDto: CreateUserDto) => {
       username: createUserDto.username.toLowerCase().trim(),
       email: createUserDto.email.toLowerCase().trim(),
       password: createUserDto.password,
-      // The public signup schema rejects features. Internal callers may set them.
-      features: createUserDto.features ?? ["read:activation_token"],
+      features: ["read:activation_token"],
     },
   });
 };

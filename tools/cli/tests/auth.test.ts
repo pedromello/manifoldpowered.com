@@ -63,7 +63,7 @@ test("register, activate, OTP and logout use real API contracts without exposing
       f.state,
       requestFetch,
       JSON.stringify({
-        activation_url: `http://localhost:3000/signup/activate/${activation}`,
+        activation_url: `http://localhost:3000/pt-BR/signup/activate/${activation}`,
       }),
     );
     assert.equal(activated.exit, 0);

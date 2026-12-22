@@ -269,6 +269,10 @@ describe("Use case: Purchase and Download Flow", () => {
               "steam_discount_percent",
               "steam_price_currency",
               "steam_price_captured_at",
+              "steam_coming_soon",
+              "itch_catalog_only",
+              "itch_project_url",
+              "itch_edition",
             ].includes(key),
         ),
       );

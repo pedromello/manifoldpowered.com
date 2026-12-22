@@ -13,6 +13,34 @@ beforeAll(async () => {
 });
 
 describe("GET /api/v1/games/[slug]/ownership-claims", () => {
+  test("hiding an itch.io catalog game also hides its title in studio claim terms", async () => {
+    const owner = await orchestrator.createUser();
+    await orchestrator.activateUser(owner.id);
+    const studio = await orchestrator.createStudio(owner.id);
+    const session = await orchestrator.createSession(owner.id);
+    const game = await createUnclaimedGame("Hidden reviewed project");
+    await prisma.game.update({
+      where: { id: game.id },
+      data: {
+        itch_project_url: "https://test-studio.itch.io/reviewed-project",
+        itch_edition: "full",
+        itch_catalog_only: true,
+        status: "PRIVATE",
+      },
+    });
+    const response = await fetch(
+      `${webserver.getOrigin()}/api/v1/games/${game.slug}/ownership-claims?studio_id=${studio.id}`,
+      { headers: { Cookie: `session_id=${session.token}` } },
+    );
+    expect(response.status).toBe(404);
+    expect(await response.json()).toEqual({
+      name: "NotFoundError",
+      message: `The game with slug "${game.slug}" was not found.`,
+      action: "Check the game slug and try again.",
+      status_code: 404,
+    });
+  });
+
   test("returns only claims for the selected studio and the exact current terms", async () => {
     const firstOwner = await orchestrator.createUser();
     await orchestrator.activateUser(firstOwner.id);

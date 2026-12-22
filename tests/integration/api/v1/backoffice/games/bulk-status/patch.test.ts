@@ -1,6 +1,7 @@
 import orchestrator from "tests/orchestrator";
 import webserver from "infra/webserver";
 import auditLog from "models/audit_log";
+import { prisma } from "infra/database";
 
 beforeAll(async () => {
   await orchestrator.waitForAllServices();
@@ -30,6 +31,54 @@ describe("PATCH /api/v1/backoffice/games/bulk-status", () => {
   });
 
   describe("Authenticated admin user", () => {
+    test("a pending proposal ID cannot approve any member of a mixed batch", async () => {
+      const admin = await orchestrator.createAdminUser();
+      const token = (await orchestrator.createSession(admin.id)).token;
+      const game = await orchestrator.createGame(admin.id);
+      const proposal = await prisma.itchSubmission.create({
+        data: { project_url: "https://fixture.itch.io/mixed-batch" },
+      });
+      const response = await patchBulkStatus(
+        { slugs: [game.slug, proposal.id], status: "ACTIVE" },
+        token,
+      );
+      expect(response.status).toBe(404);
+      expect(
+        await prisma.game.findUnique({ where: { id: game.id } }),
+      ).toMatchObject({ status: "PRIVATE" });
+      expect(
+        await prisma.itchSubmission.findUnique({ where: { id: proposal.id } }),
+      ).toMatchObject({ status: "PENDING", game_id: null });
+      expect(
+        await prisma.adminActionLog.count({ where: { target_id: game.id } }),
+      ).toBe(0);
+    });
+
+    test("a catalog-only game rolls back the ordinary game and audit entry in the same batch", async () => {
+      const admin = await orchestrator.createAdminUser();
+      const token = (await orchestrator.createSession(admin.id)).token;
+      const regular = await orchestrator.createGame(admin.id);
+      const itch = await orchestrator.createGame(admin.id);
+      await prisma.game.update({
+        where: { id: itch.id },
+        data: { status: "ONLY_DISPLAY", itch_catalog_only: true },
+      });
+      expect(
+        (
+          await patchBulkStatus(
+            { slugs: [regular.slug, itch.slug], status: "ACTIVE" },
+            token,
+          )
+        ).status,
+      ).toBe(400);
+      expect(
+        await prisma.game.findUnique({ where: { id: regular.id } }),
+      ).toMatchObject({ status: "PRIVATE" });
+      expect(
+        await prisma.adminActionLog.count({ where: { target_id: regular.id } }),
+      ).toBe(0);
+    });
+
     test("Approves multiple games in one request, each with its own audit log entry", async () => {
       const owner = await orchestrator.createUser();
       await orchestrator.activateUser(owner.id);

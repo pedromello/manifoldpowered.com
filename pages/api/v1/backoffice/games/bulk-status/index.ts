@@ -2,9 +2,8 @@ import { NextApiRequest, NextApiResponse } from "next";
 import { createRouter } from "next-connect";
 import { z } from "zod";
 import controller from "infra/controller";
-import game, { gameStatusValues } from "models/game";
+import { gameStatusValues, moderateGameStatuses } from "models/game";
 import authorization from "models/authorization";
-import auditLog from "models/audit_log";
 import { NotFoundError, ValidationError } from "infra/errors";
 
 const bulkStatusSchema = z
@@ -36,33 +35,14 @@ async function patchHandler(req: NextApiRequest, res: NextApiResponse) {
 
   const { slugs, status, reason } = result.data;
 
-  const existingGames = await Promise.all(
-    slugs.map((slug) => game.findOneBySlug(slug)),
-  );
-
-  const missingSlugs = slugs.filter((_, index) => !existingGames[index]);
+  const { missing: missingSlugs, games: updatedGames } =
+    await moderateGameStatuses(slugs, status, req.context.user.id, reason);
   if (missingSlugs.length > 0) {
     throw new NotFoundError({
       message: `The following games were not found: ${missingSlugs.join(", ")}.`,
       action: "Check the slugs and try again.",
     });
   }
-
-  const updatedGames = await Promise.all(
-    existingGames.map(async (existingGame) => {
-      const updatedGame = await game.setStatus(existingGame!.id, status);
-
-      await auditLog.record({
-        admin_user_id: req.context.user.id as string,
-        action: "game:status:update",
-        target_type: "game",
-        target_id: existingGame!.id,
-        reason,
-      });
-
-      return updatedGame;
-    }),
-  );
 
   const secureOutputValues = updatedGames.map((updatedGame) =>
     authorization.filterOutput(

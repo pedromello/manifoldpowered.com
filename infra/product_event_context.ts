@@ -4,6 +4,7 @@ import type { NextApiRequest, NextApiResponse } from "next";
 import { serialize } from "cookie";
 import { z } from "zod";
 import { EVENT_CONTEXT_HEADER } from "contracts/product-events";
+import { allowsAnalytics } from "contracts/cookie-consent";
 import {
   clientEventsEnabled,
   productEventSecret,
@@ -31,7 +32,12 @@ const contextSchema = z
   })
   .strict();
 type ContextCookie = z.infer<typeof contextSchema>;
-export type ProductEventContext = { anonymous_id: string; visit_id: string };
+// An opted-in action need not have a browser visit (e.g. an expired cookie).
+export type ProductEventContext = {
+  analytics: true;
+  anonymous_id?: string;
+  visit_id?: string;
+};
 function mac(value: string, purpose: string) {
   return createHmac("sha256", productEventSecret()!)
     .update(purpose + ":" + value)
@@ -41,7 +47,7 @@ function actor(userId?: string) {
   return userId ? mac(userId, "actor") : "anonymous";
 }
 function read(req: NextApiRequest, now = Date.now()): ContextCookie | null {
-  if (!productEventSecret()) return null;
+  if (!allowsAnalytics(req.cookies) || !productEventSecret()) return null;
   const value = req.cookies?.[EVENT_COOKIE];
   if (!value || value.length > 2048) return null;
   const [encoded, signature, extra] = value.split(".");
@@ -113,11 +119,15 @@ export function validEventContext(req: NextApiRequest): ContextCookie | null {
 export function eventContextForAction(
   req: NextApiRequest,
 ): ProductEventContext | undefined {
-  if (!clientEventsEnabled()) return undefined;
-  const context = validEventContext(req);
+  if (!allowsAnalytics(req.cookies)) return undefined;
+  const context = clientEventsEnabled() ? validEventContext(req) : null;
   return context
-    ? { anonymous_id: context.anonymous_id, visit_id: context.visit_id }
-    : undefined;
+    ? {
+        analytics: true,
+        anonymous_id: context.anonymous_id,
+        visit_id: context.visit_id,
+      }
+    : { analytics: true };
 }
 export async function bootstrapEventContext(
   req: NextApiRequest,
@@ -149,7 +159,7 @@ export async function loginEventContext(
   res: NextApiResponse,
   userId: string,
 ) {
-  if (!clientEventsEnabled()) return;
+  if (!clientEventsEnabled() || !allowsAnalytics(req.cookies)) return;
   const old = read(req);
   const sameAccount =
     req.context?.user?.id === userId && old?.actor === actor(userId);
@@ -176,8 +186,21 @@ export async function loginEventContext(
       : fresh(userId),
   );
 }
-export function logoutEventContext(res: NextApiResponse) {
-  if (clientEventsEnabled()) emit(res, fresh());
+export function clearEventContext(res: NextApiResponse) {
+  appendResponseCookie(
+    res,
+    serialize(EVENT_COOKIE, "", {
+      path: "/",
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      maxAge: 0,
+    }),
+  );
+}
+export function logoutEventContext(req: NextApiRequest, res: NextApiResponse) {
+  if (clientEventsEnabled() && allowsAnalytics(req.cookies)) emit(res, fresh());
+  else if (req.cookies[EVENT_COOKIE]) clearEventContext(res);
 }
 export function eventAddressKey(req: NextApiRequest): string | null {
   let address: string | undefined;

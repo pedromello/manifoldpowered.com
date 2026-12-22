@@ -8,8 +8,10 @@ export interface GameArtworkProps extends Omit<
   src?: string | null;
   alt?: string;
   loading?: "eager" | "lazy";
+  fetchPriority?: "high" | "low" | "auto";
   background?: "blurred" | "neutral";
   fill?: boolean;
+  onArtworkStatus?: (src: string, loaded: boolean) => void;
 }
 
 /** Keeps the complete source artwork visible inside a caller-sized frame. */
@@ -17,8 +19,10 @@ export function GameArtwork({
   src,
   alt = "",
   loading = "lazy",
+  fetchPriority = "auto",
   background = "blurred",
   fill = false,
+  onArtworkStatus,
   className = "",
   ...frameProps
 }: GameArtworkProps) {
@@ -45,6 +49,7 @@ export function GameArtwork({
               alt=""
               aria-hidden="true"
               loading={loading}
+              fetchPriority="low"
               decoding="async"
               referrerPolicy="no-referrer"
               className="pointer-events-none absolute inset-0 h-full w-full scale-[1.15] object-cover blur-[18px] brightness-[.45]"
@@ -56,9 +61,19 @@ export function GameArtwork({
             src={artworkSrc}
             alt={alt}
             loading={loading}
+            fetchPriority={fetchPriority}
             decoding="async"
             referrerPolicy="no-referrer"
-            onError={() => setFailedSrc(artworkSrc ?? null)}
+            onLoad={(event) =>
+              onArtworkStatus?.(
+                artworkSrc!,
+                event.currentTarget.naturalWidth > 0,
+              )
+            }
+            onError={() => {
+              setFailedSrc(artworkSrc ?? null);
+              if (artworkSrc) onArtworkStatus?.(artworkSrc, false);
+            }}
             className="absolute inset-0 h-full w-full object-contain"
           />
         </>

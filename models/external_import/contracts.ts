@@ -14,6 +14,7 @@ export interface ImportedPrice {
   currency: string | null;
   discount_percent: number | null;
   captured_at: Date;
+  expires_at?: Date | null;
 }
 
 /** Source data only. Identity, moderation, ownership and local prices are not writable fields. */
@@ -22,6 +23,7 @@ export interface StoreSnapshot {
   suggestedSlug: string;
   fields: ImportedText & {
     launch_date: Date | null;
+    steam_coming_soon?: boolean | null;
     developer_name: string;
     publisher_name: string | null;
     tags: string[];
@@ -60,13 +62,13 @@ export type ImportOutcome =
   | "CACHED_FAILURE"
   | "CACHE_HIT";
 
-/** A strategy knows a source's reference and catalog format, never its persistence or scheduling. */
-export interface StoreImportStrategy<Reference> {
+/** A strategy owns source parsing and normalization, never persistence or scheduling.
+ * Every provider also needs game-page refresh and its publication workflow.
+ * See docs/store-import-checklist.md for the required end-to-end checks.
+ */
+export interface StoreImportStrategy<Reference, Snapshot = StoreSnapshot> {
   parseReference(input: string): Reference;
-  fetchSnapshot(
-    reference: Reference,
-    audit: ImportAudit,
-  ): Promise<StoreSnapshot>;
+  fetchSnapshot(reference: Reference, audit: ImportAudit): Promise<Snapshot>;
 }
 
 export interface ImportResult {
@@ -83,11 +85,7 @@ export interface ImportDependencies<
   label: string;
   strategy: StoreImportStrategy<Reference>;
   attempts: {
-    reserve(
-      userId: string,
-      reference: Reference,
-      isAdmin: boolean,
-    ): Promise<{ id: string }>;
+    reserve(userId: string, reference: Reference): Promise<{ id: string }>;
     finish(
       id: string,
       outcome: ImportOutcome,

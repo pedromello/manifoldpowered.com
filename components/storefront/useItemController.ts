@@ -151,7 +151,8 @@ export function useItemController({
     hasJustAcquired ||
     libraryData?.is_owned ||
     libraryData?.games?.some(
-      (item: { game: { slug: string } }) => item.game.slug === gameSlug,
+      (item: { game?: { slug: string } | null }) =>
+        item.game?.slug === gameSlug,
     ) ||
     false;
 
@@ -456,6 +457,8 @@ export function useItemController({
 
     backHref: storeSlug
       ? withStore(`/store/${storeSlug}`, undefined, isPreview)
-      : "/store",
+      : typeof router.query?.fromSearch === "string"
+        ? "/search?" + new URLSearchParams(router.query.fromSearch).toString()
+        : "/store",
   };
 }

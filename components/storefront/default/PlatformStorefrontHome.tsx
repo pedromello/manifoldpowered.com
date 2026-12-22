@@ -3,18 +3,17 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import {
   ArrowRight,
-  Check,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   Pause,
   Play,
   Search,
-  X,
 } from "lucide-react";
 
 import { DiscoverOutlets } from "components/store/DiscoverOutlets";
-import { EditorialShowcase } from "components/storefront/default/EditorialShowcase";
+import { OutletAffiliateLinks } from "components/store/OutletAffiliateLinks";
+import { SelectionCarousel } from "components/storefront/default/SelectionCarousel";
 import { DiscountBadge } from "components/store/DiscountBadge";
 import { GameArtwork } from "components/store/GameArtwork";
 import { OutletRatingBadge } from "components/store/OutletRatingBadge";
@@ -64,7 +63,10 @@ function commercialLabel(game: GameApi, t: (message: string) => string) {
 
 function HeroSkeleton() {
   return (
-    <div className="grid min-h-[340px] animate-pulse overflow-hidden rounded-xl border border-white/[0.08] bg-white/[0.035] md:grid-cols-[minmax(0,1.65fr)_minmax(280px,0.75fr)]">
+    <div
+      aria-hidden="true"
+      className="grid min-h-[340px] motion-safe:animate-pulse overflow-hidden rounded-xl border border-white/[0.08] bg-white/[0.035] md:grid-cols-[minmax(0,1.65fr)_minmax(280px,0.75fr)]"
+    >
       <div className="min-h-[240px] bg-white/[0.04]" />
       <div className="space-y-5 p-7">
         <div className="h-3 w-24 rounded bg-white/10" />
@@ -363,34 +365,9 @@ function GameCard({
   );
 }
 
-function PreviewNotice() {
-  const [visible, setVisible] = useState(true);
-  const { t } = useI18n();
-
-  if (!visible) return null;
-
-  return (
-    <div className="mb-5 flex items-start gap-3 rounded-lg border border-violet-400/20 bg-violet-400/[0.06] px-4 py-3 text-sm text-violet-100/75">
-      <Check size={17} className="mt-0.5 shrink-0 text-violet-300" />
-      <p className="flex-1 leading-5">
-        {t(
-          "Manifold is in preview. You can explore games and Outlets while we finish the purchasing experience.",
-        )}
-      </p>
-      <button
-        type="button"
-        onClick={() => setVisible(false)}
-        aria-label={t("Dismiss preview notice")}
-        className="rounded p-0.5 text-white/35 hover:bg-white/10 hover:text-white"
-      >
-        <X size={16} />
-      </button>
-    </div>
-  );
-}
-
 export function PlatformStorefrontHome({
   store,
+  isPreview,
   followControl,
   featured,
   isFeaturedLoading,
@@ -411,6 +388,7 @@ export function PlatformStorefrontHome({
   setPage,
   showDiscover,
   editorialSelections = [],
+  homeCommunities = [],
 }: DefaultStorefrontProps) {
   const { t } = useI18n();
   const spotlightGames = featured.slice(0, 3);
@@ -425,9 +403,9 @@ export function PlatformStorefrontHome({
 
   return (
     <main className="min-h-screen bg-[#0b0812] pb-16 text-white lg:pb-0">
-      <section className="mx-auto max-w-[1500px] px-4 pb-8 pt-7 sm:px-6 lg:px-10 lg:pt-9">
-        <PreviewNotice />
-
+      <section
+        className={`mx-auto px-4 pb-8 pt-7 sm:px-6 lg:px-10 lg:pt-9 ${store ? "max-w-[1500px]" : "max-w-[1280px]"}`}
+      >
         {store?.presentation?.cover_image_url && (
           <div className="mb-6 aspect-[3/1] min-h-36 overflow-hidden rounded-2xl border border-white/10 bg-white/[0.03]">
             {/* Presentation URLs are selected by the server's versioned read
@@ -485,8 +463,14 @@ export function PlatformStorefrontHome({
           {store ? <div className="shrink-0">{followControl}</div> : null}
         </div>
 
+        {store && (
+          <div className="mb-6">
+            <OutletAffiliateLinks store={store} isPreview={isPreview} />
+          </div>
+        )}
+
         {!store && editorialSelections.length > 0 ? (
-          <EditorialShowcase selections={editorialSelections} />
+          <SelectionCarousel selections={editorialSelections} />
         ) : isFeaturedLoading && spotlightGames.length === 0 ? (
           <HeroSkeleton />
         ) : spotlightGames.length > 0 ? (
@@ -498,6 +482,11 @@ export function PlatformStorefrontHome({
         ) : (
           <div className="flex min-h-[280px] items-center justify-center rounded-xl border border-dashed border-white/10 bg-white/[0.025] px-6 text-center text-white/40">
             {t("The first games are being prepared for the catalog.")}
+          </div>
+        )}
+        {!store && showDiscover && (
+          <div id="outlets" className="scroll-mt-20">
+            <DiscoverOutlets outlets={homeCommunities} />
           </div>
         )}
         {!store && (
@@ -625,12 +614,25 @@ export function PlatformStorefrontHome({
         )}
 
         {isLoading ? (
-          <div className="grid grid-cols-1 gap-4 pt-6 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+          <div
+            aria-hidden="true"
+            className="grid grid-cols-1 gap-4 pt-6 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4"
+          >
             {Array.from({ length: 8 }).map((_, index) => (
               <div
                 key={index}
-                className="aspect-[1.35] animate-pulse rounded-xl border border-white/[0.06] bg-white/[0.035]"
-              />
+                className="overflow-hidden rounded-xl border border-white/[0.09] bg-[#14101c] motion-safe:animate-pulse"
+              >
+                <div className="aspect-[920/430] bg-white/[0.06]" />
+                <div className="space-y-2 p-4">
+                  <div className="flex justify-between">
+                    <div className="h-5 w-3/5 rounded bg-white/10" />
+                    <div className="h-5 w-1/5 rounded bg-white/10" />
+                  </div>
+                  <div className="h-3 w-2/5 rounded bg-white/[0.06]" />
+                  <div className="h-3 w-1/2 rounded bg-white/[0.06]" />
+                </div>
+              </div>
             ))}
           </div>
         ) : games.length > 0 ? (
@@ -645,8 +647,8 @@ export function PlatformStorefrontHome({
             ))}
           </div>
         ) : (
-          <div className="mt-6 rounded-xl border border-dashed border-white/10 py-16 text-center">
-            <p className="font-semibold text-white/55">
+          <div className="mt-6 rounded-2xl border border-violet-300/15 bg-linear-to-b from-violet-400/15 to-white/5 py-14 text-center">
+            <p className="text-2xl font-black text-white">
               {t("No games found.")}
             </p>
             <Link
@@ -657,7 +659,7 @@ export function PlatformStorefrontHome({
                 page: 1,
                 ...EMPTY_OUTLET_RATING_FILTER,
               })}
-              className="mt-2 inline-flex text-sm font-bold text-violet-300 hover:text-violet-200"
+              className="mt-5 inline-flex rounded-lg bg-violet-600 px-5 py-3 text-sm font-bold text-white hover:bg-violet-500"
             >
               {t("Clear filters")}
             </Link>
@@ -667,12 +669,6 @@ export function PlatformStorefrontHome({
           <Pagination pagination={pagination} onPageChange={setPage} />
         </div>
       </section>
-
-      {showDiscover && (
-        <div id="outlets" className="scroll-mt-20 bg-[#0d0a13]">
-          <DiscoverOutlets />
-        </div>
-      )}
 
       <style jsx global>{`
         .no-scrollbar::-webkit-scrollbar {

@@ -128,27 +128,116 @@ function props(
 }
 
 describe("CreatorPresetStorefront", () => {
-  test("labels provider currencies accurately instead of assuming native checkout currency", () => {
-    const input = props("community");
-    const external = {
-      ...game,
-      purchase_mode: "NINTENDO_ONLY" as const,
-      external_offer: {
-        provider: "NINTENDO" as const,
-        amount: "10.00",
-        currency: "BRL",
-      },
-    };
-    input.featured = [external];
-    input.games = [external];
-    expect(
-      renderToStaticMarkup(<CreatorPresetStorefront {...input} />),
-    ).toContain("Prices shown in BRL");
-    input.games = [game];
-    expect(
-      renderToStaticMarkup(<CreatorPresetStorefront {...input} />),
-    ).toContain("Prices shown in each store");
-  });
+  test.each(["channel", "editorial", "community"] as const)(
+    "%s exposes configured affiliate links even without social links, and disables them in preview",
+    (preset) => {
+      const input = props(preset);
+      input.store.social_links = {};
+      input.store.affiliate_links = [
+        {
+          id: "2e989738-6f24-4aa7-a16b-4ee3e8661bd6",
+          kind: "storefront",
+          merchant: "amazon",
+          platform: null,
+          media_type: null,
+          country: "BR",
+          game_id: null,
+          game_slug: null,
+          url: "https://www.amazon.com.br/?tag=synthetic-20",
+          label: null,
+        },
+      ];
+      input.store.affiliate_revision_id = "published-revision";
+      const publicMarkup = renderToStaticMarkup(
+        <CreatorPresetStorefront {...input} />,
+      );
+      expect(publicMarkup).toContain('data-storefront="affiliate-links"');
+      expect(publicMarkup).toContain(
+        'href="https://www.amazon.com.br/?tag=synthetic-20"',
+      );
+      expect(publicMarkup).toContain('rel="sponsored noopener noreferrer"');
+      const previewMarkup = renderToStaticMarkup(
+        <CreatorPresetStorefront {...input} isPreview />,
+      );
+      expect(previewMarkup).toContain("Affiliate links");
+      expect(previewMarkup).not.toContain('href="https://www.amazon.com.br/');
+      expect(previewMarkup).toContain('disabled=""');
+    },
+  );
+
+  test.each(["channel", "editorial", "community"] as const)(
+    "%s covers preserve the complete artwork over a decorative background",
+    (preset) => {
+      const input = props(preset);
+      const markup = renderToStaticMarkup(
+        <CreatorPresetStorefront {...input} />,
+      );
+      const coverImages = [...markup.matchAll(/<img\b[^>]*>/g)]
+        .map(([image]) => image)
+        .filter((image) =>
+          image.includes('src="https://example.com/cover.jpg"'),
+        );
+      const foreground = coverImages.find(
+        (image) => !image.includes('aria-hidden="true"'),
+      );
+      const background = coverImages.find((image) =>
+        image.includes('aria-hidden="true"'),
+      );
+
+      expect(coverImages).toHaveLength(2);
+      expect(foreground).toContain("object-contain");
+      expect(foreground).not.toMatch(/object-cover|scale|blur|brightness/);
+      expect(foreground).toContain('loading="eager"');
+      expect(foreground).toContain(
+        `fetchPriority="${preset === "community" ? "high" : "auto"}"`,
+      );
+      expect(background).toContain('alt=""');
+      expect(background).toContain("blur-[18px]");
+    },
+  );
+
+  test.each([null, "http://example.com/cover.jpg", "javascript:alert(1)"])(
+    "keeps the community header and its fallback when the cover is %p",
+    (cover_url) => {
+      const input = props("community");
+      input.store.cover_url = cover_url;
+      const markup = renderToStaticMarkup(
+        <CreatorPresetStorefront {...input} />,
+      );
+      const header = markup.match(/<header\b[\s\S]*?<\/header>/)?.[0];
+      expect(header).toContain(input.store.name);
+      expect(header).toContain("bg-gradient-to-br");
+      expect(header).not.toContain('src="' + cover_url + '"');
+    },
+  );
+
+  test.each([
+    ["NINTENDO_ONLY", "NINTENDO"],
+    ["PLAYSTATION_ONLY", "PLAYSTATION"],
+  ] as const)(
+    "labels %s currencies accurately instead of assuming native checkout currency",
+    (purchaseMode, provider) => {
+      const input = props("community");
+      const external = {
+        ...game,
+        purchase_mode: purchaseMode,
+        external_offer: {
+          provider,
+          amount: "10.00",
+          currency: "BRL",
+        },
+      };
+      input.featured = [external];
+      input.games = [external];
+      expect(
+        renderToStaticMarkup(<CreatorPresetStorefront {...input} />),
+      ).toContain("Prices shown in BRL");
+      input.games = [game];
+      expect(
+        renderToStaticMarkup(<CreatorPresetStorefront {...input} />),
+      ).toContain("Prices shown in each store");
+    },
+  );
   test.each([
     ["channel", "Featured games"],
     ["editorial", "The front page"],

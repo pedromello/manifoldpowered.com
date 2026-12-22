@@ -1,6 +1,7 @@
 import { Prisma, type Game } from "generated/prisma/client";
 import { ValidationError } from "infra/errors";
 import { mergeGameFeatures } from "lib/game_features";
+import { mergeSteamRelease } from "lib/steam-release";
 import type { StoreSnapshot } from "./contracts";
 
 type LegacyPriceColumns = Pick<
@@ -14,10 +15,13 @@ type LegacyPriceColumns = Pick<
 
 /** Adapters preserve deployed identity columns and price contracts without exposing them to strategies. */
 export interface StorePersistenceBinding {
-  source: "STEAM" | "NINTENDO";
+  source: "STEAM" | "NINTENDO" | "PLAYSTATION";
   identity(
     externalId: string,
-  ): { steam_app_id: string } | { nintendo_nsuid: string };
+  ):
+    | { steam_app_id: string }
+    | { nintendo_nsuid: string }
+    | { playstation_product_id: string };
   lock?(tx: Prisma.TransactionClient, externalId: string): Promise<unknown>;
   canRefresh(game: Game): boolean;
   updateCondition?: Pick<Prisma.GameWhereInput, "status" | "studio_id">;
@@ -56,6 +60,12 @@ export function createStorePersistence(binding: StorePersistenceBinding) {
   ) {
     await binding.lock?.(tx, snapshot.externalId);
     const identity = binding.identity(snapshot.externalId);
+    const existing = await tx.game.findUnique({
+      where: identity,
+      select: { id: true },
+    });
+    if (existing)
+      await tx.$queryRaw`SELECT id FROM games WHERE id = ${existing.id} FOR UPDATE`;
     const previous = await tx.game.findUnique({ where: identity });
     // Recheck decisions made while the catalog HTTP requests were in flight.
     if (previous && !binding.canRefresh(previous))
@@ -66,7 +76,15 @@ export function createStorePersistence(binding: StorePersistenceBinding) {
       media: binding.preserveVideosWhenMissing
         ? preserveMissingVideos(fields.media, previous?.media)
         : fields.media,
-      launch_date: fields.launch_date ?? previous?.launch_date ?? null,
+      ...(binding.source === "STEAM"
+        ? mergeSteamRelease(
+            {
+              launch_date: fields.launch_date,
+              steam_coming_soon: fields.steam_coming_soon ?? null,
+            },
+            previous,
+          )
+        : { launch_date: fields.launch_date ?? previous?.launch_date ?? null }),
       meta_tags: {
         ...fields.meta_tags,
         features: mergeGameFeatures(
@@ -74,7 +92,11 @@ export function createStorePersistence(binding: StorePersistenceBinding) {
           fields.meta_tags.features ?? {},
         ),
       },
-      ...binding.legacyPrices?.(snapshot, previous),
+      ...(!previous?.steam_price_captured_at ||
+      (snapshot.primaryPrice &&
+        snapshot.primaryPrice.captured_at > previous.steam_price_captured_at)
+        ? binding.legacyPrices?.(snapshot, previous)
+        : {}),
     };
     if (!previous) {
       const collision = await tx.game.findUnique({
@@ -109,6 +131,11 @@ export function createStorePersistence(binding: StorePersistenceBinding) {
         provider: binding.source,
         country: offer.country,
       };
+      const currentOffer = await tx.gameExternalOffer.findUnique({
+        where: { game_id_provider_country: key },
+      });
+      if (currentOffer && currentOffer.captured_at >= offer.captured_at)
+        continue;
       if (offer.amount === null) {
         if (previous && !binding.createUnknownOffersOnRefresh) continue;
         if (

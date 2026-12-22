@@ -14,7 +14,7 @@ import { fetchJson, isAuthenticationError } from "lib/api-client";
 type LibraryItem = {
   id: string;
   acquired_at: string;
-  game: GameApi;
+  game: GameApi | null;
 };
 
 export default function LibraryPage() {
@@ -56,7 +56,7 @@ export default function LibraryPage() {
             <h1 className="mt-3 text-4xl font-black tracking-[-0.035em] sm:text-5xl">
               {t("My Library")}
             </h1>
-            <p className="mt-3 max-w-xl text-sm leading-6 text-white/45">
+            <p className="mt-3 max-w-xl text-sm leading-6 text-white/75">
               {t(
                 "Every game you acquire through Manifold, ready to download from one place.",
               )}
@@ -69,7 +69,7 @@ export default function LibraryPage() {
               className="inline-flex h-10 w-fit items-center gap-2 rounded-lg border border-white/10 bg-white/[0.035] px-4 text-sm font-semibold text-white/60 hover:border-white/20 hover:text-white"
             >
               <Receipt size={16} />
-              {t("Purchase history")}
+              {t("Acquisition history")}
             </Link>
           )}
         </header>
@@ -80,7 +80,7 @@ export default function LibraryPage() {
             <h2 className="mt-5 text-2xl font-black">
               {t("Log in to see your games")}
             </h2>
-            <p className="mt-2 max-w-md text-sm leading-6 text-white/45">
+            <p className="mt-2 max-w-md text-sm leading-6 text-white/75">
               {t(
                 "Your library is tied to your Manifold account, no matter which Outlet introduced you to a game.",
               )}
@@ -121,35 +121,64 @@ export default function LibraryPage() {
         ) : games.length > 0 ? (
           <section className="pt-8">
             <div className="mb-5 flex items-center justify-between">
-              <p className="text-sm font-semibold text-white/40">
+              <p className="text-sm font-semibold text-white/75">
                 {t(games.length === 1 ? "{count} game" : "{count} games", {
                   count: games.length.toLocaleString(locale),
                 })}
               </p>
             </div>
             <div className="grid gap-4 xl:grid-cols-2">
-              {games.map((item) => (
-                <LibraryGameCard key={item.id} gameItem={item} />
-              ))}
+              {games.map((item) =>
+                item.game ? (
+                  <LibraryGameCard
+                    key={item.id}
+                    gameItem={{ ...item, game: item.game }}
+                  />
+                ) : (
+                  <article
+                    key={item.id}
+                    className="rounded-xl border border-white/15 bg-[#14101c] p-5"
+                  >
+                    <h3 className="text-lg font-bold">
+                      {t("Game unavailable")}
+                    </h3>
+                    <p className="mt-2 text-sm text-white/75">
+                      {t("Added {date}", {
+                        date: new Date(item.acquired_at).toLocaleDateString(
+                          locale,
+                        ),
+                      })}
+                    </p>
+                  </article>
+                ),
+              )}
             </div>
           </section>
         ) : (
-          <section className="mt-8 flex min-h-80 flex-col items-center justify-center rounded-xl border border-dashed border-white/10 px-6 text-center">
-            <PackageX size={38} className="text-white/15" />
+          <section className="mt-8 flex min-h-80 flex-col items-center justify-center rounded-xl border border-violet-300/20 bg-linear-to-b from-violet-400/15 to-white/5 px-6 text-center">
+            <PackageX size={38} className="text-violet-300" />
             <h2 className="mt-5 text-2xl font-black">
               {t("Your library is empty")}
             </h2>
-            <p className="mt-2 max-w-md text-sm leading-6 text-white/40">
+            <p className="mt-2 max-w-md text-sm leading-6 text-white/75">
               {t(
                 "Find a game through Manifold or an independent Outlet. It will appear here after acquisition.",
               )}
             </p>
-            <Link
-              href="/store"
-              className="mt-6 inline-flex h-10 items-center rounded-lg border border-white/15 px-4 text-sm font-semibold text-white/65 hover:border-white/30 hover:text-white"
-            >
-              {t("Browse games")}
-            </Link>
+            <div className="mt-6 flex flex-wrap justify-center gap-3">
+              <Link
+                href="/store"
+                className="rounded-lg bg-linear-to-r from-fuchsia-600 to-violet-600 px-5 py-3 text-sm font-bold text-white hover:brightness-110"
+              >
+                {t("Browse games")}
+              </Link>
+              <Link
+                href="/store#outlets"
+                className="rounded-lg border border-white/20 px-5 py-3 text-sm font-bold hover:bg-white/10"
+              >
+                {t("Discover Outlets")}
+              </Link>
+            </div>
           </section>
         )}
       </main>

@@ -1,5 +1,7 @@
 import { ImageResponse } from "next/og";
+import { isPlayStationImage } from "lib/playstation";
 import { isNintendoImage } from "lib/nintendo";
+import { hasRasterSignature, isPublicStaticImage } from "lib/raster-image";
 import type { NextRequest } from "next/server";
 
 import { type GameDetailApi, type StoreApi } from "components/store/types";
@@ -23,6 +25,7 @@ import {
   loadPreviewBanners,
   previewGames,
   publishedFeaturedGames,
+  type PreviewBanner,
   type PreviewGame,
 } from "lib/social-preview";
 
@@ -30,8 +33,6 @@ export const config = { runtime: "edge" };
 
 const IMAGE_TIMEOUT_MS = 2500;
 const MAX_REMOTE_IMAGE_BYTES = 5 * 1024 * 1024;
-const SHARED_CACHE_CONTROL =
-  "public, max-age=300, s-maxage=3600, stale-while-revalidate=86400";
 const ALLOWED_IMAGE_TYPES = new Set([
   "image/jpeg",
   "image/png",
@@ -40,6 +41,9 @@ const ALLOWED_IMAGE_TYPES = new Set([
 ]);
 const ALLOWED_IMAGE_HOSTS = new Set([
   "images.unsplash.com",
+  // Public YouTube channel avatars used by creator Outlets.
+  "yt3.googleusercontent.com",
+  "yt3.ggpht.com",
   "shared.fastly.steamstatic.com",
   "shared.akamai.steamstatic.com",
   "cdn.akamai.steamstatic.com",
@@ -47,7 +51,7 @@ const ALLOWED_IMAGE_HOSTS = new Set([
 
 type ImageCandidate = {
   url: string | null | undefined;
-  /** Only checked-in, root-relative assets may use the local HTTP dev origin. */
+  /** Only code-generated internal asset paths may use the local HTTP origin. */
   trustedInternalAsset?: boolean;
 };
 
@@ -56,37 +60,50 @@ type PublishedStoreApi = StoreApi & {
   published_at: string;
 };
 
-const HOME_CATALOG_ART = [
-  {
-    title: "Twisted Tower",
-    url: "/images/social/home-catalog/twisted-tower.jpg",
-  },
-  {
-    title: "MMO98",
-    url: "/images/social/home-catalog/mmo98.jpg",
-  },
-  {
-    title: "Capyvarias",
-    url: "/images/social/home-catalog/capyvarias.jpg",
-  },
-] as const;
-
 function requestLocale(request: NextRequest): AppLocale {
   return new URL(request.url).searchParams.get("locale") === "pt-BR"
     ? "pt-BR"
     : "en";
 }
 
-async function fetchPublicJson<T>(url: URL): Promise<T | null> {
+async function fetchPublicJson<T>(
+  url: URL,
+  signal?: AbortSignal,
+): Promise<T | null> {
   const response = await fetch(url, {
     headers: { accept: "application/json" },
     cache: "no-store",
+    ...(signal && { signal }),
   });
 
   if (response.status === 404) return null;
   if (!response.ok) throw new Error(`Content API returned ${response.status}`);
 
   return response.json() as Promise<T>;
+}
+
+async function loadHomeCatalogArt(origin: string, locale: AppLocale) {
+  const url = new URL("/api/v1/games", origin);
+  url.searchParams.set("locale", locale);
+  url.searchParams.set("social_preview", "1");
+  url.searchParams.set("order", "newest");
+  url.searchParams.set("limit", "12");
+
+  try {
+    const data = await fetchPublicJson<{ games: GameDetailApi[] }>(
+      url,
+      AbortSignal.timeout(4000),
+    );
+    const games = Array.isArray(data?.games) ? data.games : [];
+    const publicGames = games.filter(
+      (game) => game?.status === "ACTIVE" || game?.status === "ONLY_DISPLAY",
+    );
+    return loadPreviewBanners(previewGames(publicGames), (candidate) =>
+      loadImageData(candidate, origin),
+    );
+  } catch {
+    return [];
+  }
 }
 
 function bytesToDataUrl(bytes: Uint8Array, contentType: string): string {
@@ -136,14 +153,7 @@ function resolveImageUrl(
   // Creator-controlled same-origin URLs must resolve to public static assets,
   // never another renderer, API, page, or image proxy. This also stops a cover
   // pointing at its own OG route from recursively invoking the renderer.
-  if (
-    sameOrigin &&
-    (!/^\/(images|storefronts)\//.test(url.pathname) ||
-      url.pathname.includes("%") ||
-      url.pathname.includes("\\") ||
-      Boolean(url.search))
-  )
-    return null;
+  if (sameOrigin && !isPublicStaticImage(url)) return null;
   if (
     !sameOrigin &&
     !ALLOWED_IMAGE_HOSTS.has(url.hostname) &&
@@ -151,37 +161,13 @@ function resolveImageUrl(
       url.hostname === "api.dicebear.com" &&
       /^\/9\.x\/[a-z0-9-]+\/png$/.test(url.pathname)
     ) &&
-    !isNintendoImage(url.href)
+    !isNintendoImage(url.href) &&
+    !isPlayStationImage(url.href)
   )
     return null;
   if (!sameOrigin && url.port && url.port !== "443") return null;
 
   return url;
-}
-
-function hasRasterSignature(bytes: Uint8Array, contentType: string): boolean {
-  if (contentType === "image/jpeg") {
-    return bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
-  }
-
-  if (contentType === "image/png") {
-    const signature = [137, 80, 78, 71, 13, 10, 26, 10];
-    return signature.every((byte, index) => bytes[index] === byte);
-  }
-
-  if (contentType === "image/gif") {
-    const signature = String.fromCharCode(...bytes.subarray(0, 6));
-    return signature === "GIF87a" || signature === "GIF89a";
-  }
-
-  if (contentType === "image/webp") {
-    return (
-      String.fromCharCode(...bytes.subarray(0, 4)) === "RIFF" &&
-      String.fromCharCode(...bytes.subarray(8, 12)) === "WEBP"
-    );
-  }
-
-  return false;
 }
 
 async function readBoundedBody(response: Response): Promise<Uint8Array | null> {
@@ -324,7 +310,7 @@ export function publishedStoreFromResponse(
 }
 
 export function outletAvatarCandidates(
-  store: Pick<StoreApi, "logo_url" | "theme_key" | "presentation">,
+  store: Pick<StoreApi, "slug" | "logo_url" | "theme_key" | "presentation">,
 ): ImageCandidate[] {
   const themeKey =
     store.theme_key !== undefined
@@ -335,7 +321,14 @@ export function outletAvatarCandidates(
     : null;
 
   return [
-    { url: store.logo_url },
+    ...(store.logo_url
+      ? [
+          {
+            url: `/api/outlet-logo/${encodeURIComponent(store.slug)}?source=${encodeURIComponent(store.logo_url)}`,
+            trustedInternalAsset: true,
+          },
+        ]
+      : []),
     ...(bespokeArtwork
       ? [{ url: bespokeArtwork, trustedInternalAsset: true }]
       : []),
@@ -492,7 +485,7 @@ function HomeCard({
 }: {
   locale: AppLocale;
   logo: string | null;
-  catalogArt: Array<{ title: string; image: string }>;
+  catalogArt: PreviewBanner[];
 }) {
   const metadata = homeMetadata(locale);
 
@@ -519,7 +512,7 @@ function HomeCard({
       >
         {catalogArt.map((art, index) => (
           <div
-            key={art.title}
+            key={art.slug}
             style={{
               position: "absolute",
               top: index * 128,
@@ -537,7 +530,7 @@ function HomeCard({
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
-              alt=""
+              alt={art.title}
               src={art.image}
               width={340}
               height={174}
@@ -738,31 +731,20 @@ export default async function handler(request: NextRequest) {
 
   let card: React.ReactElement;
   let imageHeaders: Record<string, string> = {
-    "Cache-Control": SHARED_CACHE_CONTROL,
+    "Cache-Control": "no-store",
     "Content-Disposition": "inline",
   };
 
   if (kind === "home" && !slug && segments.length === 1) {
-    const brandLogo = await loadImageData(
-      "/images/brand/manifold-logo.png",
-      url.origin,
-      true,
-    );
-    const catalogImages = await Promise.all(
-      HOME_CATALOG_ART.map(async (art) => ({
-        title: art.title,
-        image: await loadImageData(art.url, url.origin, true),
-      })),
-    );
-    card = (
-      <HomeCard
-        locale={locale}
-        logo={brandLogo}
-        catalogArt={catalogImages.flatMap((art) =>
-          art.image ? [{ title: art.title, image: art.image }] : [],
-        )}
-      />
-    );
+    const [logo, catalogArt] = await Promise.all([
+      loadImageData("/images/brand/manifold-logo.png", url.origin, true),
+      loadHomeCatalogArt(url.origin, locale),
+    ]);
+    const props = { locale, logo, catalogArt };
+    imageHeaders = await composedPreviewHeaders("home", locale, props);
+    if (request.headers.get("if-none-match") === imageHeaders.ETag)
+      return new Response(null, { status: 304, headers: imageHeaders });
+    card = <HomeCard {...props} />;
   } else if (kind === "outlet" && slug && segments.length === 2) {
     const data = await loadOutletPreview(url.origin, slug, locale);
     if (!data)
@@ -837,7 +819,11 @@ export default async function handler(request: NextRequest) {
     );
     gameUrl.searchParams.set("locale", locale);
     const game = await fetchPublicJson<GameDetailApi>(gameUrl);
-    if (!game) return new Response("Game not found", { status: 404 });
+    if (!game)
+      return new Response("Game not found", {
+        status: 404,
+        headers: imageHeaders,
+      });
 
     const [brandLogo, artwork] = await Promise.all([
       loadImageData("/images/brand/manifold-logo.png", url.origin, true),

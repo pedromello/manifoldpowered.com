@@ -2,7 +2,6 @@ import type { NextApiRequest, NextApiResponse } from "next";
 import { createRouter } from "next-connect";
 import { z } from "zod";
 import controller from "infra/controller";
-import authorization from "models/authorization";
 import type { ExternalRefreshInfo } from "lib/external_refresh";
 
 interface ExternalImportResult<Game> {
@@ -13,7 +12,6 @@ interface ExternalImportResult<Game> {
 
 interface ExternalImportActor {
   userId: string;
-  isAdmin: boolean;
 }
 
 export interface ExternalImportControllerAdapter<
@@ -42,7 +40,6 @@ export function createExternalImportController<
     const result = await adapter
       .importGame(input, {
         userId: req.context.user.id!,
-        isAdmin: authorization.can(req.context.user, "read:game:any"),
       })
       .catch((error: unknown) => {
         const retry = z

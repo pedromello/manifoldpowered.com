@@ -15,6 +15,8 @@ export const getServerSideProps: GetServerSideProps = async ({ res }) => {
   const entries: SitemapEntry[] = [
     { path: "/store" },
     { path: "/about" },
+    { path: "/terms" },
+    { path: "/privacy" },
     ...selections.map((selection) => ({
       path: selectionPath(selection.store_slug, selection.selection_slug),
       lastModified: selection.published_at,

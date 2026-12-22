@@ -1,3 +1,5 @@
+import gameModel from "models/game";
+import { CONSENT_COOKIE, ANALYTICS } from "contracts/cookie-consent";
 import orchestrator from "tests/orchestrator";
 import webserver from "infra/webserver";
 import { prisma } from "infra/database";
@@ -58,7 +60,7 @@ describe("POST /api/v1/wishlists", () => {
         const endpoint = `${webserver.getOrigin()}/api/v1/wishlists`;
         const headers = {
           "Content-Type": "application/json",
-          Cookie: `session_id=${session.token}`,
+          Cookie: `session_id=${session.token}; ${CONSENT_COOKIE}=${ANALYTICS}`,
         };
         const body = JSON.stringify({ slug: game.slug });
         const statusUrl = `${endpoint}?slug=${encodeURIComponent(game.slug)}`;
@@ -127,6 +129,7 @@ describe("POST /api/v1/wishlists", () => {
       await orchestrator.activateUser(user.id);
       const session = await orchestrator.createSession(user.id);
       const game = await orchestrator.createGame(user.id);
+      await gameModel.makePublic(game.id);
 
       const response = await fetch(
         `${webserver.getOrigin()}/api/v1/wishlists`,
@@ -189,6 +192,7 @@ describe("POST /api/v1/wishlists", () => {
       await orchestrator.activateUser(user.id);
       const session = await orchestrator.createSession(user.id);
       const game = await orchestrator.createGame(user.id);
+      await gameModel.makePublic(game.id);
 
       // First request
       await fetch(`${webserver.getOrigin()}/api/v1/wishlists`, {

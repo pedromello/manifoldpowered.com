@@ -42,6 +42,12 @@ Visualizations are observed only after visible hydration. SSR, API GETs, OG, pre
 Cookies are HttpOnly, SameSite=Lax and Secure in production, signed with a dedicated secret. They carry a browser ID (up to 90 days), an active visit (30 minutes idle, maximum 24 hours) and an actor-bound generation. Cookie activity renewal is throttled to one minute. An expired visit may retain the browser ID; logout/account changes rotate identity.
 
 The account always comes from server authentication. Functional actions remain valid without analytics cookies.
+Both CLIENT and SERVER measurements require explicit opt-in via the versioned
+`manifold_consent` cookie. Missing, declined and obsolete choices disable
+bootstrap, ingestion, account linkage and optional follow/wishlist event writes.
+An opted-in SERVER fact can still be recorded without a valid visit ID.
+Withdrawal discards queued observations. Same-origin `DELETE /api/v1/events`
+with a JSON content type expires the HttpOnly visit cookie and leaves login intact.
 
 On the first login, an active anonymous visit is preserved only if the server wins a unique `identity:visit-bound:<visit_id>` INSERT. Conflict or storage failure gives a fresh visit and does not break login. This internal boundary is required when CLIENT collection is enabled even if the SERVER fact flag is off. An old anonymous cookie restored by an out-of-order response cannot collect into a bound visit: anonymous ingest rejects it and bootstrap replaces it.
 

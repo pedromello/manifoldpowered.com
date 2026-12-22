@@ -90,7 +90,7 @@ async function ensureActivated(targetUser: User): Promise<User> {
 }
 
 async function ensureAdminFeatures(targetUser: User): Promise<User> {
-  const missingFeatures = authorization.ADMIN_ONLY_FEATURES.filter(
+  const missingFeatures = authorization.ADMIN_FEATURE_GRANTS.filter(
     (feature) => !targetUser.features.includes(feature),
   );
 

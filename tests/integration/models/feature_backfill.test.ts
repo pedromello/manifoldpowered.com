@@ -118,6 +118,31 @@ describe("models/feature_backfill.ts reconcileAll()", () => {
     expect(overlap).toEqual([]);
   });
 
+  test("Preserves delegated itch.io review and grants it to existing admins", async () => {
+    const reviewer = await orchestrator.createUser();
+    await orchestrator.activateUser(reviewer.id);
+    const granted = await user.addFeatures(reviewer.id, [
+      "review:itch_submission:any",
+    ]);
+
+    const admin = await orchestrator.createAdminUser();
+    await user.setFeatures(
+      admin.id,
+      admin.features.filter(
+        (feature: string) => feature !== "review:itch_submission:any",
+      ),
+    );
+
+    await featureBackfill.reconcileHomeAdmins();
+    await featureBackfill.reconcileAll();
+
+    const retained = await orchestrator.getUserById(reviewer.id);
+    expect(new Set(retained.features)).toEqual(new Set(granted.features));
+    const updatedAdmin = await orchestrator.getUserById(admin.id);
+    expect(new Set(updatedAdmin.features)).toEqual(new Set(admin.features));
+    expect(updatedAdmin.features).toContain("review:itch_submission:any");
+  });
+
   test("Does not promote a studio owner to admin", async () => {
     const owner = await orchestrator.createUser();
     await orchestrator.activateUser(owner.id);

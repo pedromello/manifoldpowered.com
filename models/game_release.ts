@@ -8,6 +8,10 @@ import {
 } from "generated/prisma/client";
 import { z } from "zod";
 import { installManifestSchema } from "contracts/desktop/v1";
+import {
+  catalogOnlyFields,
+  ensureDistributable,
+} from "models/catalog_only_game";
 
 export const gameReleaseCreateSchema = z.object({
   game_id: z.uuid(),
@@ -43,7 +47,10 @@ async function createDraft(input: GameReleaseCreateDto) {
         async (tx) => {
           const game = await tx.game.findUnique({
             where: { id: data.game_id },
-            select: { id: true, nintendo_nsuid: true },
+            select: {
+              id: true,
+              ...catalogOnlyFields,
+            },
           });
 
           if (!game) {
@@ -53,11 +60,7 @@ async function createDraft(input: GameReleaseCreateDto) {
             });
           }
 
-          if (game.nintendo_nsuid)
-            throw new ValidationError({
-              message: "Nintendo games are catalog-only.",
-              action: "Open Nintendo eShop to access this game.",
-            });
+          ensureDistributable(game);
           const latest = await tx.gameRelease.aggregate({
             where: { game_id: data.game_id },
             _max: { release_number: true },

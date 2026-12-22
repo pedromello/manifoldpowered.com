@@ -6,6 +6,11 @@ module.exports = {
   async redirects() {
     return [
       {
+        source: "/backoffice/itch-imports",
+        destination: "/backoffice/games",
+        permanent: false,
+      },
+      {
         source: "/favicon.ico",
         destination: "/images/brand/manifold-ico.ico",
         permanent: true,
@@ -22,6 +27,12 @@ module.exports = {
   },
   images: {
     remotePatterns: [
+      {
+        protocol: "https",
+        hostname: "image.api.playstation.com",
+        port: "",
+        pathname: "/vulcan/**",
+      },
       {
         protocol: "https",
         hostname: "assets.nintendo.com",

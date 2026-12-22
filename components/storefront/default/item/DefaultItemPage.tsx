@@ -23,6 +23,8 @@ import { useI18n } from "lib/i18n";
 export function DefaultItemPage({
   game,
   store,
+  affiliateLinks,
+  affiliateRevisionId,
   outletReview,
   isInLibrary,
   isCheckingLibrary,
@@ -44,37 +46,37 @@ export function DefaultItemPage({
 
   return (
     <>
-      <main className="w-full bg-[#0b0812] pb-8 text-white">
-        <GameHero
-          game={
-            reviews.summary
-              ? {
-                  ...game,
-                  positive_reviews: reviews.summary.positiveReviews,
-                  negative_reviews: reviews.summary.negativeReviews,
-                  review_score: reviews.summary.reviewScore,
-                }
-              : game
-          }
-          backHref={backHref}
-          backLabel={
-            store
-              ? t("Back to {name}", { name: store.name })
-              : t("Back to Outlets")
-          }
-        />
-
-        <div className="mx-auto grid max-w-[1500px] grid-cols-1 gap-10 border-t border-white/[0.08] px-4 py-10 sm:px-6 lg:grid-cols-12 lg:px-10 lg:py-14">
-          <ItemDescription
-            game={game}
-            store={store}
-            outletReview={outletReview}
-          />
-
-          <aside className="flex flex-col gap-8 lg:col-span-4">
+      <main className="store-arrival w-full bg-[#0b0812] pb-8 text-white">
+        <div className="mx-auto grid max-w-[1500px] grid-cols-1 gap-6 px-4 py-10 sm:px-6 lg:grid-cols-12 lg:px-10 lg:py-10">
+          <div className="min-w-0 lg:col-span-8">
+            <GameHero
+              game={
+                reviews.summary
+                  ? {
+                      ...game,
+                      positive_reviews: reviews.summary.positiveReviews,
+                      negative_reviews: reviews.summary.negativeReviews,
+                      review_score: reviews.summary.reviewScore,
+                    }
+                  : game
+              }
+              backHref={backHref}
+              backLabel={
+                store
+                  ? t("Back to {name}", { name: store.name })
+                  : backHref?.startsWith("/search?")
+                    ? t("Back to search")
+                    : t("Back to Outlets")
+              }
+            />
+          </div>
+          <aside className="flex flex-col gap-8 min-w-0 lg:col-span-4 lg:row-span-2">
             <PurchaseCard
               game={game}
               storeSlug={store?.slug}
+              storeName={store?.name}
+              affiliateLinks={affiliateLinks}
+              affiliateRevisionId={affiliateRevisionId}
               isFreeGame={isFreeGame}
               isInLibrary={isInLibrary}
               isCheckingLibrary={isCheckingLibrary}
@@ -85,6 +87,11 @@ export function DefaultItemPage({
               isPreview={isPreview}
             />
           </aside>
+          <ItemDescription
+            game={game}
+            store={store}
+            outletReview={outletReview}
+          />
         </div>
 
         <div className="border-t border-white/[0.08]">

@@ -1,0 +1,223 @@
+.settings {
+  cursor: pointer;
+  color: #d1c8e3;
+  font: inherit;
+  text-underline-offset: 4px;
+}
+.settings:hover {
+  color: white;
+  text-decoration: underline;
+}
+.space {
+  --edge: 22px;
+  --bottom: calc(var(--edge) + env(safe-area-inset-bottom));
+  height: 104px;
+  background: #0b0812;
+}
+.notice {
+  position: fixed;
+  z-index: 45;
+  right: var(--edge);
+  bottom: var(--bottom);
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) 286px 30px;
+  align-items: center;
+  column-gap: 13px;
+  width: min(784px, calc(100% - 2 * var(--edge)));
+  max-height: calc(100dvh - var(--bottom) - var(--edge));
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 14px 13px 14px 17px;
+  border-radius: 18px;
+  color: #faf9ff;
+  background:
+    radial-gradient(ellipse at top left, #462c665e, transparent 70%), #15121ef7;
+  border: 1px solid #d5bdff38;
+  box-shadow:
+    inset 0 1px 0 #ffffff08,
+    0 10px 45px #04020c66;
+  backdrop-filter: blur(18px);
+  outline: none;
+  text-align: left;
+  color-scheme: dark;
+}
+.icon,
+.close,
+.buttons button,
+.more {
+  display: flex;
+  align-items: center;
+}
+.icon {
+  grid-area: 1 / 1;
+}
+.notice .summary {
+  grid-area: 1 / 2;
+  margin: 0;
+}
+.close {
+  grid-area: 1 / -2;
+}
+.details,
+.notice p[role="status"] {
+  grid-column: 1/-1;
+}
+.icon,
+.close {
+  width: 32px;
+  height: 32px;
+  flex: none;
+  justify-content: center;
+  border-radius: 10px;
+}
+.icon {
+  color: #d4baff;
+  background: #ac86ff1c;
+  border: 1px solid #d5baff24;
+}
+.close {
+  color: #b5afc4;
+  margin-left: auto;
+}
+.close:hover {
+  color: #fff;
+  background: #ffffff0f;
+}
+.notice button {
+  cursor: pointer;
+}
+.notice p {
+  color: #d0cadc;
+  margin: 10px 0 0;
+  font-size: 13px;
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+.notice a,
+.more {
+  font-weight: 600;
+  color: #d4baff;
+}
+.notice a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.more {
+  display: inline-flex;
+  gap: 2px;
+  vertical-align: baseline;
+}
+.more[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+.more:hover,
+.notice a:hover {
+  color: white;
+}
+.details {
+  margin-top: 12px;
+  border-top: 1px solid #ffffff1a;
+}
+.details p {
+  font-size: 12.5px;
+}
+.buttons {
+  display: grid;
+  grid-area: 1 / 3;
+  grid-template-columns: 1fr 1fr;
+  gap: 9px;
+}
+.buttons button {
+  min-height: 41px;
+  justify-content: center;
+  gap: 5px;
+  border-radius: 11px;
+  border: 1px solid #d8bfff38;
+  background: #c6a6ff12;
+  color: #f5f0ff;
+  padding: 7px 5px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.buttons button:hover,
+.buttons button[aria-pressed="true"] {
+  background: #8652ed38;
+  border-color: #bf99ff99;
+}
+.notice :focus-visible,
+.settings:focus-visible {
+  outline: 2px solid #ccb3ff;
+  outline-offset: 3px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .notice {
+    animation: appear 0.3s cubic-bezier(0.2, 0.7, 0.35, 1) both;
+  }
+  .notice button,
+  .more svg {
+    transition:
+      background-color 0.16s,
+      border-color 0.16s,
+      transform 0.16s;
+  }
+  .buttons button:active {
+    transform: scale(0.98);
+  }
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+    transform: translateY(9px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@media (max-width: 1023px) {
+  .space {
+    --edge: 12px;
+  }
+  :global(body:has([data-mobile-store-nav])) .space {
+    --bottom: calc(4rem + var(--edge) + env(safe-area-inset-bottom));
+  }
+}
+@media (max-width: 779px) {
+  .space {
+    height: 160px;
+  }
+  .notice {
+    grid-template-columns: 32px minmax(0, 1fr) 26px;
+    column-gap: 10px;
+    width: min(436px, calc(100% - 2 * var(--edge)));
+    padding: 14px;
+    border-radius: 17px;
+  }
+  .buttons button {
+    min-height: 44px;
+  }
+  .notice p {
+    margin-top: 7px;
+  }
+  .buttons {
+    grid-area: auto / 1 / auto / -1;
+    margin-top: 12px;
+  }
+  .close,
+  .icon {
+    align-self: start;
+  }
+}
+@media (max-width: 760px), (max-height: 540px) {
+  :global(body:has(input:focus, textarea:focus, [contenteditable="true"]:focus))
+    .space {
+    display: none;
+  }
+}
+@media print {
+  .space,
+  .settings {
+    display: none;
+  }
+}

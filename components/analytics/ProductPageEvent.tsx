@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { useRouter } from "next/router";
 import type { ClientEventInput } from "contracts/product-events";
 import { productEventsClient } from "lib/product-events-client";
+import { useCookieChoice } from "lib/cookie-preferences";
 
 // Mounted only with successfully rendered public data. No route-wide tracking of private pages.
 export function ProductPageEvent({
@@ -12,6 +13,7 @@ export function ProductPageEvent({
   preview?: boolean;
 }) {
   const router = useRouter();
+  const choice = useCookieChoice();
   const serialized = JSON.stringify(event);
   const occurrence = useRef<{ key: string; id: string } | null>(null);
   useEffect(() => {
@@ -49,6 +51,7 @@ export function ProductPageEvent({
       document.removeEventListener("visibilitychange", observe);
     };
   }, [
+    choice,
     preview,
     router.asPath,
     router.query.preview,

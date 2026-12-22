@@ -1,5 +1,8 @@
 import type { AppProps } from "next/app";
-import { Analytics } from "@vercel/analytics/next";
+import { Analytics, type BeforeSend } from "@vercel/analytics/next";
+import { ANALYTICS } from "contracts/cookie-consent";
+import { analyticsAllowed, useCookieChoice } from "lib/cookie-preferences";
+import { CookieNotice } from "components/legal/CookieNotice";
 import "../styles/global.css";
 
 import { ReactElement, ReactNode } from "react";
@@ -7,6 +10,8 @@ import { NextPage } from "next";
 import Head from "next/head";
 import { useRouter } from "next/router";
 import { PullToRefresh } from "components/PullToRefresh";
+import { NavigationFeedback } from "components/NavigationFeedback";
+import { GoogleAnalytics } from "components/GoogleAnalytics";
 import { I18nProvider } from "lib/i18n";
 import { isNoIndexRoute } from "lib/seo";
 
@@ -21,8 +26,24 @@ type AppPropsWithLayout = AppProps & {
   Component: NextPageWithLayout;
 };
 
+// The Vercel script can stay in memory after a preferences change.
+const filterAnalytics: BeforeSend = (event) => {
+  if (!analyticsAllowed()) return null;
+  const url = new URL(event.url, window.location.origin);
+  url.search = "";
+  url.hash = "";
+  return { ...event, url: url.href };
+};
+
 export default function App({ Component, pageProps }: AppPropsWithLayout) {
   const router = useRouter();
+  const choice = useCookieChoice();
+  const measure =
+    choice === ANALYTICS &&
+    router.isReady &&
+    !router.pathname.startsWith("/signup/activate/") &&
+    !router.query.neon_auth_session_verifier &&
+    !router.query.google;
   const getLayout = Component.getLayout ?? ((page) => page);
 
   return (
@@ -38,8 +59,15 @@ export default function App({ Component, pageProps }: AppPropsWithLayout) {
         )}
       </Head>
       {getLayout(<Component {...pageProps} />)}
+      <NavigationFeedback />
       <PullToRefresh />
-      <Analytics />
+      <CookieNotice />
+      {measure && (
+        <>
+          <Analytics beforeSend={filterAnalytics} />
+          <GoogleAnalytics />
+        </>
+      )}
     </I18nProvider>
   );
 }

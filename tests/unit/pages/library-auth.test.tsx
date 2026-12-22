@@ -30,7 +30,11 @@ jest.mock("components/store/StoreHomeLayout", () => ({
   StoreHomeLayout: ({ children }: { children: ReactNode }) => children,
 }));
 jest.mock("components/library/LibraryGameCard", () => ({
-  LibraryGameCard: () => null,
+  LibraryGameCard: ({
+    gameItem,
+  }: {
+    gameItem: { game: { title: string } };
+  }) => <article>{gameItem.game.title}</article>,
 }));
 jest.mock("lib/i18n", () => ({
   useI18n: () => ({ locale: "en", t: (text: string) => text }),
@@ -103,4 +107,18 @@ describe.each([
     expect(mockReplace).not.toHaveBeenCalled();
     expect(container.querySelector('[role="alert"]')).toBeNull();
   });
+});
+
+test("an unavailable library entry leaves the remaining games accessible", () => {
+  mockSWR.mockReturnValue({
+    data: {
+      games: [
+        { id: "a", acquired_at: "2026-01-01", game: null },
+        { id: "b", acquired_at: "2026-01-02", game: { title: "Test game" } },
+      ],
+    },
+  });
+  act(() => root.render(<LibraryPage />));
+  expect(container.textContent).toContain("Game unavailable");
+  expect(container.textContent).toContain("Test game");
 });

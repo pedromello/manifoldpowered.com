@@ -29,6 +29,7 @@ describe("GET /api/v1/studios/[slug]", () => {
         description: createdStudio.description,
         logo_url: createdStudio.logo_url,
         is_publisher: createdStudio.is_publisher,
+        can_edit: false,
         owner_id: owner.id,
         created_at: createdStudio.created_at.toISOString(),
         updated_at: responseBody.updated_at,
@@ -50,5 +51,20 @@ describe("GET /api/v1/studios/[slug]", () => {
         status_code: 404,
       });
     });
+  });
+
+  test("Owner can edit their studio", async () => {
+    const owner = await orchestrator.createUser();
+    await orchestrator.activateUser(owner.id);
+    const studio = await orchestrator.createStudio(owner.id);
+    const session = await orchestrator.createSession(owner.id);
+
+    const response = await fetch(
+      `${webserver.getOrigin()}/api/v1/studios/${studio.slug}`,
+      { headers: { Cookie: `session_id=${session.token}` } },
+    );
+
+    expect(response.status).toBe(200);
+    expect((await response.json()).can_edit).toBe(true);
   });
 });

@@ -1,4 +1,5 @@
 import { GetServerSideProps } from "next";
+import type { AffiliateLink } from "contracts/outlet-affiliates";
 import { ProductPageEvent } from "components/analytics/ProductPageEvent";
 
 import webserver from "infra/webserver";
@@ -34,6 +35,8 @@ type ItemPageProps = {
   /** Original attribution candidate, kept separate from public Store display. */
   requestedStoreSlug: string | null;
   outletReview: GameDetailApi["outlet_review"];
+  affiliateLinks: AffiliateLink[];
+  affiliateRevisionId: string | null;
 };
 
 export const getServerSideProps: GetServerSideProps = async (context) => {
@@ -75,6 +78,8 @@ export const getServerSideProps: GetServerSideProps = async (context) => {
     // degrade to an unattributed page rather than 404 a game that exists.
     let store: StoreApi | null = null;
     let outletReview: GameDetailApi["outlet_review"] = null;
+    let affiliateLinks: AffiliateLink[] = [];
+    let affiliateRevisionId: string | null = null;
     if (storeSlug) {
       try {
         const storeUrl = new URL(
@@ -90,10 +95,36 @@ export const getServerSideProps: GetServerSideProps = async (context) => {
             webserver.getOrigin(),
           );
           if (isPreview) reviewUrl.searchParams.set("preview", "1");
-          const reviewResponse = await fetch(reviewUrl, { headers });
+          const affiliateUrl = new URL(
+            `/api/v1/stores/${encodeURIComponent(storeSlug)}/affiliate-links`,
+            webserver.getOrigin(),
+          );
+          affiliateUrl.searchParams.set("game_slug", slug);
+          if (isPreview) affiliateUrl.searchParams.set("preview", "1");
+
+          // Once the Outlet is validated these reads can run in parallel.
+          const [reviewResponse, affiliateResponse] = await Promise.all([
+            fetch(reviewUrl, { headers }),
+            fetch(affiliateUrl, { headers }).catch(() => null),
+          ]);
           if (reviewResponse.ok) {
             const payload = await reviewResponse.json();
             outletReview = payload.review ?? null;
+          }
+          try {
+            if (affiliateResponse?.ok) {
+              const payload = await affiliateResponse.json();
+              if (
+                !store.published_revision?.id ||
+                isPreview ||
+                payload.published_revision_id === store.published_revision.id
+              ) {
+                affiliateLinks = payload.links ?? [];
+                affiliateRevisionId = payload.published_revision_id ?? null;
+              }
+            }
+          } catch {
+            // Purchase destinations are optional; preserve the official offer.
           }
         } else if (isPreview) {
           return { notFound: true };
@@ -111,6 +142,8 @@ export const getServerSideProps: GetServerSideProps = async (context) => {
         isPreview,
         requestedStoreSlug: storeSlug ?? null,
         outletReview,
+        affiliateLinks,
+        affiliateRevisionId,
       },
     };
   } catch (error) {
@@ -125,6 +158,8 @@ export default function GameDetailsPage({
   isPreview,
   requestedStoreSlug,
   outletReview,
+  affiliateLinks,
+  affiliateRevisionId,
 }: ItemPageProps) {
   const { locale } = useI18n();
   const metadata = gameMetadata(game, locale);
@@ -184,6 +219,8 @@ export default function GameDetailsPage({
         game={game}
         store={viewStore}
         outletReview={outletReview}
+        affiliateLinks={affiliateLinks}
+        affiliateRevisionId={affiliateRevisionId}
       />
     </StorefrontShell>
   );

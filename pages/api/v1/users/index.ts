@@ -1,3 +1,4 @@
+import { appLocaleFromQuery } from "lib/locale";
 import { NextApiRequest, NextApiResponse } from "next";
 import { createRouter } from "next-connect";
 import controller from "infra/controller";
@@ -26,7 +27,11 @@ async function postHandler(req: NextApiRequest, res: NextApiResponse) {
 
   const newUser = await user.create(result.data);
   const newActivation = await activation.create(newUser.id);
-  await activation.sendEmailToUser(newUser, newActivation);
+  await activation.sendEmailToUser(
+    newUser,
+    newActivation,
+    appLocaleFromQuery(req.query.locale),
+  );
 
   const secureOutputValues = authorization.filterOutput(
     userTryingToCreate,

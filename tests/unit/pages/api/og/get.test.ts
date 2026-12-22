@@ -32,6 +32,10 @@ function imageResponse(contentType: string, bytes: Uint8Array): Response {
   return new Response(body, { headers: { "content-type": contentType } });
 }
 
+function logoRequest(outlet: { slug: string; logo_url: string | null }) {
+  return `${ORIGIN}/api/outlet-logo/${outlet.slug}?source=${encodeURIComponent(outlet.logo_url!)}`;
+}
+
 function publishedStore(overrides: Record<string, unknown> = {}) {
   const value = publishedStoreFromResponse({
     id: "store-1",
@@ -69,7 +73,127 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
+describe("home social preview", () => {
+  test("replaces a game that becomes private with the next public banner", async () => {
+    const games = [
+      "First Game",
+      "Second Game",
+      "Third Game",
+      "Fourth Game",
+    ].map((title, index) => ({
+      slug: `game-${index}`,
+      title,
+      status: index === 0 ? "ACTIVE" : "ONLY_DISPLAY",
+      media: { banner: `https://images.unsplash.com/game-${index}.png` },
+    }));
+    const catalogUrl = `${ORIGIN}/api/v1/games?locale=pt-BR&social_preview=1&order=newest&limit=12`;
+    const fetchMock = jest
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async (input) =>
+        String(input) === catalogUrl
+          ? Response.json({ games })
+          : imageResponse("image/png", PNG_BYTES),
+      );
+    const imageUrl = `${ORIGIN}/api/og/home?locale=pt-BR&preview=1`;
+    const initial = await handler(
+      new NextRequest(imageUrl, { headers: { cookie: "session_id=private" } }),
+    );
+    expect(await initial.text()).toContain('alt="First Game"');
+    expect(initial.headers.get("cache-control")).toContain("s-maxage=60");
+    const etag = initial.headers.get("etag")!;
+    const revalidation = new NextRequest(imageUrl, {
+      headers: { "if-none-match": etag },
+    });
+    expect((await handler(revalidation)).status).toBe(304);
+
+    games[0].status = "PRIVATE";
+    fetchMock.mockClear();
+    const updated = await handler(revalidation);
+    expect(updated.status).toBe(200);
+    expect(updated.headers.get("etag")).not.toBe(etag);
+    const markup = await updated.text();
+    expect(markup).not.toContain('alt="First Game"');
+    expect(markup).toContain('alt="Fourth Game"');
+    expect(fetchMock).not.toHaveBeenCalledWith(
+      new URL(games[0].media.banner),
+      expect.anything(),
+    );
+    expect(fetchMock).toHaveBeenCalledWith(
+      new URL(catalogUrl),
+      expect.objectContaining({
+        cache: "no-store",
+        headers: { accept: "application/json" },
+      }),
+    );
+  });
+
+  test("renders the branded fallback when the catalog is unavailable", async () => {
+    jest
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(new Response(null, { status: 503 }));
+    const response = await handler(
+      new NextRequest(`${ORIGIN}/api/og/home?locale=pt-BR`),
+    );
+    expect(response.status).toBe(200);
+    const markup = await response.text();
+    expect(markup).toContain("Descubra seu próximo jogo");
+    expect(markup).not.toContain("<img");
+  });
+});
+
 describe("selection social preview privacy", () => {
+  test.each(
+    ["outlet", "selection"].flatMap((kind) =>
+      [
+        "https://yt3.googleusercontent.com/public-avatar=s900-c-k",
+        "https://pbs.twimg.com/profile_images/example/avatar.png",
+        "https://community.example/logo.png",
+      ].map((logo) => [kind, logo]),
+    ),
+  )(
+    "renders the published community logo in the %s preview from %s",
+    async (kind, logo) => {
+      const data = selectionFixture();
+      data.outlet.name = "Comunidade Exemplo";
+      data.outlet.logo_url = logo;
+      const store = publishedStore({
+        slug: data.outlet.slug,
+        name: data.outlet.name,
+        logo_url: data.outlet.logo_url,
+      });
+      const fetchMock = jest
+        .spyOn(globalThis, "fetch")
+        .mockImplementation(async (input) => {
+          const url = String(input);
+          if (url.includes("/selections/")) return Response.json(data);
+          if (url.endsWith("/api/v1/stores/example-outlet"))
+            return Response.json(store);
+          if (url === logoRequest(data.outlet))
+            return imageResponse("image/png", PNG_BYTES);
+          return new Response(null, { status: 404 });
+        });
+      const path =
+        kind === "outlet"
+          ? "outlet/example-outlet"
+          : "selection/example-outlet/weekend-coop";
+      const response = await handler(
+        new NextRequest(`${ORIGIN}/api/og/${path}?locale=pt-BR`),
+      );
+      expect(response.status).toBe(200);
+      const markup = await response.text();
+      if (kind === "selection")
+        expect(markup).toContain('alt="Comunidade Exemplo"');
+      expect(markup).toContain("data:image/png;base64,");
+      expect(markup).not.toContain(">CE</div>");
+      expect(
+        fetchMock.mock.calls.some(
+          ([url]) => String(url) === logoRequest(data.outlet),
+        ),
+      ).toBe(true);
+      for (const [, init] of fetchMock.mock.calls)
+        expect(init?.headers ?? {}).not.toHaveProperty("cookie");
+    },
+  );
   test("composes the published Outlet palette and avatar, and revalidates identity changes", async () => {
     const data = selectionFixture();
     data.outlet.name = "Comunidade Nintendo";
@@ -79,7 +203,7 @@ describe("selection social preview privacy", () => {
       .mockImplementation(async (url) => {
         if (String(url).includes("/selections/"))
           return new Response(JSON.stringify(data));
-        if (String(url) === data.outlet.logo_url)
+        if (String(url) === logoRequest(data.outlet))
           return imageResponse("image/png", PNG_BYTES);
         return new Response(null, { status: 404 });
       });
@@ -96,7 +220,7 @@ describe("selection social preview privacy", () => {
     expect(markup).not.toContain("MANIFOLD");
     expect(
       fetchMock.mock.calls.some(
-        ([url]) => String(url) === data.outlet.logo_url,
+        ([url]) => String(url) === logoRequest(data.outlet),
       ),
     ).toBe(true);
     for (const [, init] of fetchMock.mock.calls)
@@ -169,6 +293,27 @@ describe("selection social preview privacy", () => {
 });
 
 describe("OG image loading", () => {
+  test.each(["yt3.googleusercontent.com", "yt3.ggpht.com"])(
+    "loads public channel avatars from %s",
+    async (host) => {
+      jest
+        .spyOn(globalThis, "fetch")
+        .mockResolvedValue(imageResponse("image/png", PNG_BYTES));
+      await expect(
+        loadImageData(`https://${host}/public-avatar=s900-c-k`, ORIGIN),
+      ).resolves.toMatch(/^data:image\/png/);
+    },
+  );
+  test.each([
+    "https://yt3.googleusercontent.com.attacker.example/avatar.png",
+    "https://yt3.googleusercontent.com@127.0.0.1/avatar.png",
+    "http://yt3.googleusercontent.com/avatar.png",
+    "https://yt3.googleusercontent.com:8443/avatar.png",
+  ])("rejects unsafe avatar origins: %s", async (url) => {
+    const fetchMock = jest.spyOn(globalThis, "fetch");
+    await expect(loadImageData(url, ORIGIN)).resolves.toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
   test("accepts the public PNG avatar service but not its SVG or other routes", async () => {
     const fetchMock = jest
       .spyOn(globalThis, "fetch")
@@ -232,6 +377,7 @@ describe("OG image loading", () => {
   test.each([
     "/api/og/selection/reviewer/self-reference",
     "/api/og/outlet/reviewer",
+    "/api/outlet-logo/reviewer?source=https://internal.example/image.png",
     "/api/v1/stores/reviewer/selections/private?preview=1",
     "/_next/image?url=%2Fapi%2Fog%2Fselection%2Freviewer%2Fself-reference&w=1200&q=75",
     "/store/reviewer/selections/weekend",
@@ -259,7 +405,6 @@ describe("OG image loading", () => {
 
   test.each([
     "/images/brand/manifold-logo.png",
-    "/images/social/home-catalog/twisted-tower.jpg",
     "/storefronts/strategos-void/logo.jpg",
   ])("retains absolute HTTPS public static artwork: %s", async (path) => {
     const fetchMock = jest
@@ -484,7 +629,7 @@ describe("published Outlet OG presentation", () => {
     ).toBeNull();
   });
 
-  test("uses the published logo or registered identity asset, never an Outlet cover", () => {
+  test("uses the published logo for a retired theme, never an Outlet cover", () => {
     expect(
       outletAvatarCandidates(
         publishedStore({
@@ -495,9 +640,8 @@ describe("published Outlet OG presentation", () => {
         }),
       ),
     ).toEqual([
-      { url: "https://images.unsplash.com/logo.png" },
       {
-        url: "/storefronts/strategos-void/logo.jpg",
+        url: "/api/outlet-logo/published-outlet?source=https%3A%2F%2Fimages.unsplash.com%2Flogo.png",
         trustedInternalAsset: true,
       },
     ]);
@@ -513,6 +657,11 @@ describe("published Outlet OG presentation", () => {
           },
         }),
       ),
-    ).toEqual([{ url: "https://images.unsplash.com/logo.png" }]);
+    ).toEqual([
+      {
+        url: "/api/outlet-logo/strategos-void?source=https%3A%2F%2Fimages.unsplash.com%2Flogo.png",
+        trustedInternalAsset: true,
+      },
+    ]);
   });
 });

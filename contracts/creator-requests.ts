@@ -38,13 +38,16 @@ export const steamImportRequestSchema = z.object({
     .max(20)
     .regex(/^[1-9]\d*$/, "steam_app_id must be a positive integer string"),
 });
+export const playstationImportRequestSchema = z
+  .object({ store_url: z.string().max(2048) })
+  .strict();
 export const nintendoImportRequestSchema = z
   .object({ eshop_url: z.string().max(2048) })
   .strict();
 export const studioSchema = z.object({
   name: z.string().min(1).max(255),
   description: z.string().max(1000).optional(),
-  logo_url: z.string().url().max(2048).optional(),
+  logo_url: z.string().url().max(2048).nullable().optional(),
   is_publisher: z.boolean().default(false),
 });
 export const httpsUrlSchema = z

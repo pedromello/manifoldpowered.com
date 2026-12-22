@@ -1,6 +1,7 @@
 import orchestrator from "tests/orchestrator";
 import webserver from "infra/webserver";
 import gameModel from "models/game";
+import { prisma } from "infra/database";
 
 beforeAll(async () => {
   await orchestrator.waitForAllServices();
@@ -45,6 +46,31 @@ describe("GET /api/v1/stores/[slug]/new-releases", () => {
       });
       await gameModel.makePublic(bannedGame.id);
 
+      const upcomingGame = await orchestrator.createGame(owner.id, {
+        title: "Future Release",
+        launch_date: new Date(Date.now() + 86400000),
+      });
+      await gameModel.makePublic(upcomingGame.id);
+
+      const delayedGame = await orchestrator.createGame(owner.id, {
+        title: "Delayed Steam Release",
+        launch_date: new Date("2026-01-01"),
+      });
+      await gameModel.makePublic(delayedGame.id);
+      await prisma.game.update({
+        where: { id: delayedGame.id },
+        data: { steam_coming_soon: true },
+      });
+
+      const undatedGame = await orchestrator.createGame(owner.id, {
+        title: "Undated Release",
+      });
+      await gameModel.makePublic(undatedGame.id);
+      await prisma.game.update({
+        where: { id: undatedGame.id },
+        data: { launch_date: null },
+      });
+
       await orchestrator.addStoreTagFilter(
         createdStore.id,
         "horror",
@@ -60,6 +86,10 @@ describe("GET /api/v1/stores/[slug]/new-releases", () => {
       const body = await response.json();
       const titles = body.games.map((g: { title: string }) => g.title);
       expect(titles).not.toContain("Banned Release");
+      expect(titles).not.toContain("Future Release");
+      expect(titles).not.toContain("Delayed Steam Release");
+      expect(titles).not.toContain("Undated Release");
+      expect(titles).toEqual(["Newer Release", "Older Release"]);
       expect(titles.indexOf("Newer Release")).toBeLessThan(
         titles.indexOf("Older Release"),
       );

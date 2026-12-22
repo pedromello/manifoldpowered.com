@@ -66,6 +66,28 @@ const game: GameDetailApi = {
 };
 
 describe("SEO helpers", () => {
+  test("describes the reviewed itch.io edition when the catalog entry has no description", () => {
+    const catalogGame: GameDetailApi = {
+      ...game,
+      title: "Cecilia",
+      description: "",
+      developer_name: "",
+      price: null,
+      display_price: null,
+      purchase_mode: "UNAVAILABLE",
+      itch_project_url: "https://okendi.itch.io/cecilia",
+      itch_edition: "demo",
+    };
+    expect(gameMetadata(catalogGame, "pt-BR")).toEqual({
+      title: "Cecilia — Manifold",
+      description: "Veja a demo de Cecilia no itch.io.",
+      commercial: null,
+    });
+    expect(
+      gameMetadata({ ...catalogGame, itch_edition: "full" }, "en").description,
+    ).toBe("View the full game for Cecilia on itch.io.");
+  });
+
   test("normalizes controls and truncates on a readable boundary", () => {
     const value = cleanMetadataText(
       "  A title\nwith\tcontrols and many words that should not overflow  ",
@@ -144,7 +166,13 @@ describe("SEO helpers", () => {
 
   test("uses a safe content-specific social image URL", () => {
     expect(socialImageUrl("outlet", "pt-BR", "careful curator")).toBe(
-      "https://www.manifoldpowered.com/api/og/outlet/careful%20curator?locale=pt-BR&design=5",
+      "https://www.manifoldpowered.com/api/og/outlet/careful%20curator?locale=pt-BR&design=7",
+    );
+  });
+
+  test("versions the home preview URL", () => {
+    expect(socialImageUrl("home", "pt-BR")).toBe(
+      "https://www.manifoldpowered.com/api/og/home?locale=pt-BR&design=2",
     );
   });
 
@@ -157,7 +185,7 @@ describe("SEO helpers", () => {
         "2026-09-01T12:00:00.000Z",
       ),
     ).toBe(
-      "https://www.manifoldpowered.com/api/og/outlet/careful-curator?locale=en&v=2026-09-01T12%3A00%3A00.000Z&design=5",
+      "https://www.manifoldpowered.com/api/og/outlet/careful-curator?locale=en&v=2026-09-01T12%3A00%3A00.000Z&design=7",
     );
   });
 

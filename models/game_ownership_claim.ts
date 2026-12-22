@@ -1,5 +1,6 @@
 import { Prisma } from "generated/prisma/client";
 import { prisma } from "infra/database";
+import { canClaimGame, claimableGameWhere } from "models/catalog_only_game";
 import { NotFoundError, ValidationError } from "infra/errors";
 import { z } from "zod";
 import { createHash } from "node:crypto";
@@ -165,11 +166,7 @@ async function create({
           action: "Sign in again and retry the request.",
         });
       }
-      if (
-        game.nintendo_nsuid ||
-        game.status !== "ONLY_DISPLAY" ||
-        game.studio_id !== null
-      ) {
+      if (!canClaimGame(game)) {
         throw new ValidationError({
           message: "Only unclaimed catalog games can receive ownership claims.",
           action: "Choose a game that is visible and has not been claimed yet.",
@@ -380,11 +377,9 @@ async function decide({
       const assigned = await tx.game.updateMany({
         where: {
           id: claim.game_id,
-          status: "ONLY_DISPLAY",
-          studio_id: null,
-          nintendo_nsuid: null,
+          ...claimableGameWhere,
         },
-        data: { studio_id: claim.studio_id },
+        data: { studio_id: claim.studio_id, itch_catalog_only: false },
       });
       if (assigned.count !== 1) {
         throw new ValidationError({

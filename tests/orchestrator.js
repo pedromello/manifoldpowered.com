@@ -119,7 +119,7 @@ const addFeaturesToUser = async (userId, features) => {
 const createAdminUser = async (userDto = {}) => {
   const createdUser = await createUser(userDto);
   await activateUser(createdUser.id);
-  await addFeaturesToUser(createdUser.id, authorization.ADMIN_ONLY_FEATURES);
+  await addFeaturesToUser(createdUser.id, authorization.ADMIN_FEATURE_GRANTS);
   return getUserById(createdUser.id);
 };
 

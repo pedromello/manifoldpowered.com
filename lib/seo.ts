@@ -1,6 +1,9 @@
 import type { AppLocale } from "lib/locale";
 import type { GameDetailApi, StoreApi } from "components/store/types";
-import { SOCIAL_PREVIEW_DESIGN } from "lib/social-preview-version";
+import {
+  HOME_PREVIEW_DESIGN,
+  SOCIAL_PREVIEW_DESIGN,
+} from "lib/social-preview-version";
 
 export const SITE_ORIGIN = "https://www.manifoldpowered.com";
 export const SITE_NAME = "Manifold";
@@ -80,6 +83,7 @@ export function socialImageUrl(
   const url = new URL(`/api/og/${kind}${suffix}`, SITE_ORIGIN);
   url.searchParams.set("locale", locale);
   if (version) url.searchParams.set("v", version);
+  if (kind === "home") url.searchParams.set("design", HOME_PREVIEW_DESIGN);
   if (kind === "outlet") url.searchParams.set("design", SOCIAL_PREVIEW_DESIGN);
   return url.toString();
 }
@@ -151,6 +155,18 @@ export function gameMetadata(game: GameDetailApi, locale: AppLocale) {
     game.description,
     commercial ? 145 : DESCRIPTION_LIMIT,
   );
+  if (
+    !contentDescription &&
+    game.itch_edition &&
+    game.purchase_mode === "UNAVAILABLE"
+  ) {
+    const demo = game.itch_edition === "demo";
+    const description =
+      locale === "pt-BR"
+        ? `Veja ${demo ? "a demo" : "o jogo completo"} de ${titleText} no itch.io.`
+        : `View the ${demo ? "demo" : "full game"} for ${titleText} on itch.io.`;
+    return { title, description, commercial: null };
+  }
   const description =
     contentDescription ||
     (locale === "pt-BR"

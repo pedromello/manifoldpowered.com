@@ -21,7 +21,8 @@ export {
 } from "contracts/store-presentation";
 
 export type ExternalOffer = {
-  provider: "STEAM" | "NINTENDO";
+  expires_at?: string | null;
+  provider: "STEAM" | "NINTENDO" | "PLAYSTATION";
   country?: string;
   amount: string | null;
   original_amount: string | null;
@@ -48,6 +49,7 @@ export type GameApi = {
   description: string;
   detailed_description: string;
   launch_date: string | null;
+  steam_coming_soon?: boolean;
   price: string | null;
   base_price?: string | null;
   display_price?: DisplayPrice | null;
@@ -63,8 +65,17 @@ export type GameApi = {
   };
   status?: "ACTIVE" | "ONLY_DISPLAY" | "INACTIVE" | "PRIVATE";
   ownership_status?: "UNCLAIMED" | "CLAIMED";
-  purchase_mode: "STEAM_ONLY" | "NINTENDO_ONLY" | "UNAVAILABLE" | "PLATFORM";
+  purchase_mode:
+    | "STEAM_ONLY"
+    | "NINTENDO_ONLY"
+    | "PLAYSTATION_ONLY"
+    | "UNAVAILABLE"
+    | "PLATFORM";
   nintendo_nsuid?: string | null;
+  playstation_product_id?: string | null;
+  itch_project_url?: string;
+  itch_refreshable?: boolean;
+  itch_edition?: "demo" | "full";
   claimable?: boolean;
   external_offer: ExternalOffer | null;
   positive_reviews?: number;
@@ -89,6 +100,7 @@ export type GameApi = {
  */
 export type GameDetailApi = GameApi & {
   meta_tags: {
+    itch_description?: import("contracts/itch-submissions").ItchDescription;
     features?: import("lib/game_features").GameFeatures;
     category?: string;
     rating?: string;
@@ -101,6 +113,7 @@ export type GameDetailApi = GameApi & {
     twitter?: string;
     discord?: string;
     steam_page?: string;
+    playstation_page?: string;
   };
 };
 
@@ -122,6 +135,8 @@ export type StorePresentation = StorePresentationSnapshot;
  * admin branch and must never reach a storefront.
  */
 export type StoreApi = {
+  affiliate_links?: import("contracts/outlet-affiliates").AffiliateLink[];
+  affiliate_revision_id?: string | null;
   featured_video?: FeaturedVideo | null;
   id: string;
   slug: string;
@@ -194,6 +209,12 @@ export function storeContextFromApi(store: StoreApi) {
     id: store.id,
     slug: store.slug,
     name: store.name,
+    ...(store.affiliate_links
+      ? { affiliate_links: store.affiliate_links }
+      : {}),
+    ...(store.affiliate_revision_id !== undefined
+      ? { affiliate_revision_id: store.affiliate_revision_id }
+      : {}),
     rating_scale: store.rating_scale ?? null,
     description: store.description,
     logo_url: store.logo_url,

@@ -4,15 +4,19 @@ import webserver from "infra/webserver";
 import orchestrator from "tests/orchestrator";
 import { pruneProductEvents } from "models/product_event_retention";
 import { reserveEventQuota } from "models/product_event_ingest";
-import { selectionProductFunnel } from "models/product_event_reports";
+import {
+  outboundProductClicks,
+  selectionProductFunnel,
+} from "models/product_event_reports";
 import { EVENT_COOKIE } from "infra/product_event_context";
 import { visitBindingKey } from "models/product_event_identity";
 import { EVENT_CONTEXT_HEADER } from "contracts/product-events";
+import { CONSENT_COOKIE, ANALYTICS, ESSENTIAL } from "contracts/cookie-consent";
 import type { NextApiRequest } from "next";
 
 const origin = webserver.getOrigin();
 class Browser {
-  cookies = new Map<string, string>();
+  cookies = new Map<string, string>([[CONSENT_COOKIE, ANALYTICS]]);
   generation = "";
   cookieHeader() {
     return [...this.cookies]
@@ -154,6 +158,333 @@ const selectionView = () =>
   });
 
 describe("first-party product events HTTP → PostgreSQL", () => {
+  test("no consent means no browser or account analytics, including after revocation", async () => {
+    const browser = new Browser();
+    browser.cookies.delete(CONSENT_COOKIE);
+    expect(
+      (await browser.request("/api/v1/events", { type: "bootstrap" })).status,
+    ).toBe(403);
+    const login = await browser.login(player.email);
+    expect(login.headers.has(EVENT_CONTEXT_HEADER)).toBe(false);
+    expect(browser.cookies.has(EVENT_COOKIE)).toBe(false);
+    expect(
+      (await browser.request("/api/v1/wishlists", { slug: game.slug })).status,
+    ).toBe(201);
+    browser.cookies.set(CONSENT_COOKIE, ANALYTICS);
+    await browser.bootstrap();
+    browser.cookies.set(CONSENT_COOKIE, ESSENTIAL);
+    expect((await browser.send([view()])).status).toBe(403);
+    expect(
+      (
+        await browser.request("/api/v1/store-follows", {
+          store_slug: store.slug,
+        })
+      ).status,
+    ).toBe(201);
+    expect(
+      (await browser.request("/api/v1/events", undefined, "DELETE")).status,
+    ).toBe(204);
+    expect(browser.cookies.has(EVENT_COOKIE)).toBe(false);
+    expect(browser.cookies.has("session_id")).toBe(true);
+    expect(await prisma.productEvent.count()).toBe(0);
+  });
+  test("attributes a general-store fallback to the referring game and rejects hidden or forged destinations", async () => {
+    const browser = new Browser();
+    await browser.bootstrap();
+    const outlet = await prisma.store.findUniqueOrThrow({
+      where: { id: store.id },
+    });
+    const revision = await prisma.storeRevision.findUniqueOrThrow({
+      where: { id: outlet.published_revision_id! },
+    });
+    const general = {
+      id: randomUUID(),
+      kind: "storefront",
+      merchant: "amazon",
+      platform: null,
+      media_type: null,
+      country: "BR",
+      game_id: null,
+      game_slug: null,
+      label: null,
+      url: "https://www.amazon.com.br/shop/synthetic?tag=synthetic-20",
+    };
+    // Fixture-only snapshots exercise the public resolver; application writes publish immutable revisions.
+    await prisma.storeRevision.update({
+      where: { id: revision.id },
+      data: { affiliate_links: { version: 1, links: [general] } },
+    });
+    try {
+      const clicked = view({
+        name: "affiliate_link_clicked",
+        target: {
+          store_slug: store.slug,
+          game_slug: external.slug,
+          link_id: general.id,
+          published_revision_id: revision.id,
+        },
+        properties: {
+          locale: "en",
+          entry_surface: "game_page",
+          merchant: "amazon",
+          kind: "storefront",
+          platform: null,
+          media_type: null,
+          country: "BR",
+          placement: "purchase_primary",
+        },
+      });
+      expect((await browser.send([clicked])).status).toBe(200);
+      expect((await browser.send([clicked])).status).toBe(200);
+      const observations = await prisma.productEvent.findMany({
+        where: { name: "affiliate_link_clicked" },
+      });
+      expect(observations).toHaveLength(1);
+      expect(observations[0]).toMatchObject({
+        store_id: store.id,
+        game_id: external.id,
+      });
+      expect(observations[0].properties).toMatchObject({
+        kind: "storefront",
+        platform: null,
+        published_revision_id: revision.id,
+      });
+      const report = await outboundProductClicks({ days: 30 }, store.id);
+      expect(report.totals).toMatchObject({
+        clicks: 1,
+        affiliate: 1,
+        official: 0,
+      });
+      expect(report.games).toEqual([
+        expect.objectContaining({ game_id: external.id, affiliate: 1 }),
+      ]);
+      expect(report.destinations).toEqual([
+        expect.objectContaining({ kind: "storefront", platform: null }),
+      ]);
+
+      const forge = (properties: Record<string, unknown>) => ({
+        ...clicked,
+        id: randomUUID(),
+        properties: { ...(clicked.properties as object), ...properties },
+      });
+      expect((await browser.send([forge({ platform: "steam" })])).status).toBe(
+        400,
+      );
+      expect((await browser.send([forge({ kind: "game" })])).status).toBe(400);
+      expect(
+        (await browser.send([forge({ placement: "outlet_links" })])).status,
+      ).toBe(400);
+      expect(
+        (
+          await browser.send([
+            {
+              ...clicked,
+              id: randomUUID(),
+              target: {
+                ...(clicked.target as object),
+                published_revision_id: randomUUID(),
+              },
+            },
+          ])
+        ).status,
+      ).toBe(400);
+      expect(
+        (
+          await browser.send([
+            {
+              ...clicked,
+              id: randomUUID(),
+              target: {
+                ...(clicked.target as object),
+                store_slug: privateStore.slug,
+              },
+            },
+          ])
+        ).status,
+      ).toBe(400);
+      const gift = {
+        ...general,
+        id: randomUUID(),
+        kind: "gift_card",
+        platform: "steam",
+      };
+      const specific = {
+        ...gift,
+        id: randomUUID(),
+        kind: "game",
+        game_id: external.id,
+        game_slug: external.slug,
+        media_type: "digital",
+      };
+      for (const preferred of [gift, specific]) {
+        await prisma.storeRevision.update({
+          where: { id: revision.id },
+          data: {
+            affiliate_links: { version: 1, links: [general, preferred] },
+          },
+        });
+        expect(
+          (await browser.send([{ ...clicked, id: randomUUID() }])).status,
+        ).toBe(400);
+      }
+      await prisma.storeRevision.update({
+        where: { id: revision.id },
+        data: {
+          affiliate_links: {
+            version: 1,
+            links: [{ ...general, url: "https://attacker.example/store" }],
+          },
+        },
+      });
+      expect(
+        (await browser.send([{ ...clicked, id: randomUUID() }])).status,
+      ).toBe(400);
+      expect(
+        await prisma.productEvent.count({
+          where: { name: "affiliate_link_clicked" },
+        }),
+      ).toBe(1);
+    } finally {
+      await prisma.storeRevision.update({
+        where: { id: revision.id },
+        data: { affiliate_links: revision.affiliate_links },
+      });
+    }
+  });
+
+  test("validates affiliate destinations against published snapshots and deduplicates retries", async () => {
+    const browser = new Browser();
+    await browser.bootstrap();
+    const outlet = await prisma.store.findUniqueOrThrow({
+      where: { id: store.id },
+    });
+    const revision = await prisma.storeRevision.findUniqueOrThrow({
+      where: { id: outlet.published_revision_id! },
+    });
+    const linkId = randomUUID();
+    const publishedLink = {
+      id: linkId,
+      kind: "gift_card",
+      merchant: "amazon",
+      platform: "steam",
+      media_type: null,
+      country: "BR",
+      game_id: null,
+      game_slug: null,
+      label: null,
+      url: "https://www.amazon.com.br/dp/example?tag=synthetic-20",
+    };
+    // Fixture-only snapshot setup: application writes go through publication.
+    await prisma.storeRevision.update({
+      where: { id: revision.id },
+      data: { affiliate_links: { version: 1, links: [publishedLink] } },
+    });
+    try {
+      const clicked = view({
+        name: "affiliate_link_clicked",
+        target: {
+          store_slug: store.slug,
+          game_slug: external.slug,
+          link_id: linkId,
+          published_revision_id: revision.id,
+        },
+        properties: {
+          locale: "en",
+          entry_surface: "game_page",
+          merchant: "amazon",
+          kind: "gift_card",
+          platform: "steam",
+          media_type: null,
+          country: "BR",
+          placement: "purchase_primary",
+        },
+      });
+      expect((await browser.send([clicked])).status).toBe(200);
+      expect((await browser.send([clicked])).status).toBe(200);
+      const persisted = await prisma.productEvent.findMany({
+        where: { name: "affiliate_link_clicked" },
+      });
+      expect(persisted).toHaveLength(1);
+      expect(persisted[0]).toMatchObject({
+        store_id: store.id,
+        game_id: external.id,
+      });
+      expect(JSON.stringify(persisted[0].properties)).not.toContain("https://");
+      expect(JSON.stringify(persisted[0].properties)).not.toContain(
+        "synthetic-20",
+      );
+      const forged = {
+        ...clicked,
+        id: randomUUID(),
+        target: { ...(clicked.target as object), link_id: randomUUID() },
+      };
+      expect((await browser.send([forged])).status).toBe(400);
+      expect(
+        (
+          await browser.send([
+            {
+              ...clicked,
+              id: randomUUID(),
+              target: {
+                ...(clicked.target as object),
+                store_slug: privateStore.slug,
+              },
+            },
+          ])
+        ).status,
+      ).toBe(400);
+    } finally {
+      await prisma.storeRevision.update({
+        where: { id: revision.id },
+        data: { affiliate_links: revision.affiliate_links },
+      });
+    }
+  });
+
+  test("accepts PlayStation clicks independently of Nintendo availability", async () => {
+    const browser = new Browser();
+    await browser.bootstrap();
+    const offer = await prisma.gameExternalOffer.create({
+      data: {
+        game_id: game.id,
+        provider: "playstation",
+        country: "BR",
+        currency: "BRL",
+        captured_at: new Date(),
+        url: "https://store.playstation.com/pt-br/product/example",
+      },
+    });
+    try {
+      const clicked = view({
+        name: "external_store_clicked",
+        target: { game_slug: game.slug },
+        properties: {
+          locale: "en",
+          entry_surface: "game_page",
+          provider: "playstation",
+          placement: "purchase_card",
+        },
+      });
+      expect((await browser.send([clicked])).status).toBe(200);
+      expect(
+        (
+          await browser.send([
+            {
+              ...clicked,
+              id: randomUUID(),
+              properties: {
+                ...(clicked.properties as object),
+                provider: "nintendo",
+              },
+            },
+          ])
+        ).status,
+      ).toBe(400);
+    } finally {
+      await prisma.gameExternalOffer.delete({ where: { id: offer.id } });
+    }
+  });
+
   test("bootstraps without events, stores a visible observation and preserves a retry", async () => {
     const browser = new Browser();
     const boot = await browser.bootstrap();

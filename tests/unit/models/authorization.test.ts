@@ -52,6 +52,7 @@ describe("models/authorization.ts", () => {
         featured: true,
         sales: true,
         earnings: true,
+        analytics: true,
         edit: true,
         publish: true,
         unpublish: true,
@@ -81,6 +82,7 @@ describe("models/authorization.ts", () => {
         featured: false,
         sales: false,
         earnings: true,
+        analytics: false,
         edit: false,
         publish: false,
         unpublish: false,
@@ -118,6 +120,7 @@ describe("models/authorization.ts", () => {
         email: "[EMAIL_ADDRESS]",
         password: "password",
         features: ["read:user"],
+        import_rate_limit_enabled: false,
         created_at: new Date(),
         updated_at: new Date(),
       };
@@ -144,6 +147,7 @@ describe("models/authorization.ts", () => {
         email: "test@example.com",
         password: "password",
         features: ["read:activation_token"],
+        import_rate_limit_enabled: false,
         created_at: new Date(),
         updated_at: new Date(),
       };
@@ -274,10 +278,11 @@ describe("models/authorization.ts", () => {
       }
     });
 
-    test("ADMIN_FEATURES is the activated-user set plus the admin-only set, with no duplicates", () => {
+    test("ADMIN_FEATURES includes the activated set and all additional admin grants, without duplicates", () => {
       expect(authorization.ADMIN_FEATURES).toEqual([
         ...authorization.ACTIVATED_USER_FEATURES,
         ...authorization.ADMIN_ONLY_FEATURES,
+        "review:itch_submission:any",
       ]);
       expect(new Set(authorization.ADMIN_FEATURES).size).toBe(
         authorization.ADMIN_FEATURES.length,

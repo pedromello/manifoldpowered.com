@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { curatorCommands } from "./curator-commands";
 import { selectionCommands } from "./selection-commands";
+import { affiliateCommands } from "./affiliate-commands";
 import {
   userSchema,
   requestOtpSchema,
@@ -24,7 +25,7 @@ const slugInput = z.object({ slug }).strict();
 const revision = z.number().int().positive();
 export const importReferenceSchema = z
   .object({
-    provider: z.enum(["steam", "nintendo"]),
+    provider: z.enum(["steam", "nintendo", "playstation"]),
     reference: z.string().trim().min(1).max(2048),
   })
   .strict();
@@ -37,6 +38,7 @@ export type Command = {
 };
 export const commands: Record<string, Command> = {
   ...selectionCommands,
+  ...affiliateCommands,
   ...curatorCommands,
   "profiles create": {
     schema: z
@@ -170,6 +172,14 @@ export const commands: Record<string, Command> = {
       .object({ reference: z.string().trim().min(1).max(2048) })
       .strict(),
     description: "Importar URL Nintendo eShop",
+    mutation: true,
+    authenticated: true,
+  },
+  "games import playstation": {
+    schema: z
+      .object({ reference: z.string().trim().min(1).max(2048) })
+      .strict(),
+    description: "Importar URL de produto PlayStation Store",
     mutation: true,
     authenticated: true,
   },
@@ -323,6 +333,8 @@ export const payloadOptions = Object.fromEntries(
     "rating",
     "mapping",
     "execution-id",
+    "id",
+    "link",
   ].map((key) => [key, { type: "string" as const }]),
 );
 export const parseOptions = {

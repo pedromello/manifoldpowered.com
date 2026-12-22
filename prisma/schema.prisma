@@ -34,7 +34,9 @@ model User {
   // Nullable: passwordless accounts authenticate via email OTP instead
   password String? @db.VarChar(60)
 
-  features String[] @default([])
+  features                  String[] @default([])
+  import_rate_limit_enabled Boolean  @default(true)
+  neon_identity             NeonIdentity?
 
   created_at DateTime @default(now())
   updated_at DateTime @updatedAt
@@ -43,6 +45,17 @@ model User {
   @@index([email])
   @@index([features], type: Gin)
   @@map("users")
+}
+
+model NeonIdentity {
+  issuer String
+  subject String
+  user_id String @unique
+  user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  created_at DateTime @default(now())
+
+  @@id([issuer, subject])
+  @@map("neon_identities")
 }
 
 model Session {
@@ -123,6 +136,7 @@ enum SteamImportAttemptOutcome {
 enum GameLocalizationSource {
   STEAM
   NINTENDO
+  PLAYSTATION
   FALLBACK
 }
 
@@ -147,6 +161,7 @@ model Game {
   description          String     @db.Text
   detailed_description String     @db.Text
   launch_date          DateTime?
+  steam_coming_soon    Boolean?
   status               GameStatus @default(PRIVATE)
 
   // Financial. Decimal(19,4) is the standard scale for amounts subject to
@@ -168,8 +183,12 @@ model Game {
   // Source Steam app id, set only for games imported via the Steam import
   // flow. Nullable + unique: multiple NULLs are allowed (manual games), but
   // the same Steam app can't be imported twice.
-  steam_app_id   String? @unique @db.VarChar(20)
-  nintendo_nsuid String? @unique @db.VarChar(14)
+  steam_app_id           String? @unique @db.VarChar(20)
+  nintendo_nsuid         String? @unique @db.VarChar(14)
+  playstation_product_id String? @unique @db.VarChar(64)
+  itch_project_url       String? @unique @db.VarChar(512)
+  itch_edition           ItchEdition?
+  itch_catalog_only      Boolean @default(false)
 
   // Informational Steam offer captured during import. These fields are kept
   // separate from price/base_price because they never make the game
@@ -226,19 +245,132 @@ model GameOwnershipClaim {
   @@map("game_ownership_claims")
 }
 
+enum ItchEdition {
+  demo
+  full
+}
+
+enum ItchSubmissionStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+// A single, private moderation case for a canonical project URL.
+model ItchSubmission {
+  id          String               @id @default(uuid())
+  project_url String @db.VarChar(512) // Partial unique indexes for original imports and pending updates.
+  refresh_game_id String? // Bound to the existing catalog-only project, never a suggested link.
+  status      ItchSubmissionStatus @default(PENDING)
+  game_id     String? // Logical reference to the approved Game.
+  metadata    Json? // Private snapshot from the server-side source adapter.
+  metadata_refresh_id String? // Fences concurrent collection and suspends publication until verified.
+  proposed_edition ItchEdition?
+  enrichment_status ItchSubmissionStatus? // Separate from the original decision on the catalog link.
+  created_at  DateTime             @default(now())
+  updated_at  DateTime             @updatedAt
+
+  @@index([status, created_at])
+  @@index([enrichment_status, created_at])
+  @@map("itch_submissions")
+}
+
+// One private receipt per account and case. Other submitters cannot read it.
+model ItchSubmissionReceipt {
+  id                  String       @id @default(uuid())
+  submission_id       String
+  user_id             String
+  suggested_title     String       @db.VarChar(255)
+  suggested_game_slug String?      @db.VarChar(255)
+  enrichment Boolean @default(false)
+  // Append-only. Each account gets one receipt per case and purpose.
+  created_at          DateTime     @default(now())
+
+  @@unique([submission_id, user_id, enrichment])
+  @@index([user_id, created_at])
+  @@map("itch_submission_receipts")
+}
+
+// Private, short-lived previews are bound to the account that fetched the project.
+model ItchProjectPreview {
+  id           String   @id @default(uuid())
+  user_id      String
+  project_url  String   @db.VarChar(512)
+  metadata     Json
+  expires_at   DateTime
+  confirmed_at DateTime?
+  created_at   DateTime @default(now())
+
+  @@index([expires_at])
+  @@map("itch_project_previews")
+}
+
+model ItchImportAttempt {
+  id         String   @id @default(uuid())
+  user_id    String
+  // Append-only; each confirmed attempt counts, including repeated URLs.
+  created_at DateTime @default(now())
+
+  @@index([user_id, created_at])
+  @@map("itch_import_attempts")
+}
+
+model PriceRefreshRun {
+  id           String             @id @default(uuid())
+  provider     String             @default("ALL")
+  status       String             @default("QUEUED")
+  requested_by String?
+  created_at   DateTime           @default(now())
+  updated_at   DateTime           @updatedAt
+  started_at   DateTime?
+  finished_at  DateTime?
+  heartbeat_at DateTime?
+  lease_token  String?
+  lease_until  DateTime?
+  error_code   String?
+  items        PriceRefreshItem[]
+
+  @@index([status, created_at])
+  @@map("price_refresh_runs")
+}
+
+model PriceRefreshItem {
+  id          String          @id @default(uuid())
+  run_id      String
+  game_id     String
+  title       String
+  provider    String
+  country     String
+  external_id String
+  url         String?
+  status      String          @default("PENDING")
+  attempts    Int             @default(0)
+  before      Json?
+  after       Json?
+  error_code  String?
+  checked_at  DateTime?
+  retry_at    DateTime?
+  run         PriceRefreshRun @relation(fields: [run_id], references: [id], onDelete: Cascade)
+
+  @@unique([run_id, game_id, provider, country])
+  @@index([run_id, status, provider])
+  @@map("price_refresh_items")
+}
+
 model GameExternalOffer {
-  id               String   @id @default(uuid())
+  expires_at       DateTime? @db.Timestamptz(3)
+  id               String    @id @default(uuid())
   game_id          String
-  provider         String   @db.VarChar(20)
-  country          String   @db.VarChar(2)
-  currency         String   @db.VarChar(3)
-  amount           Decimal? @db.Decimal(19, 4)
-  original_amount  Decimal? @db.Decimal(19, 4)
+  provider         String    @db.VarChar(20)
+  country          String    @db.VarChar(2)
+  currency         String    @db.VarChar(3)
+  amount           Decimal?  @db.Decimal(19, 4)
+  original_amount  Decimal?  @db.Decimal(19, 4)
   discount_percent Int?
   captured_at      DateTime
-  url              String   @db.Text
-  created_at       DateTime @default(now())
-  updated_at       DateTime @updatedAt
+  url              String    @db.Text
+  created_at       DateTime  @default(now())
+  updated_at       DateTime  @updatedAt
 
   game Game @relation(fields: [game_id], references: [id], onDelete: Cascade)
 
@@ -267,6 +399,39 @@ model GameLocalization {
 
 // Stateful record used both for abuse prevention and for content-policy audit.
 // There are no foreign keys by design; user_id is a logical reference to User.id.
+model PlayStationRefresh {
+  id                String    @id @default(uuid())
+  product_id        String    @unique @db.VarChar(64)
+  game_id           String?
+  state             String    @default("IDLE")
+  last_completed_at DateTime?
+  next_allowed_at   DateTime?
+  lease_token       String?
+  lease_expires_at  DateTime?
+  error_name        String?
+  error_message     String?
+  regional_outcomes Json      @default("{}")
+  created_at        DateTime  @default(now())
+  updated_at        DateTime  @updatedAt
+
+  @@index([game_id])
+  @@index([lease_expires_at])
+  @@map("playstation_refreshes")
+}
+
+model PlayStationImportAttempt {
+  id                String   @id @default(uuid())
+  user_id           String
+  product_id        String   @db.VarChar(64)
+  outcome           String   @default("PENDING") @db.VarChar(32)
+  regional_outcomes Json     @default("{}")
+  created_at        DateTime @default(now())
+  updated_at        DateTime @updatedAt
+
+  @@index([user_id, created_at])
+  @@map("playstation_import_attempts")
+}
+
 model NintendoRefresh {
   id                String    @id @default(uuid())
   identity          String    @unique
@@ -370,6 +535,7 @@ model ProductEvent {
   @@index([name, occurred_at])
   @@index([user_id, occurred_at])
   @@index([visit_id, occurred_at])
+  @@index([store_id, occurred_at])
   @@index([received_at])
   @@map("product_events")
 }
@@ -652,6 +818,7 @@ model Store {
   featured_video_id String? @db.VarChar(11)
   featured_video_start_seconds Int @default(0)
   social_links  Json    @default("{}")
+  affiliate_settings Json @default("{\"version\":1,\"links\":[]}")
   brand_tokens  Json    @default("{\"palette\":\"manifold\",\"typography\":\"modern\",\"shape\":\"soft\"}")
 
   // What this outlet earns on a sale it referred, as a fraction of the gross.
@@ -691,6 +858,7 @@ model StoreRevision {
   game_overrides        Json
   featured_games        Json
   game_editorials       Json                     @default("[]")
+  affiliate_links       Json                     @default("{\"version\":1,\"links\":[]}")
   rating_scale          OutletRatingScale?
   presentation          Json
   // No updated_at: a published snapshot is immutable.
@@ -699,6 +867,24 @@ model StoreRevision {
   @@unique([store_id, revision])
   @@index([store_id, created_at])
   @@map("store_revisions")
+}
+
+model StoreGameAffiliateLink {
+  id         String   @id @default(uuid())
+  store_id   String
+  game_id    String
+  merchant   String   @db.VarChar(20)
+  platform   String   @db.VarChar(20)
+  media_type String   @db.VarChar(10)
+  country    String   @default("BR") @db.VarChar(2)
+  url        String   @db.VarChar(4096)
+  label      String?  @db.VarChar(120)
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  @@unique([store_id, game_id, merchant, platform, media_type, country], map: "store_game_affiliate_link_target_key")
+  @@index([store_id])
+  @@map("store_game_affiliate_links")
 }
 
 model StoreSelection {
@@ -1197,4 +1383,19 @@ model GamePriceOverride {
   @@index([game_id])
   @@index([currency])
   @@map("game_price_overrides")
+}
+model HomeEditorial {
+  id            String   @id @default("home")
+  selection_ids String[] @default([])
+  revision      Int      @default(0)
+  updated_by    String?
+  updated_at    DateTime @default(now()) @updatedAt @db.Timestamptz(3)
+
+  @@map("home_editorial")
+}
+
+model SelectionLinkDomain {
+  hostname String @id @db.VarChar(253)
+
+  @@map("selection_link_domains")
 }

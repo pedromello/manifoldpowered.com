@@ -8,12 +8,19 @@ import { z } from "zod";
 import { NotFoundError, ValidationError } from "infra/errors";
 import { GameStatus, Prisma, ReviewScore } from "generated/prisma/client";
 import studioModel from "models/studio";
+import gameLocalization from "models/game_localization";
+import {
+  catalogOnlySource,
+  claimableGameWhere,
+} from "models/catalog_only_game";
+import auditLog from "models/audit_log";
 import steamInfra, { SteamAppDetailsData } from "infra/steam";
 import {
   highResolutionSteamHeaderImage,
   resolveSteamHeaderImage,
 } from "lib/steam";
 import type { AppLocale } from "lib/locale";
+import { mergeSteamRelease, parseSteamReleaseDate } from "lib/steam-release";
 
 export const gameSchema = z.object({
   title: z.string().min(1).max(255),
@@ -92,6 +99,8 @@ export const steamImportedGameSchema = gameSchema
     publisher_id: true,
   })
   .extend({
+    launch_date: z.iso.datetime().nullable(),
+    steam_coming_soon: z.boolean().nullable(),
     developer_name: z.string().trim().min(1).max(255),
     publisher_name: z.string().trim().min(1).max(255).nullable(),
     steam_price: z.coerce.number().min(0).max(1000000).nullable(),
@@ -167,6 +176,8 @@ export const gameStatusValues = [
   "PRIVATE",
 ] as const;
 
+const PUBLIC_GAME_STATUSES: GameStatus[] = ["ACTIVE", "ONLY_DISPLAY"];
+
 export const gameAdminQuerySchema = z.object({
   page: z.coerce.number().min(1).default(1),
   limit: z.coerce.number().min(1).max(100).default(20),
@@ -220,13 +231,7 @@ async function create(gameData: GameCreateDto) {
       publisher_name: publisherStudio.name,
       slug,
       localizations: {
-        create: {
-          locale: "pt-BR",
-          title: gameData.title,
-          description: gameData.description,
-          detailed_description: gameData.detailed_description,
-          source: "FALLBACK",
-        },
+        create: gameLocalization.portugueseFallback(gameData),
       },
       // A new game has no prior price, so base_price starts equal to price.
       base_price: gameData.price,
@@ -261,19 +266,13 @@ async function createUnclaimedSteamGame(
       status: "ONLY_DISPLAY",
       external_offers: { create: externalOffers },
       localizations: {
-        create: localization ?? {
-          locale: "pt-BR",
-          title: gameData.title,
-          description: gameData.description,
-          detailed_description: gameData.detailed_description,
-          source: "FALLBACK",
-        },
+        create: localization ?? gameLocalization.portugueseFallback(gameData),
       },
       // `price` is a local platform price. A community import has no local
       // offer, so the Steam amount is persisted only in the steam_* fields.
       price: 0,
       base_price: null,
-      launch_date: new Date(gameData.launch_date),
+      launch_date: gameData.launch_date ? new Date(gameData.launch_date) : null,
       meta_tags: gameData.meta_tags || {},
       media: gameData.media || {},
       social_links: gameData.social_links || {},
@@ -298,6 +297,7 @@ async function refreshUnclaimedSteamGame(
     .parse(gameData);
 
   const persist = async (tx: Prisma.TransactionClient) => {
+    await tx.$queryRaw`SELECT id FROM games WHERE id = ${id} FOR UPDATE`;
     const previous = await tx.game.findUniqueOrThrow({ where: { id } });
     const updatedGame = await tx.game.update({
       where: { id, status: "ONLY_DISPLAY", studio_id: null },
@@ -313,7 +313,15 @@ async function refreshUnclaimedSteamGame(
               steam_price_captured_at: previous.steam_price_captured_at,
             }
           : {}),
-        launch_date: new Date(refreshData.launch_date),
+        ...mergeSteamRelease(
+          {
+            launch_date: refreshData.launch_date
+              ? new Date(refreshData.launch_date)
+              : null,
+            steam_coming_soon: refreshData.steam_coming_soon,
+          },
+          previous,
+        ),
         meta_tags: {
           ...refreshData.meta_tags,
           features: mergeGameFeatures(
@@ -453,7 +461,13 @@ async function buildGameDataFromSteam(
 export function mapSteamAppToGameData(
   steamGame: SteamAppDetailsData,
   steamAppId: string,
+  localizedRelease?: SteamAppDetailsData["release_date"],
 ): SteamImportedGameData {
+  const release = steamGame.release_date ?? localizedRelease;
+  const localizedDate =
+    release?.coming_soon === localizedRelease?.coming_soon
+      ? parseSteamReleaseDate(localizedRelease?.date)
+      : null;
   const steamPriceCents = steamGame.is_free
     ? 0
     : steamGame.price_overview?.final;
@@ -504,7 +518,8 @@ export function mapSteamAppToGameData(
       steamGame.name,
     developer_name: developerName,
     publisher_name: publisherName,
-    launch_date: parseSteamReleaseDate(steamGame.release_date),
+    launch_date: parseSteamReleaseDate(release?.date) ?? localizedDate,
+    steam_coming_soon: release?.coming_soon ?? null,
     // Required legacy local-price column. createUnclaimedSteamGame overrides
     // this to zero; the external amount below is the value exposed to users.
     price: 0,
@@ -572,19 +587,6 @@ function extractSteamTrailerUrls(
     .filter((url): url is string => Boolean(url));
 }
 
-function parseSteamReleaseDate(releaseDate?: {
-  coming_soon: boolean;
-  date: string;
-}): string {
-  if (releaseDate && !releaseDate.coming_soon && releaseDate.date) {
-    const parsed = new Date(releaseDate.date);
-    if (!isNaN(parsed.getTime())) {
-      return parsed.toISOString();
-    }
-  }
-  return new Date().toISOString();
-}
-
 function toAgeRatingLabel(requiredAge?: number | string): string | undefined {
   const age = Number(requiredAge);
   return age > 0 ? `${age}+` : undefined;
@@ -640,7 +642,9 @@ function deepMerge(target: any, source: any) {
 }
 
 async function findOnePublicBySlug(slug: string) {
-  return await findOneBySlug(slug);
+  return await prisma.game.findUnique({
+    where: { slug, status: { in: PUBLIC_GAME_STATUSES } },
+  });
 }
 
 async function findOneBySlug(slug: string) {
@@ -783,6 +787,7 @@ async function update(
         launch_date: validatedData.launch_date
           ? new Date(validatedData.launch_date)
           : undefined,
+        steam_coming_soon: validatedData.launch_date ? null : undefined,
         meta_tags: validatedData.meta_tags
           ? deepMerge(existingGame.meta_tags, validatedData.meta_tags)
           : undefined,
@@ -869,13 +874,9 @@ async function findAllPaginated({
   ownership_status?: "UNCLAIMED" | "CLAIMED";
 }) {
   const where: Prisma.GameWhereInput = {
-    status: { in: ["ACTIVE", "ONLY_DISPLAY"] },
+    status: { in: PUBLIC_GAME_STATUSES },
   };
 
-  if (ownership_status === "UNCLAIMED") {
-    where.studio_id = null;
-    where.nintendo_nsuid = null;
-  }
   if (ownership_status === "CLAIMED") where.studio_id = { not: null };
 
   if (tags && tags.length > 0) {
@@ -912,6 +913,7 @@ async function findAllPaginated({
   }
 
   if (min_price !== undefined || max_price !== undefined) {
+    where.itch_catalog_only = false;
     where.price = {
       ...(min_price !== undefined && { gte: min_price }),
       ...(max_price !== undefined && { lte: max_price }),
@@ -919,6 +921,11 @@ async function findAllPaginated({
   }
 
   const andClauses: Prisma.GameWhereInput[] = [];
+  if (ownership_status === "UNCLAIMED") andClauses.push(claimableGameWhere);
+
+  if (order === "new_releases") {
+    andClauses.push(releasedGamesWhere(new Date()));
+  }
 
   if (curationWhere && Object.keys(curationWhere).length > 0) {
     andClauses.push(curationWhere);
@@ -1052,7 +1059,7 @@ async function findAllPaginatedAdmin({
 
 async function findAllForSitemap() {
   return prisma.game.findMany({
-    where: { status: { in: ["ACTIVE", "ONLY_DISPLAY"] } },
+    where: { status: { in: PUBLIC_GAME_STATUSES } },
     orderBy: { updated_at: "desc" },
     select: { slug: true, updated_at: true },
   });
@@ -1071,7 +1078,7 @@ async function findAllForCuration(priceableGameIds?: string[] | null) {
 
   return prisma.game.findMany({
     where: {
-      status: { in: ["ACTIVE", "ONLY_DISPLAY"] },
+      status: { in: PUBLIC_GAME_STATUSES },
       ...(andClauses.length > 0 && { AND: andClauses }),
     },
   });
@@ -1097,6 +1104,13 @@ function andGameWhere(
   return present.length > 0 ? { AND: present } : {};
 }
 
+function releasedGamesWhere(now: Date, since?: Date): Prisma.GameWhereInput {
+  return {
+    launch_date: { lte: now, gte: since },
+    OR: [{ steam_coming_soon: false }, { steam_coming_soon: null }],
+  };
+}
+
 /**
  * Resolve the creator catalog page before the API decorates public game data.
  *
@@ -1119,6 +1133,7 @@ async function findCurationCatalogPage({
   featuredGameIds,
   priceableGameIds,
   newReleaseCutoff,
+  now = new Date(),
 }: {
   storeId: string;
   page: number;
@@ -1132,6 +1147,7 @@ async function findCurationCatalogPage({
   featuredGameIds: string[];
   priceableGameIds?: string[] | null;
   newReleaseCutoff: Date;
+  now?: Date;
 }) {
   const pricingWhere: Prisma.GameWhereInput | undefined = priceableGameIds
     ? {
@@ -1142,7 +1158,7 @@ async function findCurationCatalogPage({
       }
     : undefined;
   const baseWhere = andGameWhere(
-    { status: { in: ["ACTIVE", "ONLY_DISPLAY"] } },
+    { status: { in: PUBLIC_GAME_STATUSES } },
     pricingWhere,
   );
 
@@ -1190,6 +1206,7 @@ async function findCurationCatalogPage({
   const tagWhere: Prisma.GameWhereInput | undefined = tag
     ? { tags: { has: tag } }
     : undefined;
+  const newReleasesWhere = releasedGamesWhere(now, newReleaseCutoff);
   const statusWhere: Prisma.GameWhereInput | undefined = (() => {
     switch (status) {
       case "IN_OUTLET":
@@ -1199,7 +1216,7 @@ async function findCurationCatalogPage({
       case "EDITORIAL":
         return { id: { in: featuredGameIds } };
       case "NEW_RELEASES":
-        return { launch_date: { gte: newReleaseCutoff } };
+        return newReleasesWhere;
       case "BEST_SELLERS":
         return { id: { in: bestSellerGameIds } };
       default:
@@ -1220,9 +1237,7 @@ async function findCurationCatalogPage({
       where: andGameWhere(baseWhere, { id: { in: featuredGameIds } }),
     }),
     prisma.game.count({
-      where: andGameWhere(baseWhere, {
-        launch_date: { gte: newReleaseCutoff },
-      }),
+      where: andGameWhere(baseWhere, newReleasesWhere),
     }),
     prisma.game.findMany({ where: baseWhere, select: { tags: true } }),
   ]);
@@ -1326,16 +1341,21 @@ async function findCurationCatalogPage({
   };
 }
 
-async function setStatus(id: string, status: GameStatus) {
+async function setStatus(
+  id: string,
+  status: GameStatus,
+  tx: Prisma.TransactionClient = prisma,
+) {
   if (status === "ACTIVE") {
-    const existing = await prisma.game.findUnique({ where: { id } });
-    if (existing?.nintendo_nsuid)
+    const existing = await tx.game.findUnique({ where: { id } });
+    const source = catalogOnlySource(existing);
+    if (source)
       throw new ValidationError({
-        message: "Nintendo games are catalog-only.",
+        message: `${source} games are catalog-only.`,
         action: "Keep this game as display-only or hide it.",
       });
   }
-  return await prisma.game.update({
+  return await tx.game.update({
     where: {
       id,
     },
@@ -1345,15 +1365,65 @@ async function setStatus(id: string, status: GameStatus) {
   });
 }
 
+export async function moderateGameStatuses(
+  slugs: string[],
+  status: GameStatus,
+  actorId: string,
+  reason?: string,
+) {
+  return prisma.$transaction(async (tx) => {
+    // The two queue row types have separate decision endpoints. Even a game
+    // whose slug equals a pending proposal ID must not receive that decision.
+    const proposals = await tx.itchSubmission.findMany({
+      where: {
+        id: { in: slugs },
+        OR: [{ status: "PENDING" }, { enrichment_status: "PENDING" }],
+      },
+      select: { id: true },
+    });
+    const games = await tx.game.findMany({
+      where: {
+        slug: { in: slugs, notIn: proposals.map((proposal) => proposal.id) },
+      },
+      select: { id: true, slug: true },
+    });
+    const ids = new Map(games.map((game) => [game.slug, game.id]));
+    const missing = slugs.filter((slug) => !ids.has(slug));
+    if (missing.length) return { missing, games: [] };
+
+    const updatedGames = [];
+    for (const slug of slugs) {
+      const updated = await setStatus(ids.get(slug)!, status, tx);
+      await auditLog.record(
+        {
+          admin_user_id: actorId,
+          action: "game:status:update",
+          target_type: "game",
+          target_id: updated.id,
+          reason,
+        },
+        tx,
+      );
+      updatedGames.push(updated);
+    }
+    return { missing, games: updatedGames };
+  });
+}
+
 async function makePublic(id: string) {
   return await setStatus(id, "ACTIVE");
 }
 
 function ensurePurchasable(gameResource: {
   status: GameStatus;
+  itch_catalog_only?: boolean;
   nintendo_nsuid?: string | null;
+  playstation_product_id?: string | null;
 }) {
-  if (gameResource.nintendo_nsuid || gameResource.status === "ONLY_DISPLAY") {
+  if (
+    catalogOnlySource(gameResource) ||
+    gameResource.status === "ONLY_DISPLAY"
+  ) {
     throw new ValidationError({
       message: "This game is not available for purchase on the platform.",
       action: "Open the external store page when one is available.",

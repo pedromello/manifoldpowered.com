@@ -2,6 +2,11 @@ import { prisma } from "infra/database";
 import { ItemType, Prisma } from "generated/prisma/client";
 import { NotFoundError, ValidationError } from "infra/errors";
 import game from "models/game";
+import {
+  catalogOnlyFields,
+  catalogOnlySource,
+  ensureDistributable,
+} from "models/catalog_only_game";
 import pricing, { BASE_CURRENCY } from "models/pricing";
 import commercialTerms from "models/commercial_terms";
 import ledger, { LedgerEntryDto } from "models/ledger";
@@ -25,7 +30,7 @@ async function acquireGame(
   storeSlug?: string,
   currencyCode: string = BASE_CURRENCY,
 ) {
-  const existingGame = await game.findOneBySlug(gameSlug);
+  const existingGame = await game.findOnePublicBySlug(gameSlug);
   if (!existingGame) {
     throw new NotFoundError({
       message: "Game not found",
@@ -318,13 +323,9 @@ async function add(
   if (itemType === "GAME") {
     const target = await prisma.game.findUnique({
       where: { id: itemId },
-      select: { nintendo_nsuid: true },
+      select: catalogOnlyFields,
     });
-    if (target?.nintendo_nsuid)
-      throw new ValidationError({
-        message: "Nintendo games are catalog-only.",
-        action: "Open Nintendo eShop to access this game.",
-      });
+    ensureDistributable(target);
   }
   return await prisma.libraryItem.upsert({
     where: {
@@ -408,9 +409,9 @@ async function hasItem(
   if (itemType === "GAME") {
     const target = await prisma.game.findUnique({
       where: { id: itemId },
-      select: { nintendo_nsuid: true },
+      select: catalogOnlyFields,
     });
-    if (target?.nintendo_nsuid) return false;
+    if (catalogOnlySource(target)) return false;
   }
   const item = await prisma.libraryItem.findUnique({
     where: {

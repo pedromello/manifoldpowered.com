@@ -1,7 +1,9 @@
+import { GameArtwork } from "components/store/GameArtwork";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import rehypeRaw from "rehype-raw";
 
+import { ItchDescription } from "components/store/ItchDescription";
 import { MediaGallery } from "components/store/MediaGallery";
 import { OutletRatingBadge } from "components/store/OutletRatingBadge";
 import type { GameDetailApi, GameApi } from "components/store/types";
@@ -70,10 +72,28 @@ export function ItemDescription({
 }) {
   const { t } = useI18n();
   return (
-    <div className="flex flex-col gap-10 lg:col-span-8">
+    <div className="flex flex-col gap-10 empty:hidden lg:col-span-8">
+      <div className="space-y-4 lg:hidden">
+        <GameArtwork
+          src={game.media.banner}
+          alt={game.title}
+          className="aspect-video rounded-xl"
+        />
+        <p className="leading-7 text-white/75">{game.description}</p>
+        <div className="flex flex-wrap gap-2">
+          {game.tags?.slice(0, 5).map((tag) => (
+            <span
+              key={tag}
+              className="rounded-md bg-white/5 px-3 py-1 text-xs text-white/75"
+            >
+              {tag}
+            </span>
+          ))}
+        </div>
+      </div>
       <MediaGallery
-        videos={game.media.videos}
-        images={game.media.screenshots}
+        videos={game.media.videos ?? []}
+        images={game.media.screenshots ?? []}
         gameTitle={game.title}
       />
 
@@ -99,16 +119,29 @@ export function ItemDescription({
         </section>
       )}
 
-      <section className="markdown-content rounded-xl border border-white/[0.08] bg-[#100c17] p-5 sm:p-8">
-        {store && outletReview && (
+      {game.itch_project_url && game.meta_tags?.itch_description?.length ? (
+        <section className="rounded-xl border border-white/[0.08] bg-[#100c17] p-5 sm:p-8">
           <h2 className="mb-5 text-2xl font-black text-white">
             {t("About the game")}
           </h2>
-        )}
-        <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeRaw]}>
-          {game.detailed_description}
-        </ReactMarkdown>
-      </section>
+          <ItchDescription blocks={game.meta_tags.itch_description} />
+        </section>
+      ) : null}
+      {game.detailed_description && (
+        <section className="markdown-content rounded-xl border border-white/[0.08] bg-[#100c17] p-5 sm:p-8">
+          {store && outletReview && (
+            <h2 className="mb-5 text-2xl font-black text-white">
+              {t("About the game")}
+            </h2>
+          )}
+          <ReactMarkdown
+            remarkPlugins={[remarkGfm]}
+            rehypePlugins={[rehypeRaw]}
+          >
+            {game.detailed_description}
+          </ReactMarkdown>
+        </section>
+      )}
     </div>
   );
 }

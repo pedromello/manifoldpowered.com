@@ -30,10 +30,10 @@ const audiences: Record<
     tabLabel: "Creators",
     title: "Manifold for Creators | Run Your Own Game Outlet",
     description:
-      "Curate games for your community, run a branded Outlet, and share in the revenue from purchases you help create.",
+      "Curate games for your community and share your picks in an Outlet with your own identity.",
     hero: "Turn recommendations into a storefront your audience can trust.",
     manifesto:
-      "Manifold gives creators a place to curate games, bring their own identity, and earn from the discovery they already make happen.",
+      "Build a collection around your taste and show players what makes each pick worth a look.",
     features: [
       {
         title: "Your taste, clearly presented",
@@ -41,14 +41,14 @@ const audiences: Record<
           "Choose the games that fit your audience and give them a focused place to browse instead of another list of affiliate links.",
       },
       {
-        title: "A share of referred sales",
+        title: "Affiliate links",
         description:
-          "When a player buys through your Outlet, the referral is attributed and your role in discovery can be rewarded.",
+          "External affiliate programs may pay commissions on qualifying purchases made through your links.",
       },
       {
         title: "No commerce stack to maintain",
         description:
-          "Manifold handles the shared catalog, player accounts, checkout, and library while your Outlet owns the presentation.",
+          "Manifold handles the shared catalog, player accounts and library. Your Outlet sets the presentation.",
       },
     ],
     ctaTitle: "Build the Outlet your community expects",
@@ -88,15 +88,15 @@ const audiences: Record<
     tabLabel: "Players",
     title: "Manifold for Players | One Library Across Every Outlet",
     description:
-      "Discover games through people you trust and keep every purchase in one Manifold library.",
+      "Discover games through people you trust and keep your Manifold games in one library.",
     hero: "Discover through people you trust. Keep everything in one library.",
     manifesto:
-      "A Manifold Outlet changes who helps you discover a game, not where your purchase lives. Your account and library work across the network.",
+      "Your account and library work across Outlets. Purchases made in other stores stay with those stores.",
     features: [
       {
         title: "One account and library",
         description:
-          "A purchase from any Manifold-powered Outlet goes to the same player account, ready to find and download later.",
+          "Add available games to your Manifold library and find their downloads in one place.",
       },
       {
         title: "More useful recommendations",
@@ -106,7 +106,7 @@ const audiences: Record<
       {
         title: "Support discovery directly",
         description:
-          "Buy the game you want while supporting the Outlet that helped you find it, without paying a separate creator fee.",
+          "Follow an Outlet to find more picks. Some external stores also reward creators for referrals.",
       },
     ],
     ctaTitle: "Find your next game through a better guide",
@@ -142,8 +142,7 @@ const networkSteps = [
   {
     number: "03",
     title: "Players keep one library",
-    description:
-      "Every purchase lands in the same account, whichever Outlet referred it.",
+    description: "Games added on Manifold stay in one library across Outlets.",
     icon: Library,
   },
 ] as const;

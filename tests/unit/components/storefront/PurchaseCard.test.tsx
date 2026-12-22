@@ -32,6 +32,29 @@ const game: GameDetailApi = {
   },
 };
 
+test("distinguishes test acquisitions from real charges", () => {
+  const markup = renderToStaticMarkup(
+    <PurchaseCard
+      game={game}
+      isFreeGame={false}
+      isInLibrary={false}
+      isCheckingLibrary={false}
+      isRedeeming={false}
+      acquisitionError={null}
+      onRedeem={jest.fn()}
+      isPreview={false}
+      wishlist={{
+        count: 0,
+        isWishlisted: false,
+        isToggling: false,
+        toggle: jest.fn(),
+      }}
+    />,
+  );
+  expect(markup).toContain("Test acquisition · No charge");
+  expect(markup).not.toContain("Buy now");
+});
+
 describe("PurchaseCard draft preview", () => {
   test.each([false, true])(
     "Nintendo region, price and preview=%s",
@@ -112,6 +135,7 @@ describe("PurchaseCard draft preview", () => {
     );
     expect(markup).toContain("Lantern Studio");
     expect(markup).toContain("Purchasing is disabled in preview");
+    expect(markup).not.toContain("Test acquisition");
     expect(markup).toContain(
       "Open the published Outlet to test acquisition and attribution.",
     );
@@ -148,3 +172,92 @@ describe("PurchaseCard draft preview", () => {
     },
   );
 });
+
+test.each([false, true])(
+  "PlayStation uses its regional store and hides expired promotions (expired=%s)",
+  (expired) => {
+    const markup = renderToStaticMarkup(
+      <PurchaseCard
+        game={{
+          ...game,
+          price: null,
+          purchase_mode: "PLAYSTATION_ONLY",
+          claimable: false,
+          ownership_status: "UNCLAIMED",
+          social_links: {},
+          external_offer: {
+            provider: "PLAYSTATION",
+            country: "BR",
+            currency: "BRL",
+            amount: "30.00",
+            original_amount: "60.00",
+            discount_percent: 50,
+            captured_at: new Date().toISOString(),
+            expires_at: new Date(
+              Date.now() + (expired ? -60000 : 60000),
+            ).toISOString(),
+            url: "https://store.playstation.com/pt-br/product/UP0000-PPSA00001_00-0000000000000001",
+          },
+        }}
+        isFreeGame={false}
+        isInLibrary={false}
+        isCheckingLibrary={false}
+        isRedeeming={false}
+        acquisitionError={null}
+        onRedeem={jest.fn()}
+        isPreview={false}
+        wishlist={{
+          count: 0,
+          isWishlisted: false,
+          isToggling: false,
+          toggle: jest.fn(),
+        }}
+      />,
+    );
+    expect(markup).toContain("PlayStation Store Brazil");
+    expect(markup).toContain("View on PlayStation Store");
+    expect(markup).toContain("Reference price");
+    expect(markup).not.toContain("Claim ownership");
+    expect(markup).not.toContain("Buy now");
+    expect(markup).not.toContain("Add to Library");
+    expect(markup.includes("-50%")).toBe(!expired);
+    expect(markup.includes("line-through")).toBe(!expired);
+  },
+);
+
+test.each([
+  ["demo", "Demo"],
+  ["full", "Full game"],
+] as const)(
+  "shows the itch.io brand and canonical source beside the %s edition",
+  (edition, label) => {
+    const canonical = "https://angus-studio.itch.io/flappy-paper";
+    const markup = renderToStaticMarkup(
+      <PurchaseCard
+        game={{
+          ...game,
+          itch_project_url: canonical + "/?utm_source=review",
+          itch_edition: edition,
+        }}
+        isFreeGame={false}
+        isInLibrary={false}
+        isCheckingLibrary={false}
+        isRedeeming={false}
+        acquisitionError={null}
+        onRedeem={jest.fn()}
+        isPreview={false}
+        wishlist={{
+          count: 0,
+          isWishlisted: false,
+          isToggling: false,
+          toggle: jest.fn(),
+        }}
+      />,
+    );
+    expect(markup).toContain(`href="${canonical}"`);
+    expect(markup).toContain("tabler-icon-brand-itch");
+    expect(markup).toContain("View game on itch.io");
+    expect(markup).toContain(label);
+    expect(markup).not.toContain("utm_source");
+  },
+);
