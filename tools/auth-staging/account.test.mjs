@@ -309,27 +309,22 @@ test(
         1,
       );
       assert.match(await main.innerText(), /Codex/);
-      const art = page.locator("[data-paused] > svg");
-      const motionStates = () =>
-        art.evaluate((el) => [
-          ...new Set(
-            el.getAnimations({ subtree: true }).map((a) => a.playState),
-          ),
-        ]);
-      const pause = page.getByRole("button", { name: "Pausar movimento" });
-      if (accept) {
-        assert.ok(await pause.isHidden());
-        assert.deepEqual(await motionStates(), []);
-      } else {
-        assert.deepEqual(await motionStates(), ["running"]);
-        await pause.click();
-        const resume = page.getByRole("button", { name: "Retomar movimento" });
-        await resume.waitFor();
-        assert.deepEqual(await motionStates(), ["paused"]);
-        await resume.click();
-        await pause.waitFor();
-        assert.deepEqual(await motionStates(), ["running"]);
+      async function checkArtwork() {
+        const panel = page.getByTestId("connection-art");
+        assert.equal(await panel.locator("button").count(), 0);
+        const states = await panel
+          .locator("svg")
+          .evaluate((el) => [
+            ...new Set(
+              el.getAnimations({ subtree: true }).map((a) => a.playState),
+            ),
+          ]);
+        const reduced = await page.evaluate(
+          () => matchMedia("(prefers-reduced-motion: reduce)").matches,
+        );
+        assert.deepEqual(states, reduced ? [] : ["running"]);
       }
+      await checkArtwork();
       await capture(page, accept ? "login-mobile" : "login-desktop");
       signedIn = true;
       if (!accept) {
@@ -355,6 +350,7 @@ test(
           .count(),
         1,
       );
+      await checkArtwork();
       const body = await main.innerText();
       assert.match(body, /Ler sua lista de desejos/);
       assert.match(body, /Apenas os títulos, sem alterar a lista/);

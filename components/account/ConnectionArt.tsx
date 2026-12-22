@@ -1,5 +1,3 @@
-import { Pause, Play } from "lucide-react";
-import { useState } from "react";
 import css from "./ConnectionArt.module.css";
 
 // The two upper arms share a stem. The shorter pair rises from either side,
@@ -34,10 +32,9 @@ function Branch({ short = false }: { short?: boolean }) {
   );
 }
 
-export default function ConnectionArt({ pt }: { pt: boolean }) {
-  const [paused, setPaused] = useState(false);
+export default function ConnectionArt() {
   return (
-    <div className={css.panel} data-paused={paused}>
+    <div className={css.panel} data-testid="connection-art">
       <svg
         className={css.lines}
         aria-hidden="true"
@@ -72,25 +69,6 @@ export default function ConnectionArt({ pt }: { pt: boolean }) {
         </g>
       </svg>
       <span className={css.brand}>Manifold</span>
-      <button
-        type="button"
-        aria-label={
-          paused
-            ? pt
-              ? "Retomar movimento"
-              : "Resume motion"
-            : pt
-              ? "Pausar movimento"
-              : "Pause motion"
-        }
-        onClick={() => setPaused(!paused)}
-      >
-        {paused ? (
-          <Play size={16} aria-hidden="true" />
-        ) : (
-          <Pause size={16} aria-hidden="true" />
-        )}
-      </button>
     </div>
   );
 }

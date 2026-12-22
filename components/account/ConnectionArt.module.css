@@ -7,9 +7,6 @@
   border-radius: 24px;
   overflow: hidden;
   isolation: isolate;
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
   padding: clamp(24px, 3vw, 64px);
   background:
     radial-gradient(ellipse at 14% 64%, #7431ac50, transparent 64%),
@@ -45,23 +42,6 @@
   aspect-ratio: 1;
   background: url("/images/brand/manifold-logo.png") center / contain no-repeat;
 }
-.panel button {
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  border: 1px solid #ffffff30;
-  background: #170f2b55;
-  cursor: pointer;
-}
-.panel button:hover {
-  background: #ffffff1c;
-}
-.panel button:focus-visible {
-  outline: 3px solid #cec0ff;
-  outline-offset: 3px;
-}
 @media (max-width: 800px) {
   .panel {
     position: relative;
@@ -94,11 +74,6 @@
     padding: 10px 14px;
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  .panel button {
-    display: none;
-  }
-}
 @media (prefers-reduced-motion: no-preference) {
   .inner,
   .outer {
@@ -126,9 +101,6 @@
   }
   .right .outer .light {
     animation-delay: -10s;
-  }
-  .panel[data-paused="true"] :is(.inner, .outer, .light) {
-    animation-play-state: paused;
   }
 }
 @keyframes drift {

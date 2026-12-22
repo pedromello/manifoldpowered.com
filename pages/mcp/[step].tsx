@@ -262,7 +262,7 @@ export default function McpAuthorization({ step }: Props) {
         <meta name="theme-color" content="#0e0d13" />
       </Head>
       <div className={css.page} lang={locale}>
-        <ConnectionArt pt={pt} />
+        <ConnectionArt />
         <main className={css.workspace}>
           {!screen || !copy ? (
             <p className={css.loading} role="status">
