@@ -1,3 +1,4 @@
+import { beforeAll, describe, expect, test } from "@jest/globals";
 import { User } from "generated/prisma/client";
 import webserver from "infra/webserver";
 import activation from "models/activation";
@@ -102,6 +103,9 @@ describe("Use case: Registration Flow (all successful)", () => {
       username: "registration-flow",
       email: "registration-flow@manifoldpowered.com",
       password: newUserWithPassword.password,
+      verified_email: "registration-flow@manifoldpowered.com",
+      email_verified_at: expect.any(Date),
+      email_version: 0,
       import_rate_limit_enabled: true,
       features: [
         "create:session",

@@ -1,3 +1,4 @@
+import { describe, expect, test } from "@jest/globals";
 import { User } from "generated/prisma/client";
 import { InternalServerError } from "infra/errors";
 import authorization from "models/authorization";
@@ -118,6 +119,9 @@ describe("models/authorization.ts", () => {
         id: "1",
         username: "test",
         email: "[EMAIL_ADDRESS]",
+        verified_email: null,
+        email_verified_at: null,
+        email_version: 0,
         password: "password",
         features: ["read:user"],
         import_rate_limit_enabled: false,
@@ -145,6 +149,9 @@ describe("models/authorization.ts", () => {
         id: "1",
         username: "test",
         email: "test@example.com",
+        verified_email: "test@example.com",
+        email_verified_at: new Date(),
+        email_version: 1,
         password: "password",
         features: ["read:activation_token"],
         import_rate_limit_enabled: false,

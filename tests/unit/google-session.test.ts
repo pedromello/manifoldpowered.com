@@ -107,12 +107,16 @@ test("pins the issuer and audience and fails closed on verification errors", asy
 });
 test("email alone triggers an OTP and cannot link an existing account", async () => {
   (prisma.user.findUnique as jest.Mock).mockResolvedValue(owner);
-  (otp.create as jest.Mock).mockResolvedValue({ code: "123456" });
+  const challenge = { recipient_email: owner.email, email_version: 0 };
+  (otp.create as jest.Mock).mockResolvedValue({
+    code: "123456",
+    otp: challenge,
+  });
   expect((await request()).json).toHaveBeenCalledWith({
     step: "link",
     email: owner.email,
   });
-  expect(otp.sendEmailToUser).toHaveBeenCalledWith(owner, "123456");
+  expect(otp.sendEmailToUser).toHaveBeenCalledWith(owner, "123456", challenge);
   expect(prisma.neonIdentity.create).not.toHaveBeenCalled();
   expect(session.create).not.toHaveBeenCalled();
 });

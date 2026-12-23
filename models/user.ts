@@ -4,8 +4,9 @@ import { NotFoundError, ValidationError } from "infra/errors";
 import { z } from "zod";
 import authorization from "models/authorization";
 import { Prisma } from "generated/prisma/client";
+import { lockEmailIdentity, normalizeEmail } from "models/email_identity";
 
-import { userSchema } from "contracts/creator-requests";
+import { userSchema, userUpdateSchema } from "contracts/creator-requests";
 export { userSchema };
 
 export const userAdminQuerySchema = z.object({
@@ -18,34 +19,21 @@ export type CreateUserDto = z.infer<typeof userSchema> & {
   features?: string[];
 };
 
-export const userUpdateSchema = z
-  .object({
-    username: z.string().min(1).max(30).optional(),
-    email: z.email().optional(),
-    password: z.string().min(1).optional(),
-  })
-  .strict();
-
 type UpdateUserDto = z.infer<typeof userUpdateSchema>;
 
 const create = async (createUserDto: CreateUserDto) => {
   await validateUniqueEmail(createUserDto.email);
   await validateUniqueUsername(createUserDto.username);
   await hashPasswordInObject(createUserDto);
-  injectDefaultFeaturesInObject(createUserDto);
 
   return prisma.user.create({
     data: {
       username: createUserDto.username.toLowerCase().trim(),
       email: createUserDto.email.toLowerCase().trim(),
       password: createUserDto.password,
-      features: createUserDto.features,
+      features: ["read:activation_token"],
     },
   });
-
-  function injectDefaultFeaturesInObject(userDto: CreateUserDto) {
-    userDto.features = ["read:activation_token"];
-  }
 };
 
 const validateUniqueEmail = async (email: string) => {
@@ -158,49 +146,72 @@ const findOneById = async (id: string) => {
   return user;
 };
 
-const updateByUsername = async (username: string, updateData: unknown) => {
-  const result = userUpdateSchema.safeParse(updateData);
+const updateByUsername = async (
+  username: string,
+  userUpdateDto: UpdateUserDto,
+) => {
+  const input = parseUserUpdate(userUpdateDto);
+  const existingUser = await findOneByUsername(username);
+  if (input.username && input.username !== existingUser.username) {
+    await validateUniqueUsername(input.username);
+  }
 
+  if (input.email && input.email !== normalizeEmail(existingUser.email)) {
+    await validateUniqueEmail(input.email);
+  }
+
+  return update(existingUser.id, input);
+};
+
+function parseUserUpdate(value: unknown) {
+  const result = userUpdateSchema.safeParse(value);
   if (!result.success) {
     throw new ValidationError({
       message: "One or more fields are invalid",
-      action: "Check the fields and try again",
-      context: result.error.issues,
+      action: "Only username, email and password can be updated here",
     });
   }
-
-  const userUpdateDto = result.data;
-
-  if (userUpdateDto.username) {
-    await validateUniqueUsername(userUpdateDto.username);
-  }
-
-  if (userUpdateDto.email) {
-    await validateUniqueEmail(userUpdateDto.email);
-  }
-
-  if (userUpdateDto.password) {
-    await hashPasswordInObject(userUpdateDto);
-  }
-
-  const user = await findOneByUsername(username);
-
-  return update(user.id, userUpdateDto);
-};
+  return result.data;
+}
 
 const update = async (id: string, userUpdateDto: UpdateUserDto) => {
-  const updatedUser = await prisma.user.update({
-    where: {
-      id,
-    },
-    data: {
-      username: userUpdateDto.username,
-      email: userUpdateDto.email,
-      password: userUpdateDto.password,
-    },
+  const input = parseUserUpdate(userUpdateDto);
+  const hashedPassword = input.password
+    ? await password.hash(input.password)
+    : undefined;
+  return prisma.$transaction(async (tx) => {
+    const identity = await lockEmailIdentity(tx, id);
+    const emailChanged =
+      input.email !== undefined &&
+      input.email !== normalizeEmail(identity.email);
+    const updatedUser = await tx.user.update({
+      where: { id },
+      data: {
+        ...(input.username !== undefined ? { username: input.username } : {}),
+        ...(input.email !== undefined ? { email: input.email } : {}),
+        ...(hashedPassword !== undefined ? { password: hashedPassword } : {}),
+        ...(emailChanged
+          ? {
+              verified_email: null,
+              email_verified_at: null,
+              email_version: { increment: 1 },
+            }
+          : {}),
+      },
+    });
+    if (emailChanged) {
+      const now = new Date();
+      await tx.userActivationToken.updateMany({
+        where: { user_id: id, used_at: null },
+        data: { used_at: now },
+      });
+      await tx.userOtp.updateMany({
+        where: { user_id: id, used_at: null },
+        data: { used_at: now },
+      });
+    }
+    return updatedUser;
   });
-
-  return updatedUser;
 };
 
 const setFeatures = async (id: string, features: string[]) => {
@@ -300,6 +311,7 @@ const user = {
   findOneByLogin,
   findAllPaginated,
   updateByUsername,
+  update,
   setFeatures,
   addFeatures,
   disable,

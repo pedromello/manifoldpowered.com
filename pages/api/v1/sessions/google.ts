@@ -77,8 +77,8 @@ export default createRouter<NextApiRequest, NextApiResponse>()
         )
           return res.status(403).end();
         if (!body.data.code) {
-          const { code } = await otp.create(existing.id);
-          await otp.sendEmailToUser(existing, code);
+          const { code, otp: challenge } = await otp.create(existing.id);
+          await otp.sendEmailToUser(existing, code, challenge);
           return res.status(202).json({ step: "link", email });
         }
         const owner = await otp.validateAndConsume(email, body.data.code);
