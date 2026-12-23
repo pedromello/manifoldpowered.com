@@ -174,11 +174,36 @@ test("concurrent confirmations reserve at most two slots and one per selection",
   await subscribe(id, (await account()).id);
   const slugs = ["one", "two", "three"];
   for (const slug of slugs) await selection(id, slug);
-  const inputs = await Promise.all(slugs.map((s) => review(id, s)));
+  const inputs: AlertConfirmation[] = [];
+  for (const slug of slugs) inputs.push(await review(id, slug));
+
+  // Hold each test connection until the whole pool is ready. On Windows
+  // starting one backend can outlast another connection's idle timeout.
+  const ready = Promise.withResolvers<void>();
+  let connected = 0;
+  try {
+    await Promise.all(
+      Array.from({ length: 4 }, () =>
+        prisma.$transaction(
+          async () => {
+            if (++connected === 4) ready.resolve();
+            await ready.promise;
+          },
+          { maxWait: 90000, timeout: 120000 },
+        ),
+      ),
+    );
+  } finally {
+    ready.resolve();
+  }
   const attempts = await Promise.allSettled(
     [0, 0, 1, 2].map((i) => broadcast(id, owner, slugs[i], inputs[i])),
   );
   expect(attempts.filter((a) => a.status === "fulfilled")).toHaveLength(2);
+  for (const result of attempts) {
+    if (result.status === "rejected")
+      expect(result.reason).toBeInstanceOf(ConflictError);
+  }
   expect(await prisma.outletBroadcast.count()).toBe(2);
   expect(await broadcast(id, owner, "three")).toMatchObject({ remaining: 0 });
 });
@@ -193,13 +218,13 @@ test("the worker drops stale recipients, excludes late signups, and never claims
   const job = await prisma.outletBroadcast.findFirstOrThrow();
   await alertPreference(user.id, id, false);
   await subscribe(id, (await account()).id);
-  expect(await claim(job, 1, job.audience)).toBe(false);
+  expect(await claim(job, 1, job.audience, randomUUID())).toBe(false);
   const current = await recipients(prisma, job);
   expect(current).toHaveLength(1);
-  expect(await claim(job, 1, [current[0].token])).toMatchObject({
+  expect(await claim(job, 1, [current[0].token], randomUUID())).toMatchObject({
     title: "Games",
   });
-  expect(await claim(job, 1, [current[0].token])).toBe(false);
+  expect(await claim(job, 1, [current[0].token], randomUUID())).toBe(false);
   await expect(broadcast(id, owner, "games", await review(id))).rejects.toThrow(
     ConflictError,
   );
@@ -215,7 +240,7 @@ test("withdrawal or disabling cancels an unsubmitted alert and releases the slot
     where: { id: row.id },
     data: { status: "DRAFT", published_at: null, published_revision_id: null },
   });
-  expect(await claim(job, 1, job.audience)).toBe(false);
+  expect(await claim(job, 1, job.audience, randomUUID())).toBe(false);
   await selection(id, "new");
   await broadcast(id, owner, "new", await review(id, "new"));
   await setPilot(id, false, owner);
@@ -233,6 +258,8 @@ test("only the confirmed segment receives a Broadcast and ambiguous sends are no
   const remote = { id: randomUUID(), email: user.email, unsubscribed: false };
   const list = (data: unknown[]) => ({ data, has_more: false });
   let present = false;
+  const provider = randomUUID();
+  let delivered = false;
   let sent = 0;
   let properties = {};
   const client = new OutletMarketing(
@@ -252,17 +279,28 @@ test("only the confirmed segment receives a Broadcast and ambiguous sends are no
         return {};
       }
       if (path === "/broadcasts" && method === "POST") {
-        sent++;
         expect(body).toMatchObject({
           segment_id: segments[0],
-          send: true,
+          send: false,
           subject: "Arcade publicou uma seleção · Games",
           html: expect.stringContaining(
             "unsubscribe#{{{contact.manifold_alert_1}}}",
           ),
         });
+        return { id: provider };
+      }
+      if (path === "/broadcasts/" + provider + "/send" && method === "POST") {
+        sent++;
+        expect(await prisma.outletBroadcast.findFirst()).toMatchObject({
+          provider_id: provider,
+          status: "submitting",
+        });
         throw new Error("timeout");
       }
+      if (path === "/broadcasts/" + provider)
+        return { status: delivered ? "sent" : "sending" };
+      if (path === "/segments/" + segments[1] + "/contacts?limit=100")
+        return list([]);
       throw new Error("Unexpected marketing request");
     },
     segments,
@@ -272,8 +310,60 @@ test("only the confirmed segment receives a Broadcast and ambiguous sends are no
   expect(properties).toEqual({
     properties: { manifold_alert_1: (await subscribers(prisma, id))[0].token },
   });
-  await expect(reconcile(client)).rejects.toThrow("Manually reconcile");
+  await reconcile(client);
+  expect(
+    (await prisma.outletBroadcast.findFirstOrThrow()).completed_at,
+  ).toBeNull();
+  delivered = true;
+  await reconcile(client);
+  expect(await prisma.outletBroadcast.findFirst()).toMatchObject({
+    status: "submitted",
+    provider_id: provider,
+    completed_at: expect.any(Date),
+  });
   expect(sent).toBe(1);
+});
+
+test("an opt-out while Resend creates the draft prevents submission and frees the slot", async () => {
+  const id = await fixture();
+  const user = await account();
+  await selection(id);
+  await subscribe(id, user.id);
+  await broadcast(id, owner, "games", await review(id));
+  const segments: [string, string] = [randomUUID(), randomUUID()];
+  const remote = { id: randomUUID(), email: user.email, unsubscribed: false };
+  const draft = randomUUID();
+  let discarded = false;
+  const client = new OutletMarketing(
+    async (path, method) => {
+      if (
+        path === "/contacts?limit=100" ||
+        path === "/segments/" + segments[0] + "/contacts?limit=100"
+      )
+        return { data: [remote], has_more: false };
+      if (path === "/segments/" + segments[1] + "/contacts?limit=100")
+        return { data: [], has_more: false };
+      if (path === "/contacts/" + remote.id && method === "PATCH") return {};
+      if (path === "/broadcasts" && method === "POST") {
+        await alertPreference(user.id, id, false);
+        return { id: draft };
+      }
+      if (path === "/broadcasts/" + draft && method === "DELETE") {
+        discarded = true;
+        return {};
+      }
+      throw new Error("Unexpected marketing request");
+    },
+    segments,
+    "hello@example.test",
+  );
+  await reconcile(client);
+  expect(discarded).toBe(true);
+  expect(await prisma.outletBroadcast.count()).toBe(0);
+  expect(await broadcast(id, owner, "games")).toMatchObject({
+    remaining: 2,
+    status: "empty",
+  });
 });
 
 test("a global unsubscribe is imported before resolving the queued list and never reversed", async () => {
@@ -362,7 +452,8 @@ test("a successful submission is recorded once, then the last opt-out releases o
         removed = true;
         return {};
       }
-      if (path === "/broadcasts" && method === "POST") {
+      if (path === "/broadcasts" && method === "POST") return { id: provider };
+      if (path === "/broadcasts/" + provider + "/send" && method === "POST") {
         sends++;
         return { id: provider };
       }
@@ -393,7 +484,7 @@ test("an expired reservation does not consume the new week or send a stale messa
     data: { week: new Date("2020-03-02") },
   });
   const job = await prisma.outletBroadcast.findFirstOrThrow();
-  expect(await claim(job, 1, job.audience)).toBe(false);
+  expect(await claim(job, 1, job.audience, randomUUID())).toBe(false);
   expect(await broadcast(id, owner, "games")).toMatchObject({
     remaining: 2,
     status: "ready",

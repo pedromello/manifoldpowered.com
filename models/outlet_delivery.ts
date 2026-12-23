@@ -1,7 +1,7 @@
 import { prisma } from "infra/database";
 import type { OutletMarketing } from "infra/outlet_marketing";
 import { subscribers, suppress } from "models/outlet_alert";
-import { claim, recipients } from "models/outlet_broadcast";
+import { claim, prepareDraft, recipients } from "models/outlet_broadcast";
 
 // Only run with the pilot worker lock. Freeze both dedicated segments until
 // Resend finishes resolving a broadcast (including during pilot rotation).
@@ -19,7 +19,11 @@ export async function reconcile(marketing: OutletMarketing) {
     if (!(await marketing.sent(job.provider_id))) return;
     await prisma.outletBroadcast.update({
       where: { id: job.id },
-      data: { completed_at: new Date() },
+      data: {
+        status: "submitted",
+        submitted_at: job.submitted_at ?? new Date(),
+        completed_at: new Date(),
+      },
     });
   }
   const pilots = await prisma.outletAlertPilot.findMany();
@@ -59,13 +63,15 @@ export async function reconcile(marketing: OutletMarketing) {
     }
     await marketing.sync(slot, audience, contacts, !!job);
     if (!job) continue;
-    const page = await claim(
-      job,
-      slot,
-      audience.map((m) => m.token),
-    );
+    const tokens = audience.map((m) => m.token);
+    const page = await prepareDraft(job, slot, tokens);
     if (!page) continue;
-    const provider_id = await marketing.send(slot, page, job.id);
+    const provider_id = await marketing.draft(slot, page, job.id);
+    if (!(await claim(job, slot, tokens, provider_id))) {
+      await marketing.discard(provider_id);
+      continue;
+    }
+    await marketing.send(provider_id);
     await prisma.outletBroadcast.update({
       where: { id: job.id },
       data: { status: "submitted", provider_id, submitted_at: new Date() },

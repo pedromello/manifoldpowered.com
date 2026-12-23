@@ -70,7 +70,10 @@ export function marketingRequest(key: string): Request {
       throw new Error(`Marketing API failed (${response.status})`);
     const data = await response.json();
     // Finish the cooldown before the worker rechecks consent and commits a send.
-    if (path.startsWith("/segments/") && next > Date.now())
+    if (
+      (path.startsWith("/segments/") || path === "/broadcasts") &&
+      next > Date.now()
+    )
       await sleep(next - Date.now());
     return data;
   };
@@ -155,16 +158,24 @@ export class OutletMarketing {
         throw new Error("Segment mismatch");
     }
   }
-  async send(slot: number, page: Message, job: string) {
+  async draft(slot: number, page: Message, job: string) {
     const result = await this.request("/broadcasts", "POST", {
       segment_id: this.segments[slot - 1],
       from: this.from,
       subject: page.subject,
       name: `Manifold ${job}`,
       html: renderAlert(page, slot),
-      send: true,
+      send: false,
     });
     return identifier.parse(result).id;
+  }
+  async discard(id: string) {
+    await this.request(`/broadcasts/${id}`, "DELETE");
+  }
+  async send(id: string) {
+    const result = await this.request(`/broadcasts/${id}/send`, "POST");
+    if (identifier.parse(result).id !== id)
+      throw new Error("Unexpected Broadcast ID");
   }
   async sent(id: string) {
     const result = await this.request(`/broadcasts/${id}`);

@@ -127,12 +127,30 @@ export async function recipients(tx: Db, job: OutletBroadcast) {
   );
 }
 
-// Persist the irreversible boundary before the HTTP request. An ambiguous
-// provider response requires reconciliation, never a second automatic send.
-export async function claim(
+// Recheck after preparing a remote draft. Only the final transaction can
+// authorize a send, with the remote ID already durable before the HTTP call.
+export function prepareDraft(
+  job: OutletBroadcast,
+  slot: number,
+  tokens: string[],
+) {
+  return validateCampaign(job, slot, tokens, null);
+}
+
+export function claim(
+  job: OutletBroadcast,
+  slot: number,
+  tokens: string[],
+  providerId: string,
+) {
+  return validateCampaign(job, slot, tokens, providerId);
+}
+
+async function validateCampaign(
   job: OutletBroadcast,
   slot: number,
   syncedTokens: string[],
+  providerId: string | null,
 ) {
   return prisma.$transaction(async (tx) => {
     const [pilot] = await tx.$queryRaw<
@@ -171,10 +189,11 @@ export async function claim(
       current.some((m, i) => m.token !== syncedTokens[i])
     )
       return false;
-    await tx.outletBroadcast.update({
-      where: { id: job.id },
-      data: { status: "submitting", audience: [] },
-    });
+    if (providerId !== null)
+      await tx.outletBroadcast.update({
+        where: { id: job.id },
+        data: { status: "submitting", provider_id: providerId, audience: [] },
+      });
     return page;
   });
 }
