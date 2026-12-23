@@ -3,6 +3,14 @@ import { defaultLocale, locales } from "./lib/locale";
 module.exports = {
   distDir: process.env.NEXT_DIST_DIR || ".next",
   typescript: { tsconfigPath: "tsconfig.build.json" },
+  async rewrites() {
+    return [
+      {
+        source: "/.well-known/oauth-protected-resource/api/v1/mcp",
+        destination: "/api/v1/mcp/metadata",
+      },
+    ];
+  },
   async redirects() {
     return [
       {

@@ -701,6 +701,7 @@ export const ptBR: Record<string, string> = {
     "Gerencie o que você publica e recomenda",
   "Mobile navigation": "Navegação móvel",
   "My Library": "Minha biblioteca",
+  "Connected apps": "Aplicativos conectados",
   "My Outlets": "Minhas Outlets",
   "My Studios": "Meus Studios",
   Rates: "Cotações",

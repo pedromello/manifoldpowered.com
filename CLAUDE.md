@@ -143,6 +143,17 @@ The system uses a Model-View-Controller architecture built on Next.js API routes
 
 - **Models:** Found in `models/`. They encapsulate database queries, business logic, schemas, and structural integrity.
 
+### Manifold MCP tools
+
+Read [the MCP contract](docs/mcp.md) before adding a tool. The public endpoint is `POST /api/v1/mcp` in this API. The plugin supplies a tool name and strictly validated arguments. `infra/mcp.ts` adapts MCP to the same authorized operation used by the REST handler, without a loopback HTTP request. Keep data access in API models. Never query the database from the transport or plugin, give the plugin database credentials, or copy storefront authorization into a parallel implementation.
+
+1. **Specify the operation first.** Identify the REST endpoint, shared function, public or delegated actor, required feature, resource ownership rule, response projection and side effects. Extract a shared operation if the controller currently owns the logic. Preserve middleware checks in the common path or enforce their equivalent before entry from each transport.
+2. **Keep public access anonymous.** Initialization and tool discovery work without OAuth. For `search_games`, strip cookies and authorization, call `controller.injectAnonymousUser` and reuse `publicCatalog` from `infra/catalog.ts`. The REST catalog and MCP must agree on visibility, pricing, locale and currency. Never switch a failed private call to the anonymous path.
+3. **Separate authentication from permission.** A web session authenticates REST. A verified web JWT records an OAuth decision at `/api/v1/mcp/consent`. Neither authenticates a private tool. Use `verifiedIdentity` in delegated mode for the Neon access token. Check the issuer, sole resource audience, client, session and lifetime. Resolve the linked account server side. The actor never comes from tool arguments.
+4. **Check current policy.** `withPermission` in `models/mcp-grants.ts` currently checks the wishlist grant and account before and after `wishlist.listOwn`. The model scopes rows and cursors to that owner. Keep feature checks in sync with REST, including suspension and permission removal. Return only the authorized fields. Missing or invalid credentials trigger the MCP challenge. A denied grant must never release data.
+5. **Treat each new capability separately.** The existing purpose `wishlist:read:store:v1` is read-only. A new private operation needs its own explicit policy and appropriate consent. Extend the grant model, UI, revocation and tests together before advertising it. A post-read check cannot undo a write. For mutations, enforce authorization at commit, handle retries safely, require confirmation when appropriate and describe actual side effects in tool annotations.
+6. **Prove parity.** Cover malformed arguments, cookie and token substitution, unrelated grants, cross-account identifiers and cursors, denial, renewed tokens, revocation and access changes. Check both the JSON-RPC tool result and the HTTP status. Use the [isolated test runner](tools/auth-staging/README.md) and distinguish simulated OAuth from live client evidence.
+
 ### Error Handling Protocol
 
 - Do not return generic error responses like `res.status(400).json({ error: '...' })`.

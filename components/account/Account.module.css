@@ -1,0 +1,338 @@
+@font-face {
+  font-family: "Manifold Manrope";
+  src: url("/fonts/manrope/latin.woff2") format("woff2");
+  font-weight: 200 800;
+  font-display: swap;
+}
+
+/* Local to account settings. Storefronts keep their own palette. */
+.panel {
+  --ink: #f6f5f8;
+  --secondary: #b5b3bf;
+  --muted: #a09cab;
+  --rule: #ffffff21;
+  --focus: #c4aeff;
+  --ease: cubic-bezier(0.2, 0.75, 0.28, 1);
+  color: var(--ink);
+  font:
+    500 1rem/1.5 "Manifold Manrope",
+    system-ui,
+    sans-serif;
+  font-synthesis: none;
+  container-type: inline-size;
+  overflow-wrap: anywhere;
+}
+.panel * {
+  box-sizing: border-box;
+}
+.panel :is(h1, h2, p, ul) {
+  margin: 0;
+}
+.panel svg {
+  flex: none;
+}
+.panel button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+  background: none;
+  min-height: 44px;
+  border: 0;
+  padding: 0;
+  touch-action: manipulation;
+  transition:
+    background-color 0.15s,
+    border-color 0.15s,
+    color 0.15s;
+}
+.panel :is(button, summary, a):focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
+
+.back {
+  width: fit-content;
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  margin-bottom: 20px;
+  gap: 8px;
+  font-size: 0.9rem;
+  text-decoration: none;
+  color: var(--secondary);
+}
+.back:hover {
+  color: var(--ink);
+}
+.masthead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 22px;
+  margin-bottom: 44px;
+  animation: enter 0.3s var(--ease);
+}
+.masthead h1 {
+  outline: none;
+  font-size: clamp(1.6rem, 6.9cqw, 2.35rem);
+  font-weight: 720;
+  letter-spacing: -0.044em;
+  line-height: 1.17;
+  text-wrap: balance;
+}
+.masthead p {
+  margin-top: 14px;
+  max-width: 50ch;
+  font-size: 1rem;
+  color: var(--secondary);
+  line-height: 1.6;
+  text-wrap: balance;
+}
+.panel .secondary,
+.actions button {
+  font-size: 0.875rem;
+  font-weight: 650;
+  padding: 0 16px;
+  border-radius: 8px;
+}
+.panel .secondary {
+  border: 1px solid #ffffff38;
+  color: #e9e8eb;
+}
+.panel .secondary:hover,
+.actions button:hover {
+  background-color: #ffffff0d;
+  border-color: #ffffff59;
+}
+.panel button:disabled {
+  cursor: progress;
+  opacity: 0.65;
+}
+
+.notice {
+  color: #ade4ca;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.925rem;
+  margin: -16px 0 20px;
+}
+.notice button {
+  width: 44px;
+  margin-left: auto;
+  color: var(--secondary);
+}
+.notice button:hover {
+  color: var(--ink);
+}
+.empty {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 32px 0;
+  border-top: 1px solid var(--rule);
+  color: var(--secondary);
+  font-size: 0.94rem;
+}
+.empty strong {
+  color: var(--ink);
+  font-size: 1.14rem;
+  letter-spacing: -0.025em;
+  font-weight: 650;
+}
+.help {
+  margin-top: 18px;
+}
+.help summary {
+  width: fit-content;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--secondary);
+  padding: 8px 0;
+  min-height: 44px;
+  font-size: 0.9rem;
+  font-weight: 550;
+  list-style: none;
+  cursor: pointer;
+}
+.help summary::-webkit-details-marker {
+  display: none;
+}
+.help summary:hover,
+.help[open] summary {
+  color: var(--ink);
+}
+.help svg {
+  transition: transform 0.2s var(--ease);
+}
+.help[open] svg {
+  transform: rotate(180deg);
+}
+.help p {
+  font-size: 0.91rem;
+  color: var(--secondary);
+  line-height: 1.65;
+  max-width: 62ch;
+  margin-top: 4px;
+  animation: enter 0.18s var(--ease);
+}
+body:has(.dialog[open]) {
+  overflow: hidden;
+}
+.dialog {
+  position: fixed;
+  inset: 0;
+  width: min(440px, calc(100% - 32px));
+  max-width: none;
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  background: #19181f;
+  color: var(--ink);
+  font: inherit;
+  border: 1px solid #ffffff22;
+  border-radius: 16px;
+  box-shadow: 0 18px 70px #0006;
+  padding: 28px;
+  overscroll-behavior: contain;
+}
+.dialog[open] {
+  animation: enter 0.2s var(--ease);
+}
+.dialog::backdrop {
+  background: #050409ae;
+  backdrop-filter: blur(2px);
+}
+.dialogHeading {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+}
+.dialog h2 {
+  font-size: 1.35rem;
+  line-height: 1.3;
+  letter-spacing: -0.032em;
+  font-weight: 700;
+  text-wrap: balance;
+}
+.dialog p {
+  margin-top: 18px;
+  font-size: 0.965rem;
+  line-height: 1.6;
+  color: #c6c4cd;
+  text-wrap: pretty;
+}
+.dialog .failure {
+  color: #ffb9b4;
+}
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 26px;
+}
+.actions .destructive {
+  background-color: #b93440;
+  color: white;
+}
+.actions .destructive:hover {
+  background-color: #cc3946;
+}
+.actions .destructive:active {
+  background-color: #a12934;
+}
+@container (max-width:640px) {
+  .masthead {
+    flex-direction: column-reverse;
+    align-items: start;
+    gap: 16px;
+    margin-bottom: 28px;
+  }
+  .masthead h1 {
+    font-size: clamp(1.5rem, 7.45cqw, 2rem);
+  }
+  .masthead p {
+    margin-top: 10px;
+    font-size: 0.93rem;
+  }
+  .help summary {
+    font-size: 0.875rem;
+  }
+  .notice {
+    margin-top: -8px;
+  }
+}
+@media (max-width: 560px) {
+  .dialog {
+    inset: auto 0 0;
+    width: 100%;
+    max-height: calc(100dvh - 18px);
+    margin: 0;
+    padding: 26px 22px calc(14px + env(safe-area-inset-bottom));
+    border: 0;
+    border-top: 1px solid #ffffff1f;
+    border-radius: 20px 20px 0 0;
+  }
+  .dialog[open] {
+    animation: sheet 0.24s var(--ease);
+  }
+  .dialogHeading {
+    gap: 12px;
+  }
+  .dialog h2 {
+    font-size: 1.24rem;
+  }
+  .dialog p {
+    font-size: 0.95rem;
+    margin-top: 14px;
+  }
+  .actions {
+    flex-direction: column-reverse;
+    gap: 6px;
+    margin-top: 22px;
+  }
+  .actions button {
+    min-height: 48px;
+    font-size: 0.95rem;
+  }
+  .actions button:focus-visible {
+    outline-offset: 0;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .notice {
+    animation: enter 180ms var(--ease);
+  }
+  .dialog[open]::backdrop {
+    animation: backdrop 160ms ease-out;
+  }
+}
+@keyframes backdrop {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes enter {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+}
+@keyframes sheet {
+  from {
+    transform: translateY(100%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .panel,
+  .panel *,
+  .dialog[open] {
+    animation: none !important;
+    transition: none !important;
+  }
+}

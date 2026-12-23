@@ -38,9 +38,11 @@ const filterAnalytics: BeforeSend = (event) => {
 export default function App({ Component, pageProps }: AppPropsWithLayout) {
   const router = useRouter();
   const choice = useCookieChoice();
+  const authorizing = router.pathname.startsWith("/mcp/");
   const measure =
     choice === ANALYTICS &&
     router.isReady &&
+    !authorizing &&
     router.pathname !== "/desktop/google" &&
     !router.pathname.startsWith("/signup/activate/") &&
     !router.query.neon_auth_session_verifier &&
@@ -61,8 +63,12 @@ export default function App({ Component, pageProps }: AppPropsWithLayout) {
       </Head>
       {getLayout(<Component {...pageProps} />)}
       <NavigationFeedback />
-      <PullToRefresh />
-      <CookieNotice />
+      {!authorizing && (
+        <>
+          <PullToRefresh />
+          <CookieNotice />
+        </>
+      )}
       {measure && (
         <>
           <Analytics beforeSend={filterAnalytics} />

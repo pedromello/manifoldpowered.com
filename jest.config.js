@@ -19,7 +19,12 @@ const createConfig = async () => {
   // This allows Jest to transform @prisma ESM (.mjs) files instead of crashing.
   return {
     ...nextConfig,
-    testPathIgnorePatterns: ["/node_modules/", "<rootDir>/tools/cli/tests/"],
+    // The CLI and the OAuth staging harness use node:test in separate jobs.
+    testPathIgnorePatterns: [
+      "/node_modules/",
+      "/tools/cli/tests/",
+      "/tools/auth-staging/",
+    ],
     transformIgnorePatterns: [
       "/node_modules/(?!(@prisma|uuid|@faker-js/faker|@aws-sdk|@smithy)/)",
     ],

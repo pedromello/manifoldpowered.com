@@ -176,7 +176,7 @@ export const gameStatusValues = [
   "PRIVATE",
 ] as const;
 
-const PUBLIC_GAME_STATUSES: GameStatus[] = ["ACTIVE", "ONLY_DISPLAY"];
+export const PUBLIC_GAME_STATUSES: GameStatus[] = ["ACTIVE", "ONLY_DISPLAY"];
 
 export const gameAdminQuerySchema = z.object({
   page: z.coerce.number().min(1).default(1),
