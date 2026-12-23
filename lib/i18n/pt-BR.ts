@@ -43,6 +43,10 @@ export const ptBR: Record<string, string> = {
   "You will keep following this Outlet. Other subscriptions stay the same.":
     "Você continuará seguindo esta Outlet. Suas outras inscrições não mudam.",
   "Unsubscribe from this Outlet": "Cancelar avisos desta Outlet",
+  "Sign in to Manifold Desktop": "Entre no Manifold Desktop",
+  "Continue only if you started this sign-in in the desktop app on this computer.":
+    "Continue apenas se você iniciou o acesso pelo aplicativo Manifold Desktop neste computador.",
+  "Cancel sign-in": "Cancelar entrada",
   "How we use your Google account data":
     "Como usamos os dados da sua Conta Google",
   "Game unavailable": "Jogo indisponível",
