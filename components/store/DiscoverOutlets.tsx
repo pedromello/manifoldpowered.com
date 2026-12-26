@@ -151,6 +151,7 @@ export function DiscoverOutlets({
                     {t("Explore community")}
                   </Link>
                   <FollowOutletButton
+                    showBell={false}
                     storeSlug={outlet.slug}
                     storeName={outlet.name}
                     variant="platform"

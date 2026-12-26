@@ -45,6 +45,7 @@ export default function App({ Component, pageProps }: AppPropsWithLayout) {
     !authorizing &&
     router.pathname !== "/desktop/google" &&
     !router.pathname.startsWith("/signup/activate/") &&
+    router.pathname !== "/outlet-alerts/unsubscribe" &&
     !router.query.neon_auth_session_verifier &&
     !router.query.google;
   const getLayout = Component.getLayout ?? ((page) => page);

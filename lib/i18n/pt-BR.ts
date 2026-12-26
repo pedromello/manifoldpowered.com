@@ -1,4 +1,48 @@
 export const ptBR: Record<string, string> = {
+  "Retry email alerts": "Tentar carregar os avisos novamente",
+  "Email alerts are on.": "Avisos por e-mail ativados.",
+  "Alerts off. You still follow this Outlet.":
+    "Avisos desativados. Você continua seguindo esta Outlet.",
+  "Could not update alerts. Try again.":
+    "Não foi possível atualizar os avisos. Tente novamente.",
+  "Turn off email alerts": "Desativar avisos por e-mail",
+  "Turn on email alerts": "Ativar avisos por e-mail",
+  "Alerts on": "Avisos ativos",
+  "Selection email pilot": "Piloto de avisos de seleções",
+  "Up to two Outlets. Disabling pauses subscriptions and cancels queued alerts.":
+    "Até duas Outlets. Desativar pausa as inscrições e cancela os avisos na fila.",
+  "Disable pilot": "Desativar piloto",
+  "Enable pilot": "Ativar piloto",
+  "Check permissions and pilot availability.":
+    "Confira as permissões e as vagas do piloto.",
+  "No followers have email alerts on yet.":
+    "Ainda não há seguidores com avisos ativos.",
+  "Weekly limit reached. You can still publish selections.":
+    "Você atingiu o limite semanal de avisos. Pode continuar publicando seleções.",
+  "This selection has already been sent to Resend.":
+    "O Resend já recebeu o aviso desta seleção.",
+  "Alert queued. Only active subscribers will receive it.":
+    "Aviso na fila. Só quem estiver com os avisos ativos poderá receber.",
+  "Submission in progress. Do not resend.":
+    "Envio em processamento. Não reenvie.",
+  "Selection email": "Aviso de seleção",
+  "{count} of 2 alerts left for this Outlet this week. Resets Monday, Brasília time.":
+    "Avisos disponíveis nesta semana para a Outlet — {count} de 2. A cota renova na segunda-feira, no horário de Brasília.",
+  "Review the latest selection and audience before confirming.":
+    "Confira a seleção e os inscritos atualizados antes de confirmar.",
+  "Eligible subscribers: {count}": "Inscritos elegíveis — {count}",
+  "Subject: {subject}": "Assunto — {subject}",
+  "This uses one alert. You can only send this selection once.":
+    "Este envio usa um aviso da semana. Você só pode avisar sobre esta seleção uma vez.",
+  "Submitting…": "Enviando…",
+  "Confirm send": "Confirmar envio",
+  "Finish without sending": "Encerrar sem enviar",
+  "Notify subscribers": "Avisar inscritos",
+  "This subscription is no longer active.":
+    "Esta inscrição já está desativada.",
+  "You will keep following this Outlet. Other subscriptions stay the same.":
+    "Você continuará seguindo esta Outlet. Suas outras inscrições não mudam.",
+  "Unsubscribe from this Outlet": "Cancelar avisos desta Outlet",
   "Sign in to Manifold Desktop": "Entre no Manifold Desktop",
   "Continue only if you started this sign-in in the desktop app on this computer.":
     "Continue apenas se você iniciou o acesso pelo aplicativo Manifold Desktop neste computador.",

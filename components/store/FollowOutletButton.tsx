@@ -9,6 +9,7 @@ import {
   updateOutletFollow,
 } from "lib/store-follow-client";
 import { useI18n } from "lib/i18n";
+import { OutletBell } from "components/store/OutletBell";
 
 type CurrentUser = { id: string };
 
@@ -16,10 +17,12 @@ export function FollowOutletButton({
   storeSlug,
   storeName,
   variant = "theme",
+  showBell = true,
 }: {
   storeSlug: string;
   storeName: string;
   variant?: "platform" | "theme";
+  showBell?: boolean;
 }) {
   const router = useRouter();
   const { t } = useI18n();
@@ -131,7 +134,7 @@ export function FollowOutletButton({
   const isFollowed = followStatus.is_followed;
 
   return (
-    <div className="flex flex-col items-start gap-1.5">
+    <div className="flex flex-wrap items-start gap-2">
       <button
         type="button"
         data-storefront="follow-outlet"
@@ -158,6 +161,14 @@ export function FollowOutletButton({
         )}
         {t(isFollowed ? "Following" : "Follow")}
       </button>
+      {showBell && currentUser && isFollowed && !isMutating && (
+        <OutletBell
+          key={currentUser.id + storeSlug}
+          userId={currentUser.id}
+          slug={storeSlug}
+          shape={shapeClass}
+        />
+      )}
       {mutationFailed && (
         <span
           role="status"
